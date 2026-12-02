@@ -509,6 +509,7 @@ body.solo .pav{background:linear-gradient(135deg,#f3c8a8,#e9a47a);color:#5b3416}
 .phead{flex-wrap:wrap;row-gap:12px}.pname{min-width:200px}.pacts{margin-left:auto}
 .spnum input::placeholder{font:400 15px Geist,system-ui,sans-serif;letter-spacing:0;color:var(--t3)}
 .ctl button:disabled{opacity:.45}
+.dgrid>.box.notes:nth-child(3){grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -870,10 +871,6 @@ function renderDetails() {
   const sheetNotes = (d.notes || []).map(n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
   let h = '<div class="dgrid">' + box('At risk', risk) + box('Client', T.contact) + box('Notes', (sheetNotes + T.notes) || (tld && tld.client ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
   if (T.policies) h += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
-  h += '<div class="dgrid">' +
-    box('Talking points', (d.points || []).map(p => '<div class="n"><p>' + esc(p) + '</p></div>').join('')) +
-    box('Call history', histHtml()) +
-    box('More info', kvRows(extras.map(([k, v]) => [esc(k), esc(v)]))) + '</div>';
   el.innerHTML = h;
   if (openD) { const x = el.querySelector('details'); if (x) x.open = true; }
   el.scrollTop = top;
@@ -971,7 +968,7 @@ function renderLookup() {
   const el = $('details'), top = el.scrollTop;
   let hh = '<div class="lkbar">' + (L.reason ? '<span class="tag">' + esc(L.reason) + '</span>' : '') + '<span class="spacer"></span>' +
     (!inCall && ready ? '<button class="btn" id="lkcall" style="height:30px">Call</button>' : '') + '<button class="btn" id="lkclose" style="height:30px">Close</button></div>';
-  hh += '<div class="dgrid">' + box('Client', T.contact) + box('Notes', T.notes || (c ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + box('Call history', histHtml()) + '</div>';
+  hh += '<div class="dgrid">' + box('Client', T.contact) + box('Notes', T.notes || (c ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
   if (T.policies) hh += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
   if (tldOff) hh += '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys in the sheet) to see CRM details.</div>';
   el.innerHTML = hh; el.scrollTop = top;
