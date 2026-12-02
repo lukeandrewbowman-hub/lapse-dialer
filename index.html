@@ -512,6 +512,26 @@ body.solo .pav{background:linear-gradient(135deg,#f3c8a8,#e9a47a);color:#5b3416}
 .dgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.dgrid>.box.notes:last-child:nth-child(2){grid-column:span 2}.dgrid>.box.notes{max-height:none}
 .box .r span{flex:none}.dgrid>.box{container-type:inline-size}
 @container (max-width:250px){.box .r{flex-direction:column;gap:1px}.box .r b{text-align:left}.box .r span{font-size:11.5px;color:var(--t3)}}
+
+.spfrom{display:flex;align-items:center;gap:8px;margin-bottom:10px;height:36px;padding:0 4px 0 12px;border-radius:10px;background:#edf1f6}
+.spfrom span{color:var(--t3);font-size:11.5px;white-space:nowrap}.spfrom b{font-weight:500;font-size:12px}.spfrom .muted{color:var(--t3)}
+.spfrom select{flex:1;min-width:0;appearance:none;border:0;background:transparent;font-weight:600;color:var(--navy);font-size:12.5px;cursor:pointer;padding-right:16px;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%230d4a91' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 4px center}
+.xpanel{margin-top:12px;padding:10px;border-radius:12px;background:#edf1f6}
+.xh{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 8px}.xh b{font-size:12.5px}.xh span{font-size:11px;color:var(--t3)}
+.search.xs{margin:0 0 6px;height:30px}
+.tml{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.tm{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px var(--line);text-align:left}
+.tm:hover{box-shadow:0 0 0 1.5px var(--blue)}.tm:hover .tgo{background:var(--navy);color:#fff}
+.tav{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;background:linear-gradient(135deg,#2a6fc0,#0d4a91)}
+.tn{flex:1;min-width:0;display:flex;flex-direction:column}.tn b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tn small{font-size:11px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgo{font-size:11px;font-weight:600;color:var(--navy);background:#e7edf5;padding:4px 8px;border-radius:7px}
+.xpanel .xfer{margin-top:8px}
+.sp{position:relative}.stmenu{position:absolute;right:14px;top:46px;z-index:20;background:#fff;border-radius:10px;box-shadow:0 0 0 1px var(--line),0 12px 30px rgba(12,32,64,.15);padding:4px;min-width:170px;display:flex;flex-direction:column}
+.stmenu button{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;text-align:left;font-size:12.5px;font-weight:500}.stmenu button:hover{background:#eef2f7}
+.stmenu i{width:7px;height:7px;border-radius:50%;background:var(--green)}.stmenu i.away{background:var(--orange)}
+.spcall .s{line-height:1.5}
+.xfer .inp{flex:1;min-width:0;width:auto}.xfer .btn{flex:none;padding:0 12px}
 </style>
 </head>
 <body>
@@ -974,7 +994,7 @@ function renderLookup() {
   if (T.policies) hh += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
   if (tldOff) hh += '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys in the sheet) to see CRM details.</div>';
   el.innerHTML = hh; el.scrollTop = top;
-  const cb = $('lkcall'); if (cb) cb.onclick = () => { try { phone.call('+1' + L.digits); } catch (e) { toast('The phone could not dial: ' + e.message); } };
+  const cb = $('lkcall'); if (cb) cb.onclick = () => { try { callOut('+1' + L.digits); } catch (e) { toast('The phone could not dial: ' + e.message); } };
   $('lkclose').onclick = closeLookup;
 }
 function openLookup(raw, reason) {
@@ -1096,7 +1116,7 @@ function renderHome() {
     const d = $('dialnum').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
     if (!ready) { toast('The phone isn\'t ready yet'); return; }
-    try { phone.call('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
+    try { callOut('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
   };
 
   const lk = () => openLookup($('homelook').value, 'Search');
@@ -1631,6 +1651,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- our softphone (CTM's phone does the calling, hidden in a drawer) ---------- */
+let ctmDir = null, fromId = store('ld_from') || '', lastRingId = null, ansTimer = 0;
 const SVG = {
   out: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M21 3l-7 7"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
   in: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3l-7 7M14 4v6h6"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
@@ -1678,7 +1699,7 @@ function renderSp() {
   const B = $('spbody');
   if (sp.st === 'idle') {
     const keep = $('spn') ? $('spn').value : sp.num;
-    B.innerHTML = '<div class="spnum"><input id="spn" inputmode="tel" placeholder="Enter a number" autocomplete="off"><button class="del" id="spdel" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m16 9-5 6M11 9l5 6"/></svg></button></div>' +
+    B.innerHTML = fromPicker() + '<div class="spnum"><input id="spn" inputmode="tel" placeholder="Enter a number" autocomplete="off"><button class="del" id="spdel" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m16 9-5 6M11 9l5 6"/></svg></button></div>' +
       '<div class="spmatch" id="spm"></div><div class="pad">' + PAD.map(([d, l]) => '<button data-d="' + d + '"><b>' + d + '</b><small>' + l + '</small></button>').join('') + '</div>' +
       '<button class="spgo" id="spcall">' + SVG.out.replace(/14/g, '16') + 'Call</button>';
     $('spn').value = keep; spMatch();
@@ -1686,20 +1707,20 @@ function renderSp() {
     $('spn').addEventListener('keydown', e => { if (e.key === 'Enter') spDial(); e.stopPropagation(); });
     $('spdel').onclick = () => { $('spn').value = $('spn').value.slice(0, -1); spMatch(); };
     B.querySelector('.pad').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('spn').value += b.dataset.d; spMatch(); };
-    $('spcall').onclick = spDial;
+    $('spcall').onclick = spDial; bindFrom();
     return;
   }
   const P = spParty();
   if (sp.st === 'ring') {
     B.innerHTML = '<div class="spcall ring"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div><div class="s">Incoming call…</div></div>' +
       '<div class="two-b"><button class="spgo end" id="spdecl">' + SVG.end.replace(/14/g, '16') + 'Decline</button><button class="spgo" id="spans">' + SVG.in.replace(/14/g, '16') + 'Answer</button></div>';
-    $('spans').onclick = () => { if (!tryM(['answer', 'accept', 'pickup', 'answerCall'])) openCtm('Press Answer here'); };
+    $('spans').onclick = answerNow;
     $('spdecl').onclick = () => tryM(['hangup']);
     return;
   }
   const live = sp.st === 'live';
   B.innerHTML = '<div class="spcall"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div>' +
-    '<div class="s">' + (live ? (sp.held ? 'On hold · ' : 'Connected · ') + '<b id="spt">0:00</b>' : 'Calling…') + '</div></div>' +
+    '<div class="s">' + (live ? (sp.held ? 'On hold · ' : 'Connected · ') + '<b id="spt">0:00</b>' : 'Calling…') + (!inbound && fromNum() ? '<br>from ' + esc(fmtN(String(fromNum().number).replace(/\D/g, '').slice(-10))) : '') + '</div></div>' +
     '<div class="ctl">' +
       '<button id="spmute" class="' + (sp.muted ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3' + (sp.muted ? 'M3 3l18 18' : '') + '"/></svg>' + (sp.muted ? 'Unmute' : 'Mute') + '</button>' +
       '<button id="sphold" class="' + (sp.held ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>' + (sp.held ? 'Resume' : 'Hold') + '</button>' +
@@ -1708,13 +1729,16 @@ function renderSp() {
       '<button id="spadd"' + (live ? '' : ' disabled') + ' class="' + (sp.xfer === 'add' ? 'on' : '') + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg>Add call</button>' +
       '<button id="spctm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>CTM</button>' +
     '</div>' +
-    (sp.xfer ? '<div class="xfer"><input class="inp mono" id="spxn" inputmode="tel" placeholder="' + (sp.xfer === 'add' ? 'Number to add' : 'Transfer to number') + '" autocomplete="off"><button class="btn" id="spxgo">' + (sp.xfer === 'add' ? 'Add' : 'Transfer') + '</button></div>' : '') +
+    (sp.xfer ? '<div class="xpanel"><div class="xh"><b>' + (sp.xfer === 'add' ? 'Add to call' : 'Transfer to') + '</b><span>' + (sp.xfer === 'add' ? 'They join; you stay on' : 'Click a teammate') + '</span></div>' +
+      '<label class="search xs"><svg width="12" height="12" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="spxq" placeholder="Search team" autocomplete="off"></label>' +
+      '<div class="tml" id="tml">' + teamList(sp.xfer) + '</div>' +
+      '<div class="xfer"><input class="inp mono" id="spxn" inputmode="tel" placeholder="Or a phone number" autocomplete="off"><button class="btn" id="spxgo">' + (sp.xfer === 'add' ? 'Add' : 'Transfer') + '</button></div></div>' : '') +
     '<button class="spgo end" id="sphang">' + SVG.end.replace(/14/g, '16') + 'Hang up</button>';
   $('spmute').onclick = () => { if (tryM(['mute'])) { sp.muted = !sp.muted; renderSp(); } };
   $('sphold').onclick = () => { if (tryM(['hold'])) { sp.held = !sp.held; renderSp(); } };
   $('spkey').onclick = () => openCtm('Use the keypad here to press menu options');
-  $('spxfer').onclick = () => { sp.xfer = sp.xfer === 'transfer' ? '' : 'transfer'; renderSp(); if (sp.xfer) $('spxn').focus(); };
-  $('spadd').onclick = () => { sp.xfer = sp.xfer === 'add' ? '' : 'add'; renderSp(); if (sp.xfer) $('spxn').focus(); };
+  $('spxfer').onclick = () => { sp.xfer = sp.xfer === 'transfer' ? '' : 'transfer'; renderSp(); if (sp.xfer) $('spxq').focus(); };
+  $('spadd').onclick = () => { sp.xfer = sp.xfer === 'add' ? '' : 'add'; renderSp(); if (sp.xfer) $('spxq').focus(); };
   $('spctm').onclick = () => openCtm('');
   $('sphang').onclick = () => { if (!tryM(['hangup'])) openCtm('Hang up here'); };
   if (sp.xfer) {
@@ -1726,6 +1750,9 @@ function renderSp() {
       sp.xfer = ''; renderSp();
     };
     $('spxgo').onclick = go; $('spxn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    $('spxq').addEventListener('input', () => { $('tml').innerHTML = teamList(sp.xfer); });
+    $('spxq').addEventListener('keydown', e => e.stopPropagation());
+    $('tml').onclick = e => { const b = e.target.closest('.tm'); if (!b || !ctmDir) return; const a = ctmDir.agents.find(x => String(x.id) === b.dataset.id); if (a) xferTo(a); };
   }
   spTick();
 }
@@ -1743,7 +1770,7 @@ function spDial() {
   if (!ready) { toast('The phone isn\'t ready yet'); return; }
   if (on || cur) { toast('Pause dialing first'); return; }
   sp.num = d; lastOutbound = d;
-  try { phone.call('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); return; }
+  try { callOut('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); return; }
   sp.st = 'out'; renderSp(); openLookup(d, 'Outbound call');
   const r = rows.find(x => String(x.shown).replace(/\D/g, '') === d);
   addAct('out', 'Called ' + (r ? r.name : fmtN(d)), r ? fmtN(d) : '', d);
@@ -1752,7 +1779,7 @@ function spSet(st) { if (st === 'live' && sp.st !== 'live') sp.at = Date.now(); 
 phone.addEventListener('ctm:incomingCall', () => {
   spSet('ring'); setTimeout(renderSp, 60);
   setTimeout(() => { const P = spParty(); addAct('in', 'Incoming call from ' + P.name, P.name === 'Unknown caller' ? '' : P.num, lastInbound); }, 50);
-  if (!['answer', 'accept', 'pickup', 'answerCall'].some(has)) openCtm('Press Answer here');
+  if (!has('answer')) openCtm('Press Answer here');
 });
 phone.addEventListener('ctm:connecting', () => { if (!inbound && sp.st !== 'live') spSet('out'); });
 phone.addEventListener('ctm:start', () => { spSet('live'); if (inbound) closeCtm(); });
@@ -1795,13 +1822,75 @@ document.querySelector('.logo-row').onclick = () => $('brand').onclick();
 $('crumb1').onclick = () => { if (tab && lookup) closeLookup(); else if (!tab) $('brand').onclick(); };
 renderSp(); drawActs();
 
+
+/* ---------- caller ID, team directory, status, answer ---------- */
+const fromNum = () => ctmDir && ctmDir.numbers.find(n => String(n.id) === String(fromId));
+function applyFrom() { const n = fromNum(); if (!n) return; try { phone.dialFrom = n.id; } catch (e) {} }
+function callOut(num) { applyFrom(); return phone.call(num); }
+function loadDir(fresh) {
+  if (!window.__conf) return;
+  api('ctmDir', !!fresh).then(d => {
+    ctmDir = d || { numbers: [], agents: [] };
+    if (fromId && !fromNum()) fromId = '';
+    applyFrom(); renderSp();
+  }).catch(e => { ctmDir = { numbers: [], agents: [], error: /Unknown request/i.test(e.message) ? 'update' : e.message }; renderSp(); });
+}
+function fromPicker() {
+  if (!ctmDir) return '<div class="spfrom"><span>Call from</span><b class="muted">Loading numbers…</b></div>';
+  if (ctmDir.error === 'update') return '<div class="spfrom"><span>Call from</span><b class="muted">Update the sheet script to pick a number</b></div>';
+  if (!ctmDir.numbers.length) return '';
+  return '<label class="spfrom"><span>Call from</span><select id="spfrom"><option value="">CTM default</option>' +
+    ctmDir.numbers.map(n => '<option value="' + esc(n.id) + '"' + (String(n.id) === String(fromId) ? ' selected' : '') + '>' + esc((n.name ? n.name + ' · ' : '') + fmtN(String(n.number).replace(/\D/g, '').slice(-10))) + '</option>').join('') + '</select></label>';
+}
+function bindFrom() {
+  const el = $('spfrom'); if (!el) return;
+  el.onchange = () => { fromId = el.value; store('ld_from', fromId); applyFrom(); const n = fromNum(); toast(n ? 'Calling from ' + fmtN(String(n.number).replace(/\D/g, '').slice(-10)) : 'Calling from your CTM default number'); };
+}
+function teamList(mode) {
+  const A = ctmDir && ctmDir.agents ? ctmDir.agents.filter(a => !agent || String(a.email).toLowerCase() !== String(agent.email || '').toLowerCase()) : [];
+  const q = ($('spxq') && $('spxq').value || '').toLowerCase();
+  const vis = A.filter(a => !q || a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q));
+  return vis.length ? vis.map(a => '<button class="tm" data-id="' + esc(a.id) + '"><span class="tav">' + esc(initials(a.name)) + '</span><span class="tn"><b>' + esc(a.name) + '</b><small>' + esc(a.email) + '</small></span><span class="tgo">' + (mode === 'add' ? 'Add' : 'Transfer') + '</span></button>').join('')
+    : '<div class="muted-s" style="padding:8px 2px">' + (!ctmDir ? 'Loading your team…' : ctmDir.error === 'update' ? 'Update the sheet script to see your team here.' : A.length ? 'No one matches.' : 'No teammates found in CTM.') + '</div>';
+}
+function xferTo(a) {
+  const how = sp.xfer;
+  if (!tryM([how], { what: 'agent', dial: a.id, id: a.id, agent_id: a.id, uid: a.uid, email: a.email })) return;
+  toast((how === 'add' ? 'Adding ' : 'Transferring to ') + a.name);
+  addAct('out', (how === 'add' ? 'Added ' : 'Transferred to ') + a.name, spParty().name);
+  sp.xfer = ''; renderSp();
+}
+// status menu
+$('agst').onclick = e => {
+  e.stopPropagation();
+  const list = (() => { try { return phone.statusList || []; } catch (x) { return []; } })();
+  if (!list.length || !has('setStatus')) { openCtm('Change your status at the top of this panel'); return; }
+  let m = $('stmenu'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'stmenu'; m.className = 'stmenu';
+  const seen = {}, uniq = list.map(x => typeof x === 'string' ? x : (x && (x.name || x.status)) || '').filter(x => x && !seen[x.toLowerCase()] && (seen[x.toLowerCase()] = 1));
+  m.innerHTML = uniq.map(x => '<button data-s="' + esc(x) + '"><i class="' + (awayish(x) ? 'away' : 'ok') + '"></i>' + esc(x.replace(/^\w/, c => c.toUpperCase())) + '</button>').join('');
+  $('sp').appendChild(m);
+  m.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; try { phone.setStatus(b.dataset.s); toast('Status: ' + b.dataset.s); } catch (x) { openCtm('Change your status here'); } m.remove(); };
+};
+document.addEventListener('click', e => { const m = $('stmenu'); if (m && !m.contains(e.target)) m.remove(); });
+phone.addEventListener('ctm:incomingCall', e => {
+  const d = (e && e.detail) || {};
+  lastRingId = d.id || (d.activity && d.activity.id) || (d.call && d.call.id) || (d.parameters && (d.parameters.CallSid || d.parameters.callSid)) || null;
+});
+phone.addEventListener('ctm:start', () => clearTimeout(ansTimer));
+function answerNow() {
+  if (!has('answer')) { openCtm('Press Answer here'); return; }
+  try { phone.answer(lastRingId || undefined); } catch (e) { openCtm('Press Answer here'); return; }
+  clearTimeout(ansTimer);
+  ansTimer = setTimeout(() => { if (sp.st === 'ring') openCtm('Press Answer here'); }, 3500);   // if CTM didn't pick up, show its panel
+}
 /* ---------- start-up ---------- */
 me(); who();
 if (window.__conf) {
   api('stats', agent).then(kpi).catch(() => {});
   api('outcomes').then(o => { outcomes = o || []; }).catch(() => {});
   api('team').then(x => { team = x; if (x && x.agency) $('brand').textContent = x.agency; }).catch(() => {});
-  loadSheets();
+  loadSheets(); loadDir();
   if (!agent) openSettings();
 }
 
@@ -1962,7 +2051,7 @@ async function dial(g) {
   cur = { g: g, t: t, at: Date.now(), logP: logP }; lookup = null;
   selRow = t.row; show(); draw();
   setPhase('dial', 'Dialing'); say('');
-  try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
+  try { callOut('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
   addAct('out', 'Dialed ' + t.name, t.shown + ' · attempt ' + t.tryNo, t.phone);
   logP.then(refresh);
 }
