@@ -637,7 +637,8 @@ function renderDetails() {
   if (d.notes && d.notes.length) h += '<div class="sec">Previous notes</div><div class="kv note">' + d.notes.map(n =>
     '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
   if (d.points && d.points.length) h += '<div class="sec">Talking points</div><div class="kv">' + d.points.map(p => '<div class="it"><span>' + esc(p) + '</span></div>').join('') + '</div>';
-  if (d.extras && d.extras.length) h += '<div class="sec">More info</div><div class="kv more">' + d.extras.map(([k, v]) => '<div class="it"><span>' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') + '</div>';
+  const extras = (d.extras || []).filter(([k, v]) => /[a-z0-9]/i.test(String(k)) && String(v).trim() !== '' && !/^(false|true|-|–)$/i.test(String(v).trim()));
+  if (extras.length) h += '<div class="sec">More info</div><div class="kv more">' + extras.map(([k, v]) => '<div class="it"><span>' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') + '</div>';
   $('details').innerHTML = (h || '<div class="idle-hint">No policy details in this row.</div>') + '<div id="hist">' + histHtml() + '</div>';
 }
 function histHtml() {
@@ -650,18 +651,22 @@ function histHtml() {
   if (x.recent.length) s += '<div class="kv note">' + x.recent.map(r => '<div class="it"><span>' + esc(r.when) + '</span><span class="v">' + esc(r.who) + '</span></div>').join('') + '</div>';
   return s;
 }
+const kindOf = s => { const t = String(s || ''); return /heart|stroke|cardi/i.test(t) ? 'Heart attack' : /chas|cancer|onco/i.test(t) ? 'Cancer' : /dental|vision|hearing|\bdvh\b/i.test(t) ? 'Dental' : ''; };
+const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+const niceDate = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : String(s || ''); };
+const cleanName = s => String(s || '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/, '').trim();
 function tldHtml() {
   const x = tld; if (!x || x.off) return '';
   if (x.loading) return '<div class="sec">In TLD</div><div class="hist-sum">Looking up this number in TLD…</div>';
   if (x.error) return '<div class="sec">In TLD</div><div class="hist-sum">' + esc(x.error) + '</div>';
   if (!x.leads.length) return '<div class="sec">In TLD</div><div class="hist-sum">No lead with this phone number in TLD.</div>';
   let s = '<div class="sec">In TLD</div><div class="kv">' + x.leads.map(l =>
-    '<div class="it"><span><b>' + esc(l.name || 'Lead') + '</b> · lead #' + esc(l.id) + (l.status ? ' · ' + esc(l.status) : '') + '</span><span class="v">' +
-    esc([l.state, l.agent, l.created && 'added ' + l.created].filter(Boolean).join(' · ')) + '</span></div>').join('') +
+    '<div class="it"><span><b>' + esc(cleanName(l.name) || 'Lead') + '</b> · lead #' + esc(l.id) + (l.status ? ' · ' + esc(l.status) : '') + '</span><span class="v">' +
+    esc([l.state, l.agent, l.created && 'added ' + niceDate(l.created)].filter(Boolean).join(' · ')) + '</span></div>').join('') +
     (x.more ? '<div class="it"><span>+ ' + x.more + ' more lead' + (x.more > 1 ? 's' : '') + ' with this number</span></div>' : '') + '</div>';
   if (x.policies.length) s += '<div class="kv" style="margin-top:6px">' + x.policies.map(p =>
-    '<div class="it"><span>' + esc(p.product || 'Policy') + (p.carrier ? ' <span style="color:var(--t3)">· ' + esc(p.carrier) + '</span>' : '') + '</span><span class="v">' +
-    esc([p.status, p.premium && (/^\$/.test(p.premium) ? p.premium : '$' + p.premium), p.effective && 'sold ' + p.effective].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
+    '<div class="it"><span title="' + esc(p.product) + '">' + esc(kindOf(p.product) || p.product || 'Policy') + (p.carrier ? ' <span style="color:var(--t3)">· ' + esc(titleCase(p.carrier)) + '</span>' : '') + '</span><span class="v">' +
+    esc([p.status, p.premium && (/^\$/.test(p.premium) ? p.premium : '$' + p.premium), p.effective && 'sold ' + niceDate(p.effective)].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
   else s += '<div class="hist-sum" style="margin-top:6px">No policies on file in TLD for this lead.</div>';
   return s;
 }
