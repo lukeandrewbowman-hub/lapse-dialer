@@ -18,7 +18,7 @@
   }
   try { window.__agent = JSON.parse(localStorage.getItem('ld_agent') || 'null'); } catch (e) { window.__agent = null; }
   var th = null; try { th = localStorage.getItem('ld_theme'); } catch (e) {}
-  if (!th) th = 'dark';
+  th = 'light';  // the North Point design is a light theme
   document.documentElement.setAttribute('data-theme', th);
 })();
 
@@ -359,20 +359,183 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .htable{width:100%;border-collapse:collapse;font-size:13px;font-family:inherit}.htable th,.htable td{font-family:inherit;text-transform:none;letter-spacing:0}.htable th:not(:first-child),.htable td:not(:first-child){text-align:right}body.solo .kpis{display:none}body.solo #pstat{margin-left:auto}#brand{flex-shrink:0}@media (max-width:1480px){.kpis .kpi:nth-child(n+3){display:none}}.htable th{text-align:left;color:var(--t3);font-weight:500;font-size:11.5px;padding:4px 6px}.htable td{padding:6px;border-top:1px solid rgba(255,255,255,.05)}
 #brand{cursor:pointer}
 .box h5 .ptotal{float:right;text-transform:none;letter-spacing:0;font-family:Geist,system-ui,sans-serif;font-size:12.5px;font-weight:500;color:var(--t2)}.box h5 .ptotal b{color:var(--t1);font-weight:600;font-size:13.5px;margin-left:4px}
+/* ================= North Point redesign: navy sidebar + soft blue-grey canvas + white cards ================= */
+[data-theme=light]{
+  --bg:#e9eff6; --pane:#f7f9fc; --top:transparent; --sheet:#ffffff; --line:#e1e7ef; --line2:#e9eef5;
+  --t1:#162033; --t2:#5d6878; --t3:#8a94a3; --sel:#e7eef8; --chip:#eef2f7; --chip2:#e6ecf4; --well:#eef2f7;
+  --navy:#0d4a91; --navy2:#0a3f7e; --navyhi:#1b5ca6; --blue:#0f56a8; --green:#1f9254; --live:#1f9254; --red:#d64545; --orange:#c97a12; --up:#1f9254;
+}
+body{background:var(--navy);font-size:13px}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:none;height:100vh}
+/* sidebar */
+.side{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;display:flex;flex-direction:column;padding:22px 14px 14px;min-height:0;position:relative;overflow:hidden}
+.side::after{content:"";position:absolute;left:-60px;bottom:40px;width:300px;height:300px;border-radius:50%;border:1px solid rgba(255,255,255,.06);box-shadow:0 0 0 46px rgba(255,255,255,.02);pointer-events:none}
+.logo-row{display:flex;align-items:center;gap:10px;padding:0 8px 22px;cursor:pointer}
+.logo{display:flex;flex:none}.logo i{width:15px;height:15px;border-radius:50%;border:2px solid #fff;display:block}.logo i+i{margin-left:-6px;background:rgba(255,255,255,.35)}
+.side .brand{font-size:15px;font-weight:600;color:#fff;max-width:none;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navs{display:flex;flex-direction:column;gap:4px;position:relative;z-index:1}.navs.low{margin-top:auto;padding-top:12px}
+.nav{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:8px;color:rgba(255,255,255,.88);font-weight:500;font-size:13.5px;text-align:left;width:100%;cursor:pointer}
+.nav:hover{background:rgba(255,255,255,.08);color:#fff}.nav.on{background:rgba(255,255,255,.14);color:#fff}
+.nav svg{opacity:.95}
+.nav.camp select{appearance:none;flex:1;min-width:0;background:transparent;border:0;color:#fff;font-weight:500;font-size:13.5px;cursor:pointer;padding-right:16px;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 2px center}
+.nav.camp select option,.nav.camp select optgroup{background:#fff;color:#162033}
+.nav.camp.on{background:rgba(255,255,255,.14)}
+.side .look{margin:6px 0 0;width:auto;min-width:0;height:38px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);border-radius:8px}
+.side .look:focus-within{background:rgba(255,255,255,.14)}.side .look input{color:#fff;font-size:13px}.side .look input::placeholder{color:rgba(255,255,255,.6)}
+.me{display:flex;align-items:center;gap:10px;margin-top:10px;padding:12px 8px 2px;border-top:1px solid rgba(255,255,255,.12);color:#fff;text-align:left;position:relative;z-index:1}
+.me .avatar{width:34px;height:34px;margin:0;background:#f3c8a8;color:#5b3416;font-size:12px}
+.me .mt{flex:1;min-width:0;display:flex;flex-direction:column}.me b{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me small{color:rgba(255,255,255,.65);font-size:11.5px}
+/* canvas */
+.canvas{background:var(--bg);border-radius:20px 0 0 20px;display:grid;grid-template-rows:64px minmax(0,1fr);min-height:0;min-width:0;margin:10px 0 10px 0}
+.top{background:transparent;border:0;box-shadow:none;padding:0 22px 0 26px;gap:10px}
+.crumbs{display:flex;align-items:center;gap:8px;color:var(--t2);font-size:14.5px;min-width:0}
+.crumbs svg{color:var(--t3)}.crumbs b{color:var(--t1);font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs span{white-space:nowrap;cursor:pointer}.crumbs span:hover{color:var(--t1)}
+.kpis{margin-left:auto}.kpi{font-size:12.5px}.kpi b{font-size:14px;font-weight:600}
+.ready{height:32px;padding:0 12px;border-radius:8px;background:#fff;box-shadow:0 0 0 1px var(--line);margin:0;font-size:12.5px;color:var(--t2)}
+.ready.ok .dot{background:var(--green)}
+.main{grid-template-columns:300px minmax(0,1fr) 330px;gap:16px;padding:0 18px 18px 22px;min-height:0}
+@media (max-width:1400px){.main{grid-template-columns:270px minmax(0,1fr) 300px;gap:12px}}
+.card{background:var(--pane);border-radius:14px;box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+/* queue */
+.queue{border:0;overflow:hidden}.queue.card{box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+.qhead{padding:16px 16px 8px;border-bottom:1px solid var(--line)}
+.qtitle{font-size:14px}.qtitle .add{color:var(--blue);font-weight:600}
+.search{background:#fff;border:1px solid var(--line);box-shadow:none;height:34px;margin-top:12px}
+.seg{background:var(--chip);height:30px}.seg .on{background:#fff!important;color:var(--t1)!important;box-shadow:0 1px 2px rgba(0,0,0,.1)!important}
+.list{padding:6px 8px 10px}
+.row{padding:10px 12px 10px 20px;border-radius:10px}.row+.row::before{left:12px;right:12px;background:var(--line2)}
+.row:hover{background:#fff}
+.row.sel,.row.cur{background:#fff!important;box-shadow:0 0 0 1px var(--line),0 1px 3px rgba(22,32,51,.06)!important}
+.row.cur{box-shadow:0 0 0 1.5px var(--blue),0 1px 3px rgba(22,32,51,.06)!important}
+.st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--t2);background:#fff;line-height:1.35}
+.st.grn{border-color:#5bbd85;color:var(--green)!important;background:#f1faf4}
+.st.red{border-color:#ec9a9a;color:var(--red)!important;background:#fdf3f3}
+.st.orange{border-color:#ecc27f;color:var(--orange)!important;background:#fdf8ee}
+.row .name{font-size:13px}
+/* client column */
+.call{padding:0;background:none;gap:14px;overflow:hidden}
+.prof{padding:18px 18px 16px;flex:none}
+.phead{display:flex;align-items:center;gap:14px}
+.pav{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:17px;color:#fff;background:linear-gradient(135deg,#2a6fc0,#0d4a91);box-shadow:0 0 0 3px #fff,0 0 0 4px var(--line)}
+.pname{flex:1;min-width:0}
+.call h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-.015em}
+.call .sub{margin-top:3px;font-size:13px}
+.pacts{display:flex;align-items:center;gap:8px;padding:0;border:0;margin:0;flex:none}
+.ib{width:36px;height:36px;border-radius:9px;background:#e7edf5;color:var(--navy);display:grid;place-items:center;font-weight:600;font-size:12.5px}
+.ib.txt{width:auto;padding:0 12px}.ib:hover:not(:disabled){background:#dbe4f0}.ib.sm{width:26px;height:26px;background:none;color:var(--t3)}
+.pbtn{height:36px;padding:0 16px;border-radius:9px;background:var(--navy);color:#fff;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 1px 2px rgba(13,74,145,.35)}
+.pbtn:hover:not(:disabled){background:var(--navyhi)}
+.pbtn.stop{background:#fff;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.pbtn.stop .sq{width:8px;height:10px;border-left:3px solid var(--red);border-right:3px solid var(--red)}
+.strip{margin-top:16px;background:#edf1f6;border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:28px}
+.strip small{display:block;color:var(--t3);font-size:11.5px;margin-bottom:5px}
+.strip .status{min-height:24px}.strip .att{display:flex;align-items:center;gap:6px;height:24px;color:var(--t1);font-weight:500}
+.strip .msg{margin:0;min-height:24px;display:flex;align-items:center;color:var(--t1);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:#fff;color:var(--t2);box-shadow:0 0 0 1px var(--line);border-radius:20px;height:24px;font-size:12px}
+.pill.live{background:#f1faf4;color:var(--green);box-shadow:0 0 0 1px #5bbd85}
+.pill.dial{background:#eef4fd;color:var(--blue);box-shadow:0 0 0 1px #9cbbe6}
+.pill.pause{background:#fdf3f3;color:var(--red);box-shadow:0 0 0 1px #ec9a9a}
+.attempt i{background:#d6dee8}.attempt i.f{background:var(--green)}.attempt i.n{background:var(--blue)}
+#timer{color:var(--t1);font-weight:500}
+.call .scroll{margin:0;padding:0 2px 4px;flex:1}
+/* detail cards */
+.box,.pcard,.htile,.hcard{background:var(--pane)!important;border:0!important;border-radius:14px!important;box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+.box{padding:14px 16px 14px}.dgrid{gap:14px;margin-bottom:14px}.box.wide{margin-bottom:14px}
+.box h5{font:600 13px/1.2 Geist,system-ui,sans-serif;text-transform:none;letter-spacing:-.005em;color:var(--t1);margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.box .r{border-bottom:1px solid var(--line2)!important;padding:6px 0}.box .n{border-bottom:1px solid var(--line2)!important}
+.box .pcard{background:#edf1f6!important;box-shadow:none;border-radius:10px!important}
+.htile{padding:14px 16px}.htile b{color:var(--t1)}.hcard:hover{box-shadow:0 0 0 1.5px var(--blue)}
+.htable td{border-top:1px solid var(--line2)!important}.cmr{border-bottom:1px solid var(--line2)!important}
+.hsec h4{font-size:14px}.btn{background:#e7edf5;color:var(--navy);box-shadow:none;font-weight:600}.btn:hover:not(:disabled){background:#dbe4f0!important}
+.btn.start,.go{background:var(--navy)!important;color:#fff!important}.btn.start:hover:not(:disabled),.go:hover:not(:disabled){background:var(--navyhi)!important}
+.opt.on{background:#eef4fd;box-shadow:inset 0 0 0 1.5px var(--blue)}.opt.on kbd{color:var(--blue);background:#dbe7f8}
+.lkbar .tag{background:#eef4fd;color:var(--blue);font-weight:600}
+.scrim{background:rgba(12,32,64,.35)}.sheet{box-shadow:0 30px 80px rgba(12,32,64,.25)}
+.idle-hint{margin:20px 4px}
+/* right rail */
+.rail{display:flex;flex-direction:column;gap:16px;min-height:0}
+.act{flex:1;min-height:150px;display:flex;flex-direction:column;overflow:hidden}
+.acth,.sph{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+.acth b,.sph b{font-weight:500;color:var(--t2);font-size:13px}
+.actl{overflow-y:auto;padding:0 12px 8px;flex:1}
+.ai{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 4px;border-bottom:1px solid var(--line2);cursor:default}
+.ai[data-n]{cursor:pointer}.ai[data-n]:hover .at{color:var(--blue)}
+.ai .ic{width:30px;height:30px;border-radius:8px;background:#e7edf5;color:var(--navy);display:grid;place-items:center}
+.ai .at{font-size:12.5px;line-height:1.4;color:var(--t1);padding-top:1px}.ai .at small{display:block;color:var(--t3)}
+.ai .aw{font-size:11px;color:var(--t3);white-space:nowrap;padding-top:2px}
+.actl .empty{padding:24px 6px}
+/* softphone */
+.sp{flex:none}
+.agst{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:12px;font-weight:600;color:var(--t2)}
+.agst i{width:7px;height:7px;border-radius:50%;background:var(--t3)}.agst.ok i{background:var(--green)}.agst.ok{color:var(--green)}.agst.away i{background:var(--orange)}.agst.away{color:var(--orange)}
+#spbody{padding:14px 16px 16px}
+.spnum{display:flex;align-items:center;gap:6px;background:#fff;border-radius:10px;box-shadow:0 0 0 1px var(--line);height:46px;padding:0 6px 0 14px}
+.spnum input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 18px/1 "Geist Mono",monospace;letter-spacing:-.02em;color:var(--t1)}
+.spnum .del{width:32px;height:32px;border-radius:8px;color:var(--t3);display:grid;place-items:center}.spnum .del:hover{background:var(--chip);color:var(--t1)}
+.spmatch{min-height:18px;margin:6px 2px 0;color:var(--t3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.pad button{height:44px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.pad button:hover{background:#f2f6fb}.pad button:active{background:#e7edf5}
+.pad b{font:500 17px/1 "Geist Mono",monospace;color:var(--t1)}.pad small{font-size:8.5px;letter-spacing:.14em;color:var(--t3);margin-top:3px;min-height:9px}
+.spgo{margin-top:12px;width:100%;height:44px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.spgo:hover:not(:disabled){filter:brightness(1.08)}
+.spgo.end{background:var(--red)}
+.spcall{text-align:center;padding:6px 0 2px}
+.spcall .big{width:64px;height:64px;margin:4px auto 10px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:20px;background:linear-gradient(135deg,#2a6fc0,#0d4a91)}
+.spcall.ring .big{animation:ringp 1.2s infinite}@keyframes ringp{0%{box-shadow:0 0 0 0 rgba(31,146,84,.45)}100%{box-shadow:0 0 0 16px rgba(31,146,84,0)}}
+@media (prefers-reduced-motion:reduce){.spcall.ring .big{animation:none}}
+.spcall h3{font-size:16px;font-weight:600;letter-spacing:-.01em}.spcall .n{margin-top:3px;color:var(--t2);font:500 13px "Geist Mono",monospace}
+.spcall .s{margin-top:6px;font-size:12px;color:var(--t3)}.spcall .s b{color:var(--green);font-family:"Geist Mono",monospace;font-weight:500}
+.ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.ctl button{height:56px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--t2)}
+.ctl button:hover{background:#f2f6fb;color:var(--t1)}.ctl button.on{background:var(--navy);color:#fff;box-shadow:none}
+.two-b{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.two-b .spgo{margin:0}
+.xfer{margin-top:10px;display:flex;gap:6px}.xfer .inp{height:36px}.xfer .btn{height:36px}
+.spnote{margin-top:10px;font-size:11.5px;color:var(--t3);text-align:center}
+/* CTM drawer: kept loaded off-screen so its audio keeps working */
+.ctmdrawer{position:fixed;top:16px;right:16px;bottom:16px;width:380px;z-index:90;background:#2a344c;border-radius:16px;box-shadow:0 30px 80px rgba(12,32,64,.35);display:flex;flex-direction:column;overflow:hidden;
+  transform:translateX(calc(100% + 40px));transition:transform .25s ease}
+.ctmdrawer.open{transform:none}
+.cdh{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;color:#fff;background:#212a3e}.cdh b{font-weight:600}.cdh span{flex:1;color:#aab1c0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdh .x{background:rgba(255,255,255,.08);color:#fff}
+.ctmdrawer .phone{flex:1;border:0;background:#2a344c}
+/* home mode */
+body.solo .main{grid-template-columns:minmax(0,1fr) 330px}body.solo .strip{display:none}
+@media (max-width:1400px){body.solo .main{grid-template-columns:minmax(0,1fr) 300px}}
+body.solo .pav{background:linear-gradient(135deg,#f3c8a8,#e9a47a);color:#5b3416}
+
+.phead{flex-wrap:wrap;row-gap:12px}.pname{min-width:200px}.pacts{margin-left:auto}
+.spnum input::placeholder{font:400 15px Geist,system-ui,sans-serif;letter-spacing:0;color:var(--t3)}
+.ctl button:disabled{opacity:.45}
 </style>
 </head>
 <body>
 <div id="setup" class="hide"><div><h2>Lapse Dialer</h2><p>Open the dialer from the link your team lead sent you,<br>or from the home Google Sheet: <b>📞 Dialer → Open dialer</b>.</p></div></div>
 
 <div class="app">
+<nav class="side">
+  <div class="logo-row" title="Home"><span class="logo"><i></i><i></i></span><div class="brand" id="brand">Lapse Dialer</div></div>
+  <div class="navs">
+    <button class="nav on" id="navhome"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+    <label class="nav camp"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/></svg><select id="ss" aria-label="Campaign"></select></label>
+    <button class="nav" id="dashbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
+    <button class="nav" id="campbtn" title="Organize, rename, archive or delete campaigns"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Manage campaigns</button>
+    <button class="nav" id="addbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New campaign</button>
+    <label class="nav look"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="look" inputmode="tel" placeholder="Look up a number" autocomplete="off"></label>
+  </div>
+  <div class="navs low">
+    <button class="nav" id="ctmbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>CTM phone</button>
+    <button class="nav" id="setbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+    <button class="hide" id="themebtn"></button>
+  </div>
+  <button class="me" id="av" title="Your profile"><span class="avatar" id="avi">?</span><span class="mt"><b id="avn">Set up profile</b><small id="ave">Agent</small></span><svg width="12" height="12" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+</nav>
+
+<div class="canvas">
 <header class="top">
-  <div class="brand" id="brand">Lapse Dialer</div>
-  <label class="pop"><span class="lbl">Campaign</span><select id="ss" aria-label="Campaign"></select></label>
-  <button class="tbtn" id="campbtn" title="Organize, rename, archive or delete campaigns">Manage</button>
-  <div class="sep"></div>
-  <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New campaign</button>
-  <button class="tbtn" id="dashbtn">Dashboard</button>
-  <label class="look"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="look" inputmode="tel" placeholder="Look up a phone number" autocomplete="off"></label>
+  <div class="crumbs"><span id="crumb1">Home</span><svg width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b id="crumb2">Home</b></div>
   <div class="kpis">
     <div class="kpi"><b id="k1">0</b>dials</div>
     <div class="kpi"><b id="k2">0</b>answered</div>
@@ -380,16 +543,13 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
     <div class="kpi"><b id="k3">0</b>talk min</div>
   </div>
   <div class="ready" id="pstat"><span class="dot"></span><span id="ps">Phone starting…</span></div>
-  <button class="icon-btn" id="themebtn" title="Light / dark" aria-label="Light or dark theme"><svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg></button>
-  <button class="icon-btn" id="setbtn" title="Settings" aria-label="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-  <button class="avatar" id="av" title="Your profile">?</button>
 </header>
 
 <div class="main">
-  <aside class="queue">
+  <aside class="queue card">
     <div class="qhead">
       <div class="qtitle">Call queue <span class="n mono" id="qcount"></span><button class="add" id="addcbtn">+ Add client</button></div>
-      <label class="search"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" placeholder="Search name or phone" autocomplete="off"></label>
+      <label class="search"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" placeholder="Search" autocomplete="off"></label>
       <div class="seg" id="chips">
         <button class="on" data-f="all">All<span class="c" id="c-all">0</span></button>
         <button data-f="todo">To call<span class="c" id="c-todo">0</span></button>
@@ -402,28 +562,47 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
   </aside>
 
   <section class="call">
-    <div class="status"><span class="pill" id="state"><span class="ring"></span><span id="statet">Ready</span></span>
-      <span class="mono" id="timer"></span><span class="dotsep" id="tsep"></span><span id="att"></span><span class="attempt" id="tries"></span></div>
-    <div class="headrow">
-      <div style="min-width:0"><h1 id="who">Select a client</h1><div class="sub" id="sub">&nbsp;</div></div>
+    <div class="card prof">
+      <div class="phead">
+        <div class="pav" id="pav">–</div>
+        <div class="pname"><h1 id="who">Select a client</h1><div class="sub" id="sub">&nbsp;</div></div>
+        <div class="pacts actions">
+          <button class="ib" id="back" disabled title="Back (←)"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="ib" id="redial" disabled title="Redial (R)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+          <button class="ib txt" id="ans" disabled title="Mark answered (A)">Answered</button>
+          <button class="ib" id="skip" disabled title="Next (→)"><svg width="15" height="15" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="pbtn" id="go" disabled><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Start dialing</button>
+          <button class="pbtn hide" id="resume"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Resume</button>
+          <button class="pbtn stop hide" id="stop"><span class="sq"></span>Pause dialing</button>
+        </div>
+      </div>
+      <div class="strip">
+        <div><small>Call status</small><div class="status"><span class="pill" id="state"><span class="ring"></span><span id="statet">Ready</span></span><span class="mono" id="timer"></span><span class="dotsep" id="tsep"></span></div></div>
+        <div><small>Attempt</small><div class="att"><span id="att">—</span><span class="attempt" id="tries"></span></div></div>
+        <div class="wide2"><small>Next</small><div class="msg" id="msg">Choose a client in the queue, then press Start.</div></div>
+      </div>
       <div class="count hide" id="count"></div>
     </div>
     <div class="scroll" id="details"><div class="idle-hint">Pick a client in the queue to see their policies.</div></div>
-    <div class="msg" id="msg">Choose a client in the queue, then press Start.</div>
-    <div class="actions">
-      <button class="btn" id="back" disabled><kbd>←</kbd>Back</button>
-      <button class="btn" id="redial" disabled>Redial<kbd>R</kbd></button>
-      <button class="btn" id="ans" disabled>Answered<kbd>A</kbd></button>
-      <button class="btn" id="skip" disabled>Next<kbd>→</kbd></button>
-      <span class="spacer"></span>
-      <button class="btn start" id="go" disabled>Start dialing<kbd>Space</kbd></button>
-      <button class="btn start hide" id="resume">Resume<kbd>Space</kbd></button>
-      <button class="btn stop hide" id="stop"><span class="sq"></span>Pause dialing<kbd>Space</kbd></button>
-    </div>
   </section>
 
-  <section class="phone"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></section>
+  <aside class="rail">
+    <section class="card sp" id="sp">
+      <div class="sph"><b>Phone</b><button class="agst" id="agst" title="Change your status in CTM"><i></i><span id="agstt">Starting…</span></button></div>
+      <div id="spbody"></div>
+    </section>
+    <section class="card act">
+      <div class="acth"><b>Recent activity</b><button class="ib sm" id="actclr" title="Clear">⋮</button></div>
+      <div class="actl" id="actl"></div>
+    </section>
+  </aside>
 </div>
+</div>
+</div>
+
+<div class="ctmdrawer" id="ctmd" aria-hidden="true">
+  <div class="cdh"><b>CTM phone</b><span id="ctmwhy"></span><button class="x" id="ctmx" aria-label="Hide CTM phone">✕</button></div>
+  <section class="phone"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></section>
 </div>
 
 <!-- outcome -->
@@ -567,7 +746,8 @@ function tick() {
 }
 setInterval(tick, 500);
 function me() {
-  $('av').textContent = agent ? (((agent.first || '?')[0] || '') + ((agent.last || '')[0] || '')).toUpperCase() : '?';
+  $('avi').textContent = agent ? (((agent.first || '?')[0] || '') + ((agent.last || '')[0] || '')).toUpperCase() : '?';
+  $('avn').textContent = agent ? (agent.first + ' ' + (agent.last || '')).trim() : 'Set up profile'; $('ave').textContent = agent ? 'Agent' : 'Click to start';
   $('av').title = agent ? agent.first + ' ' + agent.last + ' · ' + agent.email : 'Set up your profile';
 }
 function show() {
@@ -808,6 +988,7 @@ function openLookup(raw, reason) {
   const inList = !cur && !on && rows.find(r => String(r.shown).replace(/\D/g, '') === d);
   if (inList && reason !== 'Search') { lookup = null; selRow = inList.row; t = null; det = null; draw(); who(); loadDetails(selRow); toast(reason + ': ' + inList.name); return true; }
   lookup = { digits: d, shown: shown, reason: reason || '' };
+  if (reason === 'Search') addAct('look', 'Looked up ' + shown, '', d);
   tld = null; tldFor = ''; hist = null;
   renderLookup(); loadTld(shown); loadHistory(shown);
   return true;
@@ -859,7 +1040,7 @@ async function loadSheets(pick) {
     live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
     const names = Object.keys(groups).filter(Boolean).sort((a, b) => a.localeCompare(b));
     const opt = c => '<option value="' + esc(c.sid + '|' + c.tab) + '">' + esc(c.name) + (c.rows ? ' (' + c.rows + ')' : '') + '</option>';
-    $('ss').innerHTML = '<option value="">Home</option>' +
+    $('ss').innerHTML = '<option value="">Pick a campaign</option>' +
       names.map(g => '<optgroup label="' + esc(g) + '">' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('') + '</optgroup>').join('') +
       (groups[''] ? (names.length ? '<optgroup label="No folder">' : '') + groups[''].map(opt).join('') + (names.length ? '</optgroup>' : '') : '');
     $('ss').value = want;
@@ -898,7 +1079,6 @@ function renderHome() {
   let hh = '<div class="htiles">' + tile(s.dials, 'Your dials today') + tile(s.answered, 'Answered') +
     tile(s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%', 'Contact rate') + tile(Math.round((s.talk || 0) / 60), 'Talk minutes') + '</div>';
   hh += '<div class="dgrid">' +
-    box('Call a number', '<div class="dialbox sm"><input class="inp mono" id="dialnum" inputmode="tel" placeholder="(555) 555-5555" autocomplete="off"><button class="btn start" id="dialgo">Call</button></div><div class="muted-s" style="margin-top:8px">Their TLD file opens when you call.</div>') +
     box('Look up a client', '<div class="dialbox sm"><input class="inp mono" id="homelook" inputmode="tel" placeholder="Phone number" autocomplete="off"><button class="btn" id="homelookgo">Look up</button></div><div class="muted-s" style="margin-top:8px">Pulls up their TLD file, policies and call history.</div>') + '</div>';
   // campaigns as cards, by folder
   const live = camps.filter(c => !c.archived), groups = {};
@@ -919,7 +1099,7 @@ function renderHome() {
     if (!ready) { toast('The phone isn\'t ready yet'); return; }
     try { phone.call('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
   };
-  $('dialgo').onclick = go; $('dialnum').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+
   const lk = () => openLookup($('homelook').value, 'Search');
   $('homelookgo').onclick = lk; $('homelook').addEventListener('keydown', e => { if (e.key === 'Enter') lk(); });
   $('homemanage').onclick = () => $('campbtn').onclick();
@@ -1451,6 +1631,171 @@ document.addEventListener('keydown', e => {
   if (!$('setm').classList.contains('hide') && agent) close('setm');
 });
 
+/* ---------- our softphone (CTM's phone does the calling, hidden in a drawer) ---------- */
+const SVG = {
+  out: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M21 3l-7 7"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  in: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3l-7 7M14 4v6h6"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  end: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3-1.5v-2.5a10 10 0 0 0-7 0V16l-3 1.5z"/></svg>',
+  ok: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9 17 20 6"/></svg>',
+  look: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>'
+};
+let acts = []; try { acts = JSON.parse(store('ld_act') || '[]'); } catch (e) { acts = []; }
+function addAct(kind, text, sub, num) {
+  acts.unshift({ k: kind, x: text, s: sub || '', n: num ? String(num).replace(/\D/g, '').slice(-10) : '', at: Date.now() });
+  acts = acts.slice(0, 60); store('ld_act', JSON.stringify(acts)); drawActs();
+}
+const ago = ms => { const m = Math.floor((Date.now() - ms) / 60000); if (m < 1) return 'Just now'; if (m < 60) return m + ' min ago'; const h = Math.floor(m / 60); if (h < 24) return h + ' hr ago'; return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+function drawActs() {
+  $('actl').innerHTML = acts.length ? acts.map(a => '<div class="ai"' + (a.n ? ' data-n="' + a.n + '" title="Open their file"' : '') + '><span class="ic">' + (SVG[a.k] || SVG.ok) + '</span><span class="at">' + esc(a.x) + (a.s ? '<small>' + esc(a.s) + '</small>' : '') + '</span><span class="aw">' + ago(a.at) + '</span></div>').join('')
+    : '<div class="empty">Calls, outcomes and lookups show up here.</div>';
+}
+$('actl').addEventListener('click', e => { const a = e.target.closest('.ai[data-n]'); if (a && !cur) openLookup(a.dataset.n, 'From recent activity'); });
+$('actclr').onclick = () => { if (acts.length && confirm('Clear your recent activity?')) { acts = []; store('ld_act', '[]'); drawActs(); } };
+setInterval(drawActs, 60000);
+
+// CTM drawer
+function openCtm(why) { $('ctmd').classList.add('open'); $('ctmd').setAttribute('aria-hidden', 'false'); $('ctmwhy').textContent = why || ''; }
+function closeCtm() { $('ctmd').classList.remove('open'); $('ctmd').setAttribute('aria-hidden', 'true'); }
+$('ctmx').onclick = closeCtm;
+$('ctmbtn').onclick = () => $('ctmd').classList.contains('open') ? closeCtm() : openCtm('');
+$('agst').onclick = () => openCtm('Change your status at the top of this panel');
+
+// state
+let sp = { st: 'idle', num: '', name: '', muted: false, held: false, xfer: '', at: 0 };
+const has = m => phone && typeof phone[m] === 'function';
+const tryM = (names, ...a) => { for (const m of names) if (has(m)) { try { phone[m](...a); return true; } catch (e) { toast('CTM: ' + e.message); return true; } } return false; };
+const fmtN = d => d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : d;
+const initials = s => { const w = String(s || '').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).filter(Boolean); return w.length ? ((w[0][0] || '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '#'; };
+function spParty() {
+  if (cur && cur.t) return { name: cur.t.name, num: cur.t.shown };
+  const c = tld && tld.client, ln = lookup ? lookup.shown : '';
+  const nm = c ? [c.first, cleanName(c.last)].filter(Boolean).join(' ') : '';
+  const d = (lookup && lookup.digits) || (inbound ? lastInbound : lastOutbound) || sp.num;
+  const inList = d && rows.find(r => String(r.shown).replace(/\D/g, '') === d);
+  return { name: nm || (inList ? inList.name : '') || 'Unknown caller', num: ln || (d ? fmtN(d) : '') };
+}
+const PAD = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
+function renderSp() {
+  const B = $('spbody');
+  if (sp.st === 'idle') {
+    const keep = $('spn') ? $('spn').value : sp.num;
+    B.innerHTML = '<div class="spnum"><input id="spn" inputmode="tel" placeholder="Enter a number" autocomplete="off"><button class="del" id="spdel" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m16 9-5 6M11 9l5 6"/></svg></button></div>' +
+      '<div class="spmatch" id="spm"></div><div class="pad">' + PAD.map(([d, l]) => '<button data-d="' + d + '"><b>' + d + '</b><small>' + l + '</small></button>').join('') + '</div>' +
+      '<button class="spgo" id="spcall">' + SVG.out.replace(/14/g, '16') + 'Call</button>';
+    $('spn').value = keep; spMatch();
+    $('spn').addEventListener('input', spMatch);
+    $('spn').addEventListener('keydown', e => { if (e.key === 'Enter') spDial(); e.stopPropagation(); });
+    $('spdel').onclick = () => { $('spn').value = $('spn').value.slice(0, -1); spMatch(); };
+    B.querySelector('.pad').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('spn').value += b.dataset.d; spMatch(); };
+    $('spcall').onclick = spDial;
+    return;
+  }
+  const P = spParty();
+  if (sp.st === 'ring') {
+    B.innerHTML = '<div class="spcall ring"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div><div class="s">Incoming call…</div></div>' +
+      '<div class="two-b"><button class="spgo end" id="spdecl">' + SVG.end.replace(/14/g, '16') + 'Decline</button><button class="spgo" id="spans">' + SVG.in.replace(/14/g, '16') + 'Answer</button></div>';
+    $('spans').onclick = () => { if (!tryM(['answer', 'accept', 'pickup', 'answerCall'])) openCtm('Press Answer here'); };
+    $('spdecl').onclick = () => tryM(['hangup']);
+    return;
+  }
+  const live = sp.st === 'live';
+  B.innerHTML = '<div class="spcall"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div>' +
+    '<div class="s">' + (live ? (sp.held ? 'On hold · ' : 'Connected · ') + '<b id="spt">0:00</b>' : 'Calling…') + '</div></div>' +
+    '<div class="ctl">' +
+      '<button id="spmute" class="' + (sp.muted ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3' + (sp.muted ? 'M3 3l18 18' : '') + '"/></svg>' + (sp.muted ? 'Unmute' : 'Mute') + '</button>' +
+      '<button id="sphold" class="' + (sp.held ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>' + (sp.held ? 'Resume' : 'Hold') + '</button>' +
+      '<button id="spkey"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="5" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="18" cy="5" r="1.6"/><circle cx="6" cy="11" r="1.6"/><circle cx="12" cy="11" r="1.6"/><circle cx="18" cy="11" r="1.6"/><circle cx="6" cy="17" r="1.6"/><circle cx="12" cy="17" r="1.6"/><circle cx="18" cy="17" r="1.6"/></svg>Keypad</button>' +
+      '<button id="spxfer"' + (live ? '' : ' disabled') + ' class="' + (sp.xfer === 'transfer' ? 'on' : '') + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Transfer</button>' +
+      '<button id="spadd"' + (live ? '' : ' disabled') + ' class="' + (sp.xfer === 'add' ? 'on' : '') + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg>Add call</button>' +
+      '<button id="spctm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>CTM</button>' +
+    '</div>' +
+    (sp.xfer ? '<div class="xfer"><input class="inp mono" id="spxn" inputmode="tel" placeholder="' + (sp.xfer === 'add' ? 'Number to add' : 'Transfer to number') + '" autocomplete="off"><button class="btn" id="spxgo">' + (sp.xfer === 'add' ? 'Add' : 'Transfer') + '</button></div>' : '') +
+    '<button class="spgo end" id="sphang">' + SVG.end.replace(/14/g, '16') + 'Hang up</button>';
+  $('spmute').onclick = () => { if (tryM(['mute'])) { sp.muted = !sp.muted; renderSp(); } };
+  $('sphold').onclick = () => { if (tryM(['hold'])) { sp.held = !sp.held; renderSp(); } };
+  $('spkey').onclick = () => openCtm('Use the keypad here to press menu options');
+  $('spxfer').onclick = () => { sp.xfer = sp.xfer === 'transfer' ? '' : 'transfer'; renderSp(); if (sp.xfer) $('spxn').focus(); };
+  $('spadd').onclick = () => { sp.xfer = sp.xfer === 'add' ? '' : 'add'; renderSp(); if (sp.xfer) $('spxn').focus(); };
+  $('spctm').onclick = () => openCtm('');
+  $('sphang').onclick = () => { if (!tryM(['hangup'])) openCtm('Hang up here'); };
+  if (sp.xfer) {
+    const go = () => {
+      const d = $('spxn').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+      if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+      const how = sp.xfer;
+      if (tryM([how], { what: 'receiving_number', dial: '+1' + d })) { toast((how === 'add' ? 'Adding ' : 'Transferring to ') + fmtN(d)); addAct('out', (how === 'add' ? 'Added ' : 'Transferred to ') + fmtN(d), spParty().name); }
+      sp.xfer = ''; renderSp();
+    };
+    $('spxgo').onclick = go; $('spxn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+  }
+  spTick();
+}
+function spMatch() {
+  const el = $('spm'); if (!el) return;
+  const d = $('spn').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  const r = d.length === 10 && rows.find(x => String(x.shown).replace(/\D/g, '') === d);
+  el.textContent = r ? r.name + ' · in this campaign' : d.length === 10 ? 'Their TLD file opens when you call' : '';
+}
+function spTick() { const el = $('spt'); if (el && sp.at) { const s = Math.floor((Date.now() - sp.at) / 1000); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } }
+setInterval(spTick, 1000);
+function spDial() {
+  const d = ($('spn') ? $('spn').value : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+  if (!ready) { toast('The phone isn\'t ready yet'); return; }
+  if (on || cur) { toast('Pause dialing first'); return; }
+  sp.num = d; lastOutbound = d;
+  try { phone.call('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); return; }
+  sp.st = 'out'; renderSp(); openLookup(d, 'Outbound call');
+  const r = rows.find(x => String(x.shown).replace(/\D/g, '') === d);
+  addAct('out', 'Called ' + (r ? r.name : fmtN(d)), r ? fmtN(d) : '', d);
+}
+function spSet(st) { if (st === 'live' && sp.st !== 'live') sp.at = Date.now(); if (st === 'idle') { sp.muted = sp.held = false; sp.xfer = ''; sp.at = 0; } sp.st = st; renderSp(); }
+phone.addEventListener('ctm:incomingCall', () => {
+  spSet('ring'); setTimeout(renderSp, 60);
+  setTimeout(() => { const P = spParty(); addAct('in', 'Incoming call from ' + P.name, P.name === 'Unknown caller' ? '' : P.num, lastInbound); }, 50);
+  if (!['answer', 'accept', 'pickup', 'answerCall'].some(has)) openCtm('Press Answer here');
+});
+phone.addEventListener('ctm:connecting', () => { if (!inbound && sp.st !== 'live') spSet('out'); });
+phone.addEventListener('ctm:start', () => { spSet('live'); if (inbound) closeCtm(); });
+phone.addEventListener('ctm:live-activity', () => { if (sp.st === 'idle' || sp.st === 'ring' && !inbound) spSet('live'); });
+const spEnd = () => {
+  if (sp.st === 'idle') return;
+  const P = spParty(), secs = sp.at ? Math.round((Date.now() - sp.at) / 1000) : 0;
+  addAct('end', 'Call ended' + (P.name && P.name !== 'Unknown caller' ? ' · ' + P.name : ''), secs ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' talk time' : 'Not connected', (cur && cur.t && cur.t.phone) || (lookup && lookup.digits) || '');
+  spSet('idle');
+};
+phone.addEventListener('ctm:end-activity', spEnd);
+phone.addEventListener('ctm:failed', spEnd);
+phone.addEventListener('ctm:status', e => {
+  const s = String((e.detail && (e.detail.status || e.detail.name || e.detail.state)) || ''); if (!s) return;
+  $('agstt').textContent = s.replace(/^\w/, c => c.toUpperCase());
+  $('agst').className = 'agst ' + (awayish(s) ? 'away' : 'ok');
+});
+phone.addEventListener('ctm:ready', () => {
+  if (!$('agst').classList.contains('away') && !$('agst').classList.contains('ok')) { $('agstt').textContent = 'Ready'; $('agst').className = 'agst ok'; }
+  try { console.log('[dialer] CTM phone methods:', Object.getOwnPropertyNames(Object.getPrototypeOf(phone)).filter(k => typeof phone[k] === 'function').join(', ')); } catch (e) {}
+});
+phone.addEventListener('ctm:access_denied', () => { $('agstt').textContent = 'Signed out'; $('agst').className = 'agst away'; });
+
+// breadcrumbs, avatar initials, sidebar state
+function crumbs() {
+  const home = document.body.classList.contains('solo') && !lookup;
+  const o = $('ss').selectedOptions && $('ss').selectedOptions[0];
+  $('crumb1').textContent = lookup && !tab ? 'Look up' : tab && o ? o.textContent.replace(/\s*\(\d[\d,]*\)$/, '') : 'Home';
+  $('crumb2').textContent = home ? 'Overview' : $('who').textContent;
+  $('pav').textContent = home ? initials(agent ? agent.first + ' ' + agent.last : '') : $('who').textContent === 'Select a client' ? '–' : initials($('who').textContent);
+  $('navhome').classList.toggle('on', home);
+  document.querySelector('.nav.camp').classList.toggle('on', !!tab);
+  if (sp.st !== 'idle') renderSp();
+}
+new MutationObserver(crumbs).observe($('who'), { childList: true, characterData: true, subtree: true });
+new MutationObserver(crumbs).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+$('ss').addEventListener('change', crumbs);
+$('navhome').onclick = () => $('brand').onclick();
+document.querySelector('.logo-row').onclick = () => $('brand').onclick();
+$('crumb1').onclick = () => { if (tab && lookup) closeLookup(); else if (!tab) $('brand').onclick(); };
+renderSp(); drawActs();
+
 /* ---------- start-up ---------- */
 me(); who();
 if (window.__conf) {
@@ -1619,6 +1964,7 @@ async function dial(g) {
   selRow = t.row; show(); draw();
   setPhase('dial', 'Dialing'); say('');
   try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
+  addAct('out', 'Dialed ' + t.name, t.shown + ' · attempt ' + t.tryNo, t.phone);
   logP.then(refresh);
 }
 async function ended() {
@@ -1650,6 +1996,7 @@ async function ended() {
     const o = outcomes.find(x => x.name === pick.outcome) || { final: true };
     action = o.final || lastTry ? 'next' : 'redial';
     text = pick.outcome;
+    addAct('ok', pick.outcome + ' · ' + c.t.name, pick.notes ? String(pick.notes).slice(0, 80) : '', c.t.phone);
     if (o.callback) action = 'next';
     saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent, { callbackAt: pick.callbackAt }));
     if (o.move) {                                   // payment fixed: rows move to the Converted tab — wait so the list lines up
