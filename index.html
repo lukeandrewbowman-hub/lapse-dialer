@@ -734,7 +734,7 @@ function tldParts() {
     '<div class="ps"><div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
       '<div><small>Face amount</small><b class="mono">' + esc(p.face || '—') + '</b></div>' +
       '<div><small>Sold</small><b>' + esc(p.sold ? niceDate(p.sold) : '—') + '</b></div></div>' +
-    (p.extra && p.extra.length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
+    (p.extra && (p.extra = p.extra.filter(([k, v]) => !/^0(\.0+)?$/.test(String(v).trim()) && !(/convert/i.test(k) && String(v).slice(0, 10) === String(p.sold || '').slice(0, 10)))).length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
     (policyName(p.product) !== p.product && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') + '</div>').join('') + '</div>'
     + P.quoted : '<div class="muted-s">No sold policies on file in TLD.' + (quoted ? ' (' + quoted + ' quoted not shown.)' : '') + '</div>';
   const sum = tldSum;
@@ -1628,8 +1628,8 @@ async function ended() {
   if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
   inbound = false;
   const c = cur; cur = null; show();
-  if (!c && !tab) { setPhase('idle', 'Ready'); return; }
-  if (!c || c.g !== gen) return;
+  if (!c) { connectedAt = 0; setPhase(begun && !on ? 'pause' : 'idle', begun && !on ? 'Paused' : 'Ready'); show(); return; }   // a call that wasn't the dialer's
+  if (c.g !== gen) return;
   const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
   const lastTry = c.t.tryNo >= prefs.max;
   setPhase('idle', 'Wrap-up'); say('');
