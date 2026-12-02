@@ -348,6 +348,16 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .cmr{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 96px auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .cmr .inp{height:32px;font-size:13px}.cmr .ct{color:var(--t3);font-size:12px;text-align:right}.cmr .btn{height:30px;padding:0 10px;font-size:12.5px}
 .cmr.arch .inp{opacity:.55}.cmr .del{color:var(--red)}.cmr .cur{color:var(--orange);font-size:11px;margin-left:6px}
+.htiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 10px}.htile{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+.htile b{display:block;font-size:24px;font-weight:600;letter-spacing:-.01em}.htile span{color:var(--t3);font-size:12px}
+.dialbox.sm{margin:0;max-width:none}.dialbox.sm .inp{height:38px;font-size:15px}.dialbox.sm .btn{height:38px;padding:0 16px}
+.hsec{display:flex;align-items:center;gap:8px;margin:16px 0 6px}.hsec h4{margin:0;font-size:14px;font-weight:600}
+.hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
+.hcard{text-align:left;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:11px 13px;color:var(--t1);cursor:pointer;font:inherit}
+.hcard:hover{border-color:var(--orange);background:rgba(240,164,58,.06)}.hcard b{display:block;font-weight:600;font-size:13.5px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hcard span{color:var(--t3);font-size:12px}
+[data-theme=light] .htile,[data-theme=light] .hcard{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.htable{width:100%;border-collapse:collapse;font-size:13px;font-family:inherit}.htable th,.htable td{font-family:inherit;text-transform:none;letter-spacing:0}.htable th:not(:first-child),.htable td:not(:first-child){text-align:right}body.solo .kpis{display:none}body.solo #pstat{margin-left:auto}#brand{flex-shrink:0}@media (max-width:1480px){.kpis .kpi:nth-child(n+3){display:none}}.htable th{text-align:left;color:var(--t3);font-weight:500;font-size:11.5px;padding:4px 6px}.htable td{padding:6px;border-top:1px solid rgba(255,255,255,.05)}
+#brand{cursor:pointer}
 </style>
 </head>
 <body>
@@ -587,6 +597,7 @@ function who() {
 }
 function kpi(s) {
   if (!s) return;
+  lastStats = s; if (!tab && !lookup && document.body.classList.contains('solo')) renderHome();
   $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60);
   $('k4').textContent = s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%';
 }
@@ -839,11 +850,12 @@ async function loadSheets(pick) {
     live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
     const names = Object.keys(groups).filter(Boolean).sort((a, b) => a.localeCompare(b));
     const opt = c => '<option value="' + esc(c.sid + '|' + c.tab) + '">' + esc(c.name) + (c.rows ? ' (' + c.rows + ')' : '') + '</option>';
-    $('ss').innerHTML = '<option value="">No campaign · phone only</option>' +
+    $('ss').innerHTML = '<option value="">Home</option>' +
       names.map(g => '<optgroup label="' + esc(g) + '">' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('') + '</optgroup>').join('') +
       (groups[''] ? (names.length ? '<optgroup label="No folder">' : '') + groups[''].map(opt).join('') + (names.length ? '</optgroup>' : '') : '');
     $('ss').value = want;
     if (!$('campm').classList.contains('hide')) drawCamps();
+    if (!$('ss').value && !lookup) { document.body.classList.add('solo'); }
     await loadTabs();
   } catch (e) { say(e.message); }
 }
@@ -859,13 +871,39 @@ async function loadTabs() {
   $('list').innerHTML = '<div class="empty">Loading…</div>';
   await loadList();
 }
+let lastStats = null, homeTeam = null;
 function solo() {
+  lookup = null;
   setPhase(inCall ? 'live' : 'idle', inCall ? 'On a call' : 'Ready');
-  $('who').textContent = 'Softphone'; $('sub').textContent = 'Make and take calls from your CTM phone — nothing here is tracked as a campaign.';
+  const hr = new Date().getHours(), first = agent && agent.first ? ', ' + agent.first : '';
+  $('who').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + first;
+  $('sub').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   $('att').textContent = ''; $('tries').innerHTML = ''; $('count').classList.add('hide');
-  $('details').innerHTML = '<div class="sec">Call a number</div><div class="dialbox"><input class="inp mono" id="dialnum" inputmode="tel" placeholder="(555) 555-5555" autocomplete="off"><button class="btn start" id="dialgo">Call</button></div>' +
-    '<div class="idle-hint" style="margin-top:14px">Inbound calls ring in the phone on the right. Pick a campaign at the top to start auto-dialing a list.</div>';
   say('');
+  renderHome();
+  api('dashboard', 'today').then(d => { homeTeam = d; if (!tab && !lookup) renderHome(); }).catch(() => {});
+}
+function renderHome() {
+  const s = lastStats || { dials: 0, answered: 0, talk: 0 };
+  const tile = (v, l) => '<div class="htile"><b class="mono">' + v + '</b><span>' + l + '</span></div>';
+  let hh = '<div class="htiles">' + tile(s.dials, 'Your dials today') + tile(s.answered, 'Answered') +
+    tile(s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%', 'Contact rate') + tile(Math.round((s.talk || 0) / 60), 'Talk minutes') + '</div>';
+  hh += '<div class="dgrid">' +
+    box('Call a number', '<div class="dialbox sm"><input class="inp mono" id="dialnum" inputmode="tel" placeholder="(555) 555-5555" autocomplete="off"><button class="btn start" id="dialgo">Call</button></div><div class="muted-s" style="margin-top:8px">Their TLD file opens when you call.</div>') +
+    box('Look up a client', '<div class="dialbox sm"><input class="inp mono" id="homelook" inputmode="tel" placeholder="Phone number" autocomplete="off"><button class="btn" id="homelookgo">Look up</button></div><div class="muted-s" style="margin-top:8px">Pulls up their TLD file, policies and call history.</div>') + '</div>';
+  // campaigns as cards, by folder
+  const live = camps.filter(c => !c.archived), groups = {};
+  live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+  const order = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+  hh += '<div class="hsec"><h4>Campaigns</h4><span class="spacer"></span><button class="btn" id="homemanage" style="height:30px">Manage</button><button class="btn" id="homenew" style="height:30px">+ New campaign</button></div>';
+  hh += live.length ? order.map(g => (order.length > 1 || g ? '<div class="cmg">' + esc(g || 'No folder') + '</div>' : '') + '<div class="hcards">' +
+    groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => '<button class="hcard" data-id="' + esc(c.sid + '|' + c.tab) + '"><b>' + esc(c.name) + '</b><span>' + c.rows.toLocaleString() + ' rows</span></button>').join('') + '</div>').join('')
+    : '<div class="muted-s">No campaigns yet. Click + New campaign to upload a carrier list.</div>';
+  // team today
+  const T = homeTeam;
+  if (T && T.agents && T.agents.length) hh += '<div class="hsec"><h4>Team today</h4></div><div class="box"><table class="htable"><thead><tr><th>Agent</th><th>Dials</th><th>Answered</th><th>Converted</th><th>Talk min</th></tr></thead><tbody>' +
+    T.agents.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + a.dials + '</td><td>' + a.contacts + '</td><td>' + a.converted + '</td><td>' + Math.round(a.talk / 60) + '</td></tr>').join('') + '</tbody></table></div>';
+  $('details').innerHTML = hh;
   const go = () => {
     const d = $('dialnum').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
@@ -873,6 +911,11 @@ function solo() {
     try { phone.call('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
   };
   $('dialgo').onclick = go; $('dialnum').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  const lk = () => openLookup($('homelook').value, 'Search');
+  $('homelookgo').onclick = lk; $('homelook').addEventListener('keydown', e => { if (e.key === 'Enter') lk(); });
+  $('homemanage').onclick = () => $('campbtn').onclick();
+  $('homenew').onclick = () => $('addbtn').onclick();
+  document.querySelectorAll('.hcard').forEach(b => b.onclick = () => { $('ss').value = b.dataset.id; loadTabs(); });
 }
 async function loadList() {
   try {
@@ -894,6 +937,7 @@ function refresh() {
 setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
 
 $('ss').addEventListener('change', loadTabs);
+$('brand').onclick = () => { if (on) { toast('Pause dialing first'); return; } $('ss').value = ''; loadTabs(); };
 $('q').addEventListener('input', draw);
 $('sort').value = prefs.sort;
 $('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); if (!t) selRow = 0; loadList(); });
