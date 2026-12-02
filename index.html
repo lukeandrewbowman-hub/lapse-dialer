@@ -509,7 +509,9 @@ body.solo .pav{background:linear-gradient(135deg,#f3c8a8,#e9a47a);color:#5b3416}
 .phead{flex-wrap:wrap;row-gap:12px}.pname{min-width:200px}.pacts{margin-left:auto}
 .spnum input::placeholder{font:400 15px Geist,system-ui,sans-serif;letter-spacing:0;color:var(--t3)}
 .ctl button:disabled{opacity:.45}
-.dgrid>.box.notes:nth-child(3){grid-column:1/-1}
+.dgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.dgrid>.box.notes:last-child:nth-child(2){grid-column:span 2}.dgrid>.box.notes{max-height:none}
+.box .r span{flex:none}.dgrid>.box{container-type:inline-size}
+@container (max-width:250px){.box .r{flex-direction:column;gap:1px}.box .r b{text-align:left}.box .r span{font-size:11.5px;color:var(--t3)}}
 </style>
 </head>
 <body>
