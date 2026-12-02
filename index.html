@@ -46,7 +46,7 @@ function api(fn) {
       return d || { status: 'error' };
     }, function (e) { note('Login error: ' + e.message); throw e; });
   };
-  var realFetch = window.fetch.bind(window);
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
   window.fetch = function (u, o) {
     if (!isAccess(u)) return realFetch(u, o);
     return getAccess().then(function (d) {
@@ -72,129 +72,307 @@ function api(fn) {
 })();
 </script>
 <script src="https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#1f2328; --mut:#656d76; --line:#e4e7eb; --bg:#f6f7f9; --go:#1a7f37; --stop:#cf222e; --blue:#0969da; --amb:#bf8700; }
+  :root {
+    --bg: #f4f6f8; --panel: #ffffff; --ink: #0f172a; --ink2: #334155; --mut: #64748b; --faint: #94a3b8;
+    --line: #e2e8f0; --line2: #eef2f6; --brand: #0f766e; --brand-d: #115e59; --brand-l: #ccfbf1;
+    --green: #15803d; --green-l: #dcfce7; --red: #b91c1c; --red-l: #fee2e2; --amber: #b45309; --amber-l: #fef3c7;
+    --blue: #1d4ed8; --blue-l: #dbeafe; --slate-l: #f1f5f9;
+    --r: 10px; --sh: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.08);
+  }
   * { box-sizing: border-box; min-width: 0; }
   html, body { height: 100%; }
-  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg);
-         display: grid; grid-template-columns: minmax(320px, 400px) minmax(360px, 1fr); grid-template-rows: 100vh; }
-  #left { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #fff; height: 100vh; }
-  #top { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
-  #ps { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #ps.ok { color: var(--go); font-weight: 600; }
-  #kpi { display: flex; gap: 14px; margin-top: 4px; font-size: 12px; color: var(--mut); }
-  #kpi b { color: var(--ink); font-size: 15px; margin-right: 3px; }
-  #card { padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  #who { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 22px; }
-  #num { font-size: 12px; color: var(--mut); min-height: 16px; }
-  #msg { font-size: 13px; margin-top: 6px; min-height: 18px; }
-  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-  button { font: 600 13px/1 inherit; border: 0; border-radius: 6px; padding: 10px 8px; color: #fff; cursor: pointer; }
-  button:disabled { opacity: .45; cursor: default; }
-  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-  .wide { grid-column: 1 / -1; }
-  #go, #resume { background: var(--go); } #stop { background: var(--stop); }
-  #back, #skip { background: var(--blue); } #redial { background: var(--amb); }
-  #ans { background: #fff; color: var(--go); border: 1px solid var(--go); }
+  body { margin: 0; font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg);
+         display: grid; grid-template-rows: 56px 1fr; height: 100vh; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; }
   .hide { display: none !important; }
-  #bar { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mut); }
-  #addbtn { background: #fff; color: var(--blue); border: 1px solid var(--line); padding: 6px 8px; font-size: 12px; }
-  #addrow { grid-column: 1 / -1; display: flex; gap: 6px; }
-  #addrow input { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
-  #addrow button { padding: 6px 10px; font-size: 12px; background: var(--blue); }
-  select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; flex: 1; background: #fff; }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: center; gap: 18px; padding: 0 18px; background: var(--ink); color: #e2e8f0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; color: #fff; white-space: nowrap; }
+  .logo { width: 28px; height: 28px; border-radius: 7px; background: var(--brand); display: grid; place-items: center; }
+  .sep { width: 1px; height: 24px; background: #334155; }
+  .pick { display: flex; align-items: center; gap: 8px; }
+  .pick label { font-size: 11px; text-transform: none; color: #94a3b8; }
+  .pick select { background: #1e293b; color: #f1f5f9; border: 1px solid #334155; border-radius: 7px; padding: 6px 28px 6px 10px; font: 500 13px Inter, sans-serif;
+                 max-width: 240px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%), linear-gradient(135deg, #94a3b8 50%, transparent 50%);
+                 background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .ghost { background: transparent; border: 1px solid #334155; color: #cbd5e1; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 500; }
+  .ghost:hover { background: #1e293b; color: #fff; }
+  .kpis { margin-left: auto; display: flex; gap: 6px; }
+  .kpi { background: #1e293b; border-radius: 8px; padding: 5px 12px; text-align: right; min-width: 74px; }
+  .kpi b { display: block; font-size: 16px; color: #fff; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 10.5px; color: #94a3b8; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+  #pstat { background: #1e293b; color: #fbbf24; }
+  #pstat.ok { color: #4ade80; } #pstat.bad { color: #f87171; }
+
+  /* ---------- main ---------- */
+  main { display: grid; grid-template-columns: 340px minmax(420px, 1fr) 400px; gap: 14px; padding: 14px; min-height: 0; }
+  @media (max-width: 1320px) { main { grid-template-columns: 300px minmax(380px, 1fr) 360px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .ph { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .ph h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .ph .sub { font-size: 12px; color: var(--mut); }
+
+  /* queue */
+  .qtools { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .search { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px 8px 32px; font: 13px Inter, sans-serif; color: var(--ink);
+            background: var(--slate-l) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5 13 13'/%3E%3C/svg%3E") no-repeat 10px 50%; }
+  .search:focus { outline: 2px solid var(--brand-l); border-color: var(--brand); background-color: #fff; }
+  .chips { display: flex; gap: 5px; flex-wrap: nowrap; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 9px; font-size: 12px; color: var(--ink2); font-weight: 500; white-space: nowrap; }
+  .chip b { color: var(--mut); font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); } .chip.on b { color: #cbd5e1; }
   #list { flex: 1; overflow-y: auto; }
-  .r { display: grid; grid-template-columns: 34px 1fr auto; gap: 6px; align-items: center; padding: 5px 12px; border-bottom: 1px solid #f0f1f3; cursor: pointer; font-size: 13px; }
-  .r:hover { background: #f6f8fa; }
-  .r.sel { background: #ddf4ff; }
-  .r.cur { background: #fff8c5; font-weight: 600; }
-  .r .i { color: var(--mut); font-size: 11px; text-align: right; }
-  .r .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .r .n small { color: var(--mut); font-weight: 400; margin-left: 6px; }
-  .r .s { font-size: 11px; color: var(--mut); white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-  .s.a { color: var(--go); } .s.d { color: var(--stop); }
-  #right { height: 100vh; padding: 10px; display: flex; justify-content: center; }
-  ctm-phone-embed { display: block; width: 100%; max-width: 440px; height: calc(100vh - 20px); position: relative; }
-  #setup { position: fixed; inset: 0; background: #fff; display: grid; place-items: center; text-align: center; font-size: 16px; padding: 24px; }
+  .r { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line2); cursor: pointer; }
+  .r:hover { background: #f8fafc; }
+  .r.sel { background: #f0fdfa; box-shadow: inset 3px 0 0 var(--brand); }
+  .r.cur { background: #fffbeb; box-shadow: inset 3px 0 0 var(--amber); }
+  .r .i { font-size: 11px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+  .r .n { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r .p { font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+  .badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .b-new { background: var(--slate-l); color: var(--mut); } .b-ans { background: var(--green-l); color: var(--green); }
+  .b-na { background: var(--amber-l); color: var(--amber); } .b-done { background: var(--red-l); color: var(--red); }
+  .b-dial { background: var(--blue-l); color: var(--blue); } .b-skip { background: #f1f5f9; color: #475569; }
+  .empty { padding: 40px 20px; text-align: center; color: var(--mut); font-size: 13px; }
+
+  /* console */
+  .console { padding: 0; }
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 28px 18px; text-align: center; gap: 6px; overflow-y: auto; }
+  #state { margin-bottom: 8px; }
+  .st-idle { background: var(--slate-l); color: var(--mut); } .st-dial { background: var(--blue-l); color: var(--blue); }
+  .st-live { background: var(--green-l); color: var(--green); } .st-wrap { background: var(--amber-l); color: var(--amber); }
+  .st-pause { background: var(--red-l); color: var(--red); }
+  .st-live i { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .st-live i { animation: none; } }
+  #who { font-size: clamp(24px, 2.6vw, 34px); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #num { font-size: 17px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  #meta { font-size: 12px; color: var(--mut); }
+  .tries { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 12px; color: var(--mut); }
+  .dot { width: 30px; height: 6px; border-radius: 3px; background: var(--line); }
+  .dot.done { background: var(--amber); } .dot.now { background: var(--blue); } .dot.ans { background: var(--green); }
+  #timer { font: 600 30px/1 Inter, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); margin-top: 16px; letter-spacing: -.01em; }
+  #msg { font-size: 13px; color: var(--mut); min-height: 20px; margin-top: 6px; }
+  .controls { border-top: 1px solid var(--line); padding: 14px; display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink2); border-radius: 8px; padding: 10px 8px; font-weight: 600; font-size: 13px;
+         display: flex; align-items: center; justify-content: center; gap: 7px; transition: background .12s, border-color .12s; }
+  .btn:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, .chip:focus-visible, .r:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+  .btn kbd { font: 500 10px Inter, sans-serif; color: var(--faint); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; }
+  .primary { background: var(--brand); border-color: var(--brand); color: #fff; font-size: 15px; padding: 13px; }
+  .primary:hover:not(:disabled) { background: var(--brand-d) !important; border-color: var(--brand-d) !important; }
+  .danger { background: #fff; color: var(--red); border-color: #fecaca; }
+  .danger:hover:not(:disabled) { background: var(--red-l) !important; }
+  .okb { color: var(--green); border-color: #bbf7d0; }
+  .okb:hover:not(:disabled) { background: var(--green-l) !important; }
+  .keys { font-size: 11px; color: var(--faint); text-align: center; }
+
+  /* phone */
+  .phone-wrap { flex: 1; min-height: 0; padding: 8px; background: #f8fafc; }
+  ctm-phone-embed { display: block; width: 100%; height: 100%; position: relative; }
+
+  /* add sheet + toast + setup */
+  #addbox { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: min(520px, 94vw); background: #fff; border: 1px solid var(--line); border-radius: 12px;
+            box-shadow: 0 12px 32px rgba(15,23,42,.18); padding: 16px; z-index: 20; }
+  #addbox h3 { margin: 0 0 4px; font-size: 15px; } #addbox p { margin: 0 0 12px; font-size: 12.5px; color: var(--mut); }
+  #addbox .f { display: flex; gap: 8px; }
+  #addbox input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: 14px Inter, sans-serif; }
+  #addbox input:focus { outline: 2px solid var(--brand-l); border-color: var(--brand); }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px;
+           font-size: 13px; box-shadow: 0 8px 24px rgba(15,23,42,.25); z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #setup { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 40; }
+  #setup .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); padding: 32px 36px; text-align: center; max-width: 420px; }
+  #setup h1 { margin: 12px 0 6px; font-size: 20px; } #setup p { margin: 0; color: var(--mut); }
 </style>
 </head>
 <body>
-<div id="setup" class="hide"><div><h2>Lapse Dialer</h2><p>Open the dialer from your Google Sheet:<br><b>📞 Dialer → Open dialer</b></p></div></div>
+<div id="setup" class="hide"><div class="card">
+  <div class="logo" style="margin:0 auto;width:40px;height:40px;border-radius:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
+  <h1>Lapse Dialer</h1><p>Open the dialer from your home Google Sheet:<br><b>📞 Dialer → Open dialer</b></p>
+</div></div>
 
-<section id="left">
-  <div id="top">
-    <div id="ps">Phone: starting…</div>
-    <div id="kpi"><span><b id="k1">0</b>dials today</span><span><b id="k2">0</b>answered</span><span><b id="k3">0</b>min talk</span></div>
+<header>
+  <div class="brand"><div class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>Lapse Dialer</div>
+  <div class="sep"></div>
+  <div class="pick"><label for="ss">Campaign</label><select id="ss"></select></div>
+  <div class="pick"><label for="tab">List</label><select id="tab"></select></div>
+  <button class="ghost" id="addbtn">＋ Add sheet</button>
+  <div class="kpis">
+    <div class="kpi"><b id="k1">0</b><span>Dials today</span></div>
+    <div class="kpi"><b id="k2">0</b><span>Answered</span></div>
+    <div class="kpi"><b id="k4">0%</b><span>Contact rate</span></div>
+    <div class="kpi"><b id="k3">0</b><span>Talk min</span></div>
   </div>
-  <div id="card">
-    <div id="who">—</div>
-    <div id="num"></div>
-    <div id="msg">Click a client below, then Start.</div>
-    <div class="btns">
-      <button id="go" class="wide" disabled>▶ Start from selected</button>
-      <button id="resume" class="wide hide">▶ Resume</button>
-      <button id="stop" class="wide hide">⏸ Pause</button>
-      <button id="back" class="hide">⏮ Back</button>
-      <button id="skip" class="hide">Next ⏭</button>
-      <button id="redial" class="hide">↻ Redial</button>
-      <button id="ans" class="hide">✔ Answered</button>
+  <span class="pill" id="pstat"><i></i><span id="ps">Phone starting…</span></span>
+</header>
+
+<div id="addbox" class="hide">
+  <h3>Add a campaign sheet</h3>
+  <p>Paste the link of any Google Sheet in the same Google account. It needs a header row with a Phone column.</p>
+  <div class="f"><input id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"><button class="btn primary" id="addgo" style="padding:9px 16px;font-size:13px">Add</button><button class="btn" id="addx">Cancel</button></div>
+</div>
+
+<main>
+  <!-- queue -->
+  <section class="panel">
+    <div class="ph"><h2>Call queue</h2><span class="sub" id="qcount"></span></div>
+    <div class="qtools">
+      <input class="search" id="q" placeholder="Search name or number" autocomplete="off">
+      <div class="chips" id="chips">
+        <button class="chip on" data-f="all">All<b id="c-all">0</b></button>
+        <button class="chip" data-f="todo">To call<b id="c-todo">0</b></button>
+        <button class="chip" data-f="ans">Answered<b id="c-ans">0</b></button>
+        <button class="chip" data-f="done">Done<b id="c-done">0</b></button>
+      </div>
     </div>
-  </div>
-  <div id="bar">
-    <span>Campaign</span><select id="ss"></select><button id="addbtn">＋ Add sheet</button>
-    <span>Tab</span><select id="tab"></select><span></span>
-    <div id="addrow" class="hide"><input id="addurl" placeholder="Paste the Google Sheet link"><button id="addgo">Add</button></div>
-  </div>
-  <div id="list"></div>
-</section>
+    <div id="list"><div class="empty">Loading your list…</div></div>
+  </section>
 
-<section id="right">
-  <ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed>
-</section>
+  <!-- console -->
+  <section class="panel console">
+    <div class="stage">
+      <span class="pill st-idle" id="state"><i></i><span id="statet">Ready</span></span>
+      <div id="who">Select a client</div>
+      <div id="num">&nbsp;</div>
+      <div id="meta">&nbsp;</div>
+      <div class="tries"><span>Attempts</span><span class="dot" id="d1"></span><span class="dot" id="d2"></span><span class="dot" id="d3"></span></div>
+      <div id="timer">0:00</div>
+      <div id="msg">Choose a client in the queue, then press Start.</div>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="go" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg><span id="gol">Start from selected</span></button>
+      <button class="btn primary hide" id="resume"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>Resume</button>
+      <button class="btn danger hide" id="stop" style="font-size:15px;padding:13px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause dialing <kbd>Space</kbd></button>
+      <div class="row">
+        <button class="btn" id="back" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Back</button>
+        <button class="btn" id="redial" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Redial</button>
+        <button class="btn okb" id="ans" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>Answered</button>
+        <button class="btn" id="skip" disabled>Next<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="keys">Shortcuts: Space pause/resume · ← back · → next · R redial · A answered</div>
+    </div>
+  </section>
+
+  <!-- phone -->
+  <section class="panel">
+    <div class="ph"><h2>CTM phone</h2><span class="sub">3-way · hold · transfer</span></div>
+    <div class="phone-wrap"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></div>
+  </section>
+</main>
+<div id="toast"></div>
 
 <script>
 {
 const GAP = 1500, MAX = 3;
 const $ = id => document.getElementById(id);
-const say = s => { $('msg').textContent = s; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) {} return v; };
 const phone = $('phone');
 
 let ready = false, on = false, begun = false, t = null, gen = 0, cursor = 2, sid = '', tab = '', selRow = 2, rows = [];
-let inCall = false, cur = null, flagAns = false, pending = null, connectedAt = 0;
+let inCall = false, cur = null, flagAns = false, pending = null, connectedAt = 0, filt = 'all';
+let phase = 'idle', phaseAt = 0, toastT = 0;
 
 if (!window.__conf) $('setup').classList.remove('hide');
 
-/* ---------- screen ---------- */
+/* ---------- display ---------- */
+const say = s => { $('msg').textContent = s; };
+function toast(s) { const el = $('toast'); el.textContent = s; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
+function setPhase(p, label) {
+  phase = p; phaseAt = Date.now();
+  const cls = { idle: 'st-idle', dial: 'st-dial', live: 'st-live', wrap: 'st-wrap', pause: 'st-pause' }[p] || 'st-idle';
+  $('state').className = 'pill ' + cls; $('statet').textContent = label;
+}
+setInterval(() => {
+  const from = phase === 'live' ? connectedAt : (phase === 'dial' ? phaseAt : 0);
+  if (!from) { if (phase !== 'live' && phase !== 'dial') return; }
+  const s = Math.max(0, Math.floor((Date.now() - from) / 1000));
+  $('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}, 250);
 function show() {
   $('go').disabled = !ready || !tab;
   $('go').classList.toggle('hide', on);
+  $('gol').textContent = begun ? 'Start from selected' : 'Start from selected';
   $('resume').classList.toggle('hide', on || !begun);
   $('stop').classList.toggle('hide', !on);
-  $('back').classList.toggle('hide', !begun);
-  $('skip').classList.toggle('hide', !begun);
-  $('redial').classList.toggle('hide', !t);
-  $('ans').classList.toggle('hide', !t);
+  $('back').disabled = !begun; $('skip').disabled = !begun;
+  $('redial').disabled = !t;
   $('ans').disabled = !(cur && !flagAns);
+  if (!on && begun && !cur) setPhase('pause', 'Paused');
 }
 function who() {
-  $('who').textContent = t ? t.name : '—';
-  $('num').textContent = t ? t.shown + '  ·  row ' + t.row + '  ·  try ' + t.tryNo + ' of ' + MAX : '';
+  $('who').textContent = t ? t.name : 'Select a client';
+  $('num').textContent = t ? t.shown : ' ';
+  $('meta').textContent = t ? 'Row ' + t.row + (t.list ? '  ·  ' + t.list : '') : ' ';
+  for (let i = 1; i <= 3; i++) {
+    const d = $('d' + i); d.className = 'dot';
+    if (!t) continue;
+    if (i < t.tryNo) d.classList.add('done');
+    else if (i === t.tryNo) d.classList.add(flagAns ? 'ans' : 'now');
+  }
 }
-function kpi(s) { if (!s) return; $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60); }
+function kpi(s) {
+  if (!s) return;
+  $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60);
+  $('k4').textContent = s.dials ? Math.round(100 * s.answered / s.dials) + '%' : '0%';
+}
+function kind(st) {
+  if (/^Answered/.test(st)) return 'ans';
+  if (/^Dialing/.test(st)) return 'dial';
+  if (/^No answer/.test(st)) return 'na';
+  if (/^(Done|Bad)/.test(st)) return 'done';
+  if (/^Skipped/.test(st)) return 'skip';
+  return 'new';
+}
 function draw() {
-  const cr = cur ? cur.t.row : (t ? t.row : 0);
-  $('list').innerHTML = rows.map(r => {
-    const cls = /^Answered/.test(r.status) ? 'a' : /^(Done|Skipped|Bad)/.test(r.status) ? 'd' : '';
-    return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '">' +
-      '<span class="i">' + r.row + '</span><span class="n">' + esc(r.name) + '<small>' + esc(r.shown) + '</small></span>' +
-      '<span class="s ' + cls + '">' + esc(r.status || '') + '</span></div>';
-  }).join('');
+  const cr = cur ? cur.t.row : (t ? t.row : 0), q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const cnt = { all: rows.length, todo: 0, ans: 0, done: 0 };
+  rows.forEach(r => { const k = kind(r.status); if (k === 'ans') cnt.ans++; else if (k === 'done' || k === 'skip') cnt.done++; else cnt.todo++; });
+  for (const k in cnt) $('c-' + k).textContent = cnt[k];
+  $('qcount').textContent = cnt.todo + ' left of ' + cnt.all;
+  const vis = rows.filter(r => {
+    const k = kind(r.status);
+    if (filt === 'todo' && (k === 'ans' || k === 'done' || k === 'skip')) return false;
+    if (filt === 'ans' && k !== 'ans') return false;
+    if (filt === 'done' && !(k === 'done' || k === 'skip')) return false;
+    if (q && !(r.name.toLowerCase().includes(q) || (qd && r.shown.replace(/\D/g, '').includes(qd)))) return false;
+    return true;
+  });
+  const label = st => {
+    let m;
+    if (/^Answered/.test(st)) return 'Answered';
+    if (/^Dialing/.test(st)) return 'Dialing';
+    if ((m = st.match(/^No answer \((\d)\/(\d)\)/))) return 'Try ' + m[1] + '/' + m[2];
+    if (/^Done/.test(st)) return 'No answer ×3';
+    if (/^Bad/.test(st)) return 'Bad number';
+    if (/^Skipped/.test(st)) return 'Skipped';
+    if (/^Hung up/.test(st)) return 'Moved on';
+    return st ? st : 'New';
+  };
+  $('list').innerHTML = vis.length ? vis.map(r => {
+    const k = kind(r.status);
+    return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '" tabindex="0">' +
+      '<span class="i">' + r.row + '</span><span><div class="n">' + esc(r.name) + '</div><div class="p">' + esc(r.shown) + '</div></span>' +
+      '<span class="badge b-' + k + '" title="' + esc(r.status || 'New') + '">' + esc(label(r.status || '')) + '</span></div>';
+  }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
   const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
   if (el) el.scrollIntoView({ block: 'nearest' });
 }
-const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) {} return v; };
+
+/* ---------- campaigns & lists ---------- */
 function fill(sel, items, pick) {
   sel.innerHTML = items.map(x => '<option value="' + esc(x.v) + '">' + esc(x.l) + '</option>').join('');
   if (pick && items.some(x => x.v === pick)) sel.value = pick;
@@ -209,11 +387,11 @@ async function loadSheets(pick) {
 async function loadTabs() {
   if (on) $('stop').onclick();
   sid = $('ss').value; store('ld_ss', sid);
-  tab = ''; rows = []; draw();
+  tab = ''; rows = []; $('list').innerHTML = '<div class="empty">Loading…</div>';
   try {
     const ts = await api('tabs', sid);
     fill($('tab'), ts.map(n => ({ v: n, l: n })), store('ld_tab_' + sid));
-    if (ts.length) await loadList(); else { show(); say('No tab with a Phone column in this sheet.'); }
+    if (ts.length) await loadList(); else { show(); draw(); say('No tab with a Phone column in this sheet.'); }
   } catch (e) { say(e.message); }
 }
 async function loadList() {
@@ -223,44 +401,46 @@ async function loadList() {
   show();
 }
 function refresh() { if (tab) api('list', sid, tab).then(x => { rows = x; draw(); }).catch(() => {}); }
-$('ss').addEventListener('change', loadTabs);
-$('addbtn').onclick = () => { $('addrow').classList.toggle('hide'); $('addurl').focus(); };
-$('addgo').onclick = async () => {
-  const url = $('addurl').value.trim(); if (!url) return;
-  $('addgo').disabled = true; say('Adding sheet…');
-  try { const r = await api('addSheet', url); $('addurl').value = ''; $('addrow').classList.add('hide'); say('Added: ' + r.name); await loadSheets(r.id); }
-  catch (e) { say(e.message); }
-  $('addgo').disabled = false;
-};
-$('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); });
 
+$('ss').addEventListener('change', loadTabs);
+$('tab').addEventListener('change', loadList);
+$('q').addEventListener('input', draw);
+$('chips').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  filt = c.dataset.f; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); draw();
+});
 $('list').addEventListener('click', e => {
   const r = e.target.closest('.r'); if (!r) return;
   selRow = Number(r.dataset.row); draw();
-  if (!on) say('Start will begin at row ' + selRow + '.');
+  if (!on) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
 });
-$('tab').addEventListener('change', loadList);
+$('addbtn').onclick = () => { $('addbox').classList.toggle('hide'); $('addurl').focus(); };
+$('addx').onclick = () => $('addbox').classList.add('hide');
+$('addgo').onclick = async () => {
+  const url = $('addurl').value.trim(); if (!url) return;
+  $('addgo').disabled = true;
+  try { const r = await api('addSheet', url); $('addurl').value = ''; $('addbox').classList.add('hide'); toast('Added ' + r.name); await loadSheets(r.id); }
+  catch (e) { toast(e.message); }
+  $('addgo').disabled = false;
+};
+$('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); if (e.key === 'Escape') $('addx').onclick(); });
 
-/* ---------- sheet data on load ---------- */
-if (window.__conf) {
-  api('stats').then(kpi).catch(() => {});
-  loadSheets();
-}
+if (window.__conf) { api('stats').then(kpi).catch(() => {}); loadSheets(); }
 
-/* ---------- live events from the CTM phone ---------- */
-phone.addEventListener('ctm:ready', () => { ready = true; $('ps').textContent = 'Phone ready'; $('ps').className = 'ok'; show(); });
-phone.addEventListener('ctm:status', e => { if (e.detail && e.detail.status) { $('ps').textContent = 'Phone: ' + e.detail.status; } });
-phone.addEventListener('ctm:access_denied', () => { ready = false; $('ps').className = ''; $('ps').textContent = 'Phone login refused. In the sheet run 📞 Dialer → Test CTM connection.'; show(); });
+/* ---------- CTM phone ---------- */
+function pstat(text, cls) { $('ps').textContent = text; $('pstat').className = 'pill' + (cls ? ' ' + cls : ''); }
+phone.addEventListener('ctm:ready', () => { ready = true; pstat('Phone ready', 'ok'); show(); });
+phone.addEventListener('ctm:status', e => { if (e.detail && e.detail.status && ready) pstat('Phone: ' + e.detail.status, 'ok'); });
+phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('In the home sheet run 📞 Dialer → Test CTM connection.'); show(); });
 phone.addEventListener('ctm:requiresToken', () => boot());
-phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) say('Ringing ' + cur.t.name + '…'); });
-phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) say('Connected: ' + cur.t.name); });
+phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say('Ringing ' + cur.t.name + '…'); } });
+phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say('Connected with ' + cur.t.name + '.'); } });
 phone.addEventListener('ctm:live-activity', () => { inCall = true; });
 phone.addEventListener('ctm:end-activity', () => ended());
 phone.addEventListener('ctm:failed', () => ended());
-
 async function boot() {
   try { phone.auto = true; if (typeof phone.getUserAccess === 'function') await phone.getUserAccess(); }
-  catch (e) { $('ps').textContent = 'Phone could not start: ' + e.message; }
+  catch (e) { pstat('Phone could not start', 'bad'); }
 }
 function clickLaunch() {
   const root = phone.shadowRoot; if (!root) return setTimeout(clickLaunch, 200);
@@ -270,14 +450,17 @@ function clickLaunch() {
 if (window.__conf) customElements.whenDefined('ctm-phone-embed').then(() => { boot(); clickLaunch(); });
 setTimeout(() => {
   if (ready || !window.__conf) return;
-  $('ps').textContent = !window.__ctmLogin ? 'Phone never asked to log in. Reload this tab.'
-    : window.__ctmLogin === 'error' ? $('ps').textContent
-    : 'Login OK but the phone did not connect. Allow the microphone (icon left of the address bar), then reload.';
+  if (!window.__ctmLogin) { pstat('Phone did not start', 'bad'); say('Reload this tab.'); }
+  else if (window.__ctmLogin !== 'error') { pstat('Microphone needed', 'bad'); say('Allow the microphone: click the icon left of the address bar, set Microphone to Allow, then reload.'); }
+  else $('pstat').className = 'pill bad';
 }, 25000);
 
-/* ---------- buttons ---------- */
-$('go').onclick = () => { if (!ready || !tab) return; on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); cursor = selRow; next(g, true); };
-$('stop').onclick = () => { on = false; show(); say(cur ? 'Paused. Finish this call; nothing new will be dialed.' : 'Paused.'); };
+/* ---------- controls ---------- */
+$('go').onclick = () => {
+  if (!ready || !tab) return;
+  on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); cursor = selRow; next(g, true);
+};
+$('stop').onclick = () => { on = false; show(); if (cur) say('Paused. Finish this call — nothing new will be dialed.'); else { setPhase('pause', 'Paused'); say('Paused.'); } };
 $('resume').onclick = () => {
   on = true; show();
   if (cur) { say('Resumed. Continues when this call ends.'); return; }
@@ -288,7 +471,7 @@ $('back').onclick = async () => {
   const from = t ? t.row : cursor, g = ++gen; on = true; begun = true; pending = null; hangupNow(); show();
   let p; try { p = await api('prev', sid, tab, from); } catch (e) { say(e.message); return; }
   if (g !== gen) return;
-  if (!p) { say('Already at the top of the list.'); return; }
+  if (!p) { toast('Already at the top of the list'); return; }
   t = p; who(); if (await idle(g)) dial(g);
 };
 $('skip').onclick = () => {
@@ -299,10 +482,21 @@ $('skip').onclick = () => {
 };
 $('redial').onclick = () => { if (!t) return; const g = ++gen; on = true; begun = true; pending = null; hangupNow(); show(); redialSame(g); };
 $('ans').onclick = () => {
-  if (!cur) return; flagAns = true; show();
-  say('Marked answered. ' + cur.t.name + ' will not be called again.');
+  if (!cur) return; flagAns = true; show(); who();
+  toast(cur.t.name + ' marked answered — won’t be redialed');
   api('answered', cur.t).then(refresh).catch(() => {});
 };
+document.addEventListener('mouseup', e => { const b = e.target && e.target.closest && e.target.closest('button'); if (b) b.blur(); });
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if ((el && el.closest && el.closest('input, select, textarea')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); if (on) $('stop').onclick(); else if (begun) $('resume').onclick(); else if (!$('go').disabled) $('go').onclick(); }
+  else if (k === 'ArrowRight' && !$('skip').disabled) { e.preventDefault(); $('skip').onclick(); }
+  else if (k === 'ArrowLeft' && !$('back').disabled) { e.preventDefault(); $('back').onclick(); }
+  else if ((k === 'r' || k === 'R') && !$('redial').disabled) $('redial').onclick();
+  else if ((k === 'a' || k === 'A') && !$('ans').disabled) $('ans').onclick();
+});
 
 /* ---------- engine ---------- */
 function hangupNow() {
@@ -310,7 +504,7 @@ function hangupNow() {
   cur = null;
   if (inCall) { try { phone.hangup(); } catch (e) {} }
 }
-async function idle(g) {                       // wait until the phone is free (max ~10s)
+async function idle(g) {
   for (let i = 0; inCall && i < 40 && g === gen; i++) await sleep(250);
   if (inCall && g === gen) inCall = false;
   return g === gen;
@@ -321,7 +515,7 @@ async function next(g, force) {
     if (!(await idle(g))) return;
     const n = await api('next', sid, tab, cursor, !!force);
     if (g !== gen) return;
-    if (!n) { on = false; t = null; who(); show(); refresh(); say('Done — end of the list.'); return; }
+    if (!n) { on = false; t = null; who(); show(); refresh(); setPhase('idle', 'List complete'); say('You reached the end of this list.'); toast('List complete'); return; }
     t = n; who(); dial(g);
   } catch (e) { on = false; show(); say('Error: ' + e.message); }
 }
@@ -330,14 +524,15 @@ async function redialSame(g) {
   if (await idle(g)) dial(g);
 }
 async function dial(g) {
-  flagAns = false; connectedAt = 0;
+  flagAns = false; connectedAt = 0; who();
   let r; try { r = await api('dialing', t); } catch (e) { on = false; show(); say('Error: ' + e.message); return; }
   if (g !== gen) return;
-  if (!r.ok) { on = false; show(); say(r.why); return; }
+  if (!r.ok) { on = false; show(); setPhase('pause', 'Stopped'); say(r.why); return; }
   cursor = t.row + 1;
   cur = { g: g, t: t, at: Date.now(), logRow: r.logRow };
   selRow = t.row; refresh(); show();
-  say('Dialing ' + t.name + ' (try ' + t.tryNo + ')…');
+  setPhase('dial', 'Dialing'); $('timer').textContent = '0:00';
+  say('Dialing ' + t.name + ' — attempt ' + t.tryNo + ' of ' + MAX + '.');
   try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); }
 }
 async function ended() {
@@ -345,12 +540,13 @@ async function ended() {
   const c = cur; cur = null; show();
   if (!c || c.g !== gen) return;
   const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
-  say('Call ended — saving…');
+  setPhase('wrap', 'Saving'); say('Call ended — saving result…');
   let r; try { r = await api('end', c.t, c.at, flagAns, measured, c.logRow); } catch (e) { say('Error: ' + e.message); return; }
   kpi(r.stats); refresh();
   if (c.g !== gen) return;
-  if (!on) { pending = r.action; show(); say(r.text + ' — paused. Press Resume.'); return; }
-  say(r.text + (r.action === 'redial' ? ' — redialing…' : ' — next client…'));
+  if (!on) { pending = r.action; show(); setPhase('pause', 'Paused'); say(r.text + '. Press Resume to continue.'); return; }
+  setPhase('wrap', r.action === 'redial' ? 'Redialing' : 'Next client');
+  say(r.text + (r.action === 'redial' ? ' — calling again…' : ' — moving to the next client…'));
   await sleep(GAP);
   if (c.g !== gen || !on) { pending = r.action; show(); return; }
   if (r.action === 'redial') redialSame(c.g); else next(c.g, false);
