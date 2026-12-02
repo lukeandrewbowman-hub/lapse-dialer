@@ -318,6 +318,16 @@ td b{color:var(--t1);font-weight:600}
 body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.solo .actions{display:none}
 .hist-sum{color:var(--t2);font-size:13px;margin:2px 0 8px}.hist-sum b{color:var(--t1)}.hist-sum .w{color:var(--orange)}
 .r2 .dl{color:var(--t3)}.r2 .dl.w{color:var(--orange)}
+.tldc .it span:first-child{color:var(--t2)}.tldc a{color:var(--t1);text-decoration:none;border-bottom:1px dotted var(--t3)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:4px 0 6px}
+.pcard{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+[data-theme=light] .pcard{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.pcard .pt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}.pcard .pt b{font-size:15px;font-weight:600}.pcard .pt span{color:var(--t3);font-size:12px}
+.pcard .ps{display:grid;grid-template-columns:repeat(3,auto);gap:12px;justify-content:space-between}.pcard .ps small{display:block;color:var(--t3);font-size:11px;letter-spacing:.02em;margin-bottom:2px}.pcard .ps b{font-weight:500;font-size:13.5px}
+.pcard .px{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px;color:var(--t3);font-size:12px}.pcard .px b{color:var(--t2);font-weight:500}
+.pcard .pcode{margin-top:8px;color:var(--t3);font-family:'Geist Mono',monospace;font-size:10.5px;letter-spacing:.03em}
+.aisum{margin:4px 0 8px;padding:10px 14px 10px 30px;border-left:2px solid var(--orange);background:rgba(240,164,58,.06);border-radius:0 8px 8px 0;color:var(--t1);font-size:13.5px;line-height:1.55}.aisum li{margin:2px 0}
+.allnotes summary{cursor:pointer;color:var(--t2);font-size:12.5px;margin:6px 0;list-style:none}.allnotes summary::before{content:'▸ '}.allnotes[open] summary::before{content:'▾ '}
 </style>
 </head>
 <body>
@@ -657,28 +667,59 @@ const niceDate = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}
 const cleanName = s => String(s || '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/, '').trim();
 function tldHtml() {
   const x = tld; if (!x || x.off) return '';
-  if (x.loading) return '<div class="sec">In TLD</div><div class="hist-sum">Looking up this number in TLD…</div>';
-  if (x.error) return '<div class="sec">In TLD</div><div class="hist-sum">' + esc(x.error) + '</div>';
-  if (!x.leads.length) return '<div class="sec">In TLD</div><div class="hist-sum">No lead with this phone number in TLD.</div>';
-  let s = '<div class="sec">In TLD</div><div class="kv">' + x.leads.map(l =>
-    '<div class="it"><span><b>' + esc(cleanName(l.name) || 'Lead') + '</b> · lead #' + esc(l.id) + (l.status ? ' · ' + esc(l.status) : '') + '</span><span class="v">' +
-    esc([l.state, l.agent, l.created && 'added ' + niceDate(l.created)].filter(Boolean).join(' · ')) + '</span></div>').join('') +
-    (x.more ? '<div class="it"><span>+ ' + x.more + ' more lead' + (x.more > 1 ? 's' : '') + ' with this number</span></div>' : '') + '</div>';
-  if (x.policies.length) s += '<div class="kv" style="margin-top:6px">' + x.policies.map(p =>
-    '<div class="it"><span title="' + esc(p.product) + '">' + esc(kindOf(p.product) || p.product || 'Policy') + (p.carrier ? ' <span style="color:var(--t3)">· ' + esc(titleCase(p.carrier)) + '</span>' : '') + '</span><span class="v">' +
-    esc([p.status, p.premium && (/^\$/.test(p.premium) ? p.premium : '$' + p.premium), p.effective && 'sold ' + niceDate(p.effective)].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
-  else s += '<div class="hist-sum" style="margin-top:6px">No policies on file in TLD for this lead.</div>';
+  const head = '<div class="sec">From TLD</div>';
+  if (x.loading) return head + '<div class="hist-sum">Looking this client up in TLD…</div>';
+  if (x.error) return head + '<div class="hist-sum">' + esc(x.error) + '</div>';
+  if (!x.client) return head + '<div class="hist-sum">This phone number isn\'t in TLD.</div>';
+  const c = x.client, row = (k, v) => v ? '<div class="it"><span>' + k + '</span><span class="v">' + v + '</span></div>' : '';
+  const place = [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  let s = head + '<div class="kv tldc">' +
+    row('Name', esc([c.first, cleanName(c.last)].filter(Boolean).join(' '))) +
+    row('Phone', '<span class="mono">' + esc(c.phone) + '</span>') +
+    row('Email', c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '') +
+    row('Address', esc([c.address, place].filter(Boolean).join(', '))) +
+    row('County', esc(c.county)) +
+    row('Date of birth', esc(c.dob && niceDate(c.dob))) + '</div>';
+  s += '<div class="sec">Policies in TLD</div>';
+  s += x.policies.length ? '<div class="pcards">' + x.policies.map(p =>
+    '<div class="pcard"><div class="pt"><b title="' + esc(p.product) + '">' + esc(kindOf(p.product) || p.product || 'Policy') + '</b><span>' + esc(titleCase(p.carrier)) + '</span></div>' +
+    '<div class="ps">' +
+      '<div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
+      '<div><small>Face amount</small><b class="mono">' + esc(p.face || '—') + '</b></div>' +
+      '<div><small>Sold</small><b>' + esc(p.sold ? niceDate(p.sold) : '—') + '</b></div></div>' +
+    (p.extra && p.extra.length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
+    (kindOf(p.product) && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') +
+    '</div>').join('') + '</div>' : '<div class="hist-sum">No policies on file in TLD.</div>';
+  s += '<div class="sec">Notes</div>';
+  if (!x.notes.length) s += '<div class="hist-sum">No notes in TLD.</div>';
+  else {
+    const sum = tldSum;
+    if (sum && sum.bullets && sum.bullets.length) s += '<ul class="aisum">' + sum.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
+    else if (x.ai && (!sum || sum.loading)) s += '<div class="hist-sum">Summarizing ' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + '…</div>';
+    else if (sum && sum.error) s += '<div class="hist-sum">' + esc(sum.error) + '</div>';
+    const shown = (sum && sum.bullets && sum.bullets.length) ? [] : x.notes.slice(0, 3);
+    const rest = x.notes.slice(shown.length);
+    const noteRow = n => '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</span></div>';
+    if (shown.length) s += '<div class="kv note">' + shown.map(noteRow).join('') + '</div>';
+    if (rest.length) s += '<details class="allnotes"><summary>' + (shown.length ? 'Show ' + rest.length + ' more' : 'All ' + rest.length + ' notes') + '</summary><div class="kv note">' + rest.map(noteRow).join('') + '</div></details>';
+  }
   return s;
 }
-let tldOff = false;
+let tldOff = false, tldSum = null;
+function paintTld() { const el = $('tldbox'); if (el) { const open = el.querySelector('details[open]'); el.innerHTML = tldHtml(); if (open) { const d = el.querySelector('details'); if (d) d.open = true; } } }
 async function loadTld(phoneShown) {
   if (tldOff) return;
-  const key = phoneShown; tldFor = key; tld = { loading: true };
-  const el0 = $('tldbox'); if (el0) el0.innerHTML = tldHtml();
+  const key = phoneShown; tldFor = key; tld = { loading: true }; tldSum = null; paintTld();
   let x; try { x = await api('tld', phoneShown); } catch (e) { x = { error: e.message }; }
   if (tldFor !== key) return;
   if (x && x.off) tldOff = true;
-  tld = x; const el = $('tldbox'); if (el) el.innerHTML = tldHtml();
+  tld = x; paintTld();
+  if (x && x.ai && x.notes && x.notes.length) {
+    tldSum = { loading: true };
+    let s; try { s = await api('tldSummary', phoneShown); } catch (e) { s = { error: e.message }; }
+    if (tldFor !== key) return;
+    tldSum = s; paintTld();
+  }
 }
 async function loadHistory(phoneShown) {
   const key = sid + '|' + tab + '|' + phoneShown; histFor = key; hist = null;
@@ -692,7 +733,7 @@ async function loadDetails(row) {
   if (detFor !== key) return;
   det = d; renderDetails();
   const r = t && t.row === row ? t : rows.find(y => y.row === row);
-  if (r && r.shown) { loadHistory(r.shown); if (tldFor !== r.shown || !tld || tld.loading) loadTld(r.shown); else { const el = $('tldbox'); if (el) el.innerHTML = tldHtml(); } }
+  if (r && r.shown) { loadHistory(r.shown); if (tldFor !== r.shown || !tld || tld.loading) loadTld(r.shown); else paintTld(); }
 }
 
 /* ---------- campaigns & lists ---------- */
