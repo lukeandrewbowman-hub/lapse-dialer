@@ -97,7 +97,11 @@ function api(fn) {
   #back, #skip { background: var(--blue); } #redial { background: var(--amb); }
   #ans { background: #fff; color: var(--go); border: 1px solid var(--go); }
   .hide { display: none !important; }
-  #bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mut); }
+  #bar { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mut); }
+  #addbtn { background: #fff; color: var(--blue); border: 1px solid var(--line); padding: 6px 8px; font-size: 12px; }
+  #addrow { grid-column: 1 / -1; display: flex; gap: 6px; }
+  #addrow input { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  #addrow button { padding: 6px 10px; font-size: 12px; background: var(--blue); }
   select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; flex: 1; background: #fff; }
   #list { flex: 1; overflow-y: auto; }
   .r { display: grid; grid-template-columns: 34px 1fr auto; gap: 6px; align-items: center; padding: 5px 12px; border-bottom: 1px solid #f0f1f3; cursor: pointer; font-size: 13px; }
@@ -136,7 +140,11 @@ function api(fn) {
       <button id="ans" class="hide">✔ Answered</button>
     </div>
   </div>
-  <div id="bar">List <select id="tab"></select></div>
+  <div id="bar">
+    <span>Campaign</span><select id="ss"></select><button id="addbtn">＋ Add sheet</button>
+    <span>Tab</span><select id="tab"></select><span></span>
+    <div id="addrow" class="hide"><input id="addurl" placeholder="Paste the Google Sheet link"><button id="addgo">Add</button></div>
+  </div>
   <div id="list"></div>
 </section>
 
@@ -153,7 +161,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const phone = $('phone');
 
-let ready = false, on = false, begun = false, t = null, gen = 0, cursor = 2, tab = '', selRow = 2, rows = [];
+let ready = false, on = false, begun = false, t = null, gen = 0, cursor = 2, sid = '', tab = '', selRow = 2, rows = [];
 let inCall = false, cur = null, flagAns = false, pending = null, connectedAt = 0;
 
 if (!window.__conf) $('setup').classList.remove('hide');
@@ -186,13 +194,45 @@ function draw() {
   const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
   if (el) el.scrollIntoView({ block: 'nearest' });
 }
+const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) {} return v; };
+function fill(sel, items, pick) {
+  sel.innerHTML = items.map(x => '<option value="' + esc(x.v) + '">' + esc(x.l) + '</option>').join('');
+  if (pick && items.some(x => x.v === pick)) sel.value = pick;
+}
+async function loadSheets(pick) {
+  try {
+    const list = await api('sheets');
+    fill($('ss'), list.map(x => ({ v: x.id, l: x.name })), pick || store('ld_ss'));
+    await loadTabs();
+  } catch (e) { say(e.message); }
+}
+async function loadTabs() {
+  if (on) $('stop').onclick();
+  sid = $('ss').value; store('ld_ss', sid);
+  tab = ''; rows = []; draw();
+  try {
+    const ts = await api('tabs', sid);
+    fill($('tab'), ts.map(n => ({ v: n, l: n })), store('ld_tab_' + sid));
+    if (ts.length) await loadList(); else { show(); say('No tab with a Phone column in this sheet.'); }
+  } catch (e) { say(e.message); }
+}
 async function loadList() {
   const nt = $('tab').value;
-  if (nt !== tab) { tab = nt; selRow = 2; }
-  try { rows = await api('list', tab); draw(); } catch (e) { say(e.message); }
+  if (nt !== tab) { tab = nt; selRow = 2; store('ld_tab_' + sid, tab); }
+  try { rows = await api('list', sid, tab); draw(); } catch (e) { say(e.message); }
   show();
 }
-function refresh() { if (tab) api('list', tab).then(x => { rows = x; draw(); }).catch(() => {}); }
+function refresh() { if (tab) api('list', sid, tab).then(x => { rows = x; draw(); }).catch(() => {}); }
+$('ss').addEventListener('change', loadTabs);
+$('addbtn').onclick = () => { $('addrow').classList.toggle('hide'); $('addurl').focus(); };
+$('addgo').onclick = async () => {
+  const url = $('addurl').value.trim(); if (!url) return;
+  $('addgo').disabled = true; say('Adding sheet…');
+  try { const r = await api('addSheet', url); $('addurl').value = ''; $('addrow').classList.add('hide'); say('Added: ' + r.name); await loadSheets(r.id); }
+  catch (e) { say(e.message); }
+  $('addgo').disabled = false;
+};
+$('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); });
 
 $('list').addEventListener('click', e => {
   const r = e.target.closest('.r'); if (!r) return;
@@ -204,10 +244,7 @@ $('tab').addEventListener('change', loadList);
 /* ---------- sheet data on load ---------- */
 if (window.__conf) {
   api('stats').then(kpi).catch(() => {});
-  api('tabs').then(ts => {
-    ts.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; $('tab').appendChild(o); });
-    if (ts.length) loadList(); else say('No tab with a Phone column found in the sheet.');
-  }).catch(e => say(e.message));
+  loadSheets();
 }
 
 /* ---------- live events from the CTM phone ---------- */
@@ -249,7 +286,7 @@ $('resume').onclick = () => {
 };
 $('back').onclick = async () => {
   const from = t ? t.row : cursor, g = ++gen; on = true; begun = true; pending = null; hangupNow(); show();
-  let p; try { p = await api('prev', tab, from); } catch (e) { say(e.message); return; }
+  let p; try { p = await api('prev', sid, tab, from); } catch (e) { say(e.message); return; }
   if (g !== gen) return;
   if (!p) { say('Already at the top of the list.'); return; }
   t = p; who(); if (await idle(g)) dial(g);
@@ -282,7 +319,7 @@ async function next(g, force) {
   if (!on || g !== gen) return;
   try {
     if (!(await idle(g))) return;
-    const n = await api('next', tab, cursor, !!force);
+    const n = await api('next', sid, tab, cursor, !!force);
     if (g !== gen) return;
     if (!n) { on = false; t = null; who(); show(); refresh(); say('Done — end of the list.'); return; }
     t = n; who(); dial(g);
