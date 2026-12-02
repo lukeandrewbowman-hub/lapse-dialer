@@ -819,7 +819,7 @@ function closeLookup() {
 }
 $('look').addEventListener('keydown', e => { if (e.key === 'Enter') { if (openLookup($('look').value, 'Search')) $('look').value = ''; $('look').blur(); } });
 /** Finds the other party's number in a CTM phone event, whatever CTM calls the field. */
-function callerOf(detail) {
+function callerOf(detail, outbound) {
   const found = [];
   const walk = (o, k, d) => {
     if (o == null || d > 5) return;
@@ -827,7 +827,10 @@ function callerOf(detail) {
     if (typeof o === 'object') Object.keys(o).forEach(x => walk(o[x], x, d + 1));
   };
   walk(detail, '', 0);
-  const pick = found.find(f => /caller|from|remote|customer|contact|ani/i.test(f.k)) || found.find(f => !/tracking|to$|dnis|did|called|business|agent/i.test(f.k)) || found[0];
+  const pick = outbound
+    ? (found.find(f => /^(to|called|callee|dialed|destination|remote|customer|contact|phone_number|number)/i.test(f.k) && !/tracking|business|agent|caller_id|from/i.test(f.k)) ||
+       found.find(f => !/tracking|from|caller|ani|business|agent|did/i.test(f.k)) || found[0])
+    : (found.find(f => /caller|from|remote|customer|contact|ani/i.test(f.k)) || found.find(f => !/tracking|to$|dnis|did|called|business|agent/i.test(f.k)) || found[0]);
   return pick ? pick.s : '';
 }
 let lastInbound = '';
@@ -1479,17 +1482,26 @@ phone.addEventListener('ctm:incomingCall', e => {
   else if (on) { on = false; say('Incoming call — dialing will pause after this call.'); }
   setPhase('live', 'Inbound call'); show(); toast('Incoming call');
 });
-phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say(''); } });
+let lastOutbound = '';
+phone.addEventListener('ctm:connecting', e => {
+  inCall = true;
+  if (cur) { setPhase('dial', 'Ringing'); say(''); return; }
+  if (!inbound) { const n = callerOf(e && e.detail, true); if (n) { lastOutbound = n; setPhase('dial', 'Calling'); if (!lookup || lookup.digits !== n) openLookup(n, 'Outbound call'); } }
+  try { console.log('[dialer] connecting', e && e.detail); } catch (x) {}
+});
 phone.addEventListener('ctm:start', e => {
   inCall = true; connectedAt = Date.now();
   if (cur) { setPhase('live', 'Live call'); say(''); return; }
-  const num = (inbound && lastInbound) || callerOf(e && e.detail);
+  const num = inbound ? (lastInbound || callerOf(e && e.detail)) : (lastOutbound || callerOf(e && e.detail, true));
   setPhase('live', inbound ? 'Inbound call' : 'On a call');
-  if (num) openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
+  try { console.log('[dialer] start', e && e.detail); } catch (x) {}
+  if (num && (!lookup || lookup.digits !== num)) openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
 });
 phone.addEventListener('ctm:live-activity', e => {
-  if (cur || lookup || !inbound) return;                      // answered inbound call we couldn't identify yet
-  const num = callerOf(e && e.detail); if (num) { lastInbound = num; openLookup(num, 'Incoming call'); }
+  if (cur || lookup) return;                                  // a call we couldn't identify yet
+  const num = callerOf(e && e.detail, !inbound); if (!num) return;
+  if (inbound) lastInbound = num; else lastOutbound = num;
+  openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
 });
 phone.addEventListener('ctm:live-activity', () => { inCall = true; });
 phone.addEventListener('ctm:end-activity', () => ended());
@@ -1610,7 +1622,7 @@ async function dial(g) {
   logP.then(refresh);
 }
 async function ended() {
-  inCall = false;
+  inCall = false; lastOutbound = '';
   if (lookup && !cur) { lookup.reason = (lookup.reason || '').replace(/^(Incoming|Outbound) call$/, '$1 call · ended'); setTimeout(renderLookup, 0); }
   if (inbound && !cur && !tab) { inbound = false; setPhase('idle', 'Ready'); show(); say(''); return; }
   if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
