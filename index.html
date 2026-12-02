@@ -897,7 +897,7 @@ function renderHome() {
   const order = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
   hh += '<div class="hsec"><h4>Campaigns</h4><span class="spacer"></span><button class="btn" id="homemanage" style="height:30px">Manage</button><button class="btn" id="homenew" style="height:30px">+ New campaign</button></div>';
   hh += live.length ? order.map(g => (order.length > 1 || g ? '<div class="cmg">' + esc(g || 'No folder') + '</div>' : '') + '<div class="hcards">' +
-    groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => '<button class="hcard" data-id="' + esc(c.sid + '|' + c.tab) + '"><b>' + esc(c.name) + '</b><span>' + c.rows.toLocaleString() + ' rows</span></button>').join('') + '</div>').join('')
+    groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => '<button class="hcard" data-id="' + esc(c.sid + '|' + c.tab) + '"><b>' + esc(c.name) + '</b><span>' + (c.rows || 0).toLocaleString() + ' rows</span></button>').join('') + '</div>').join('')
     : '<div class="muted-s">No campaigns yet. Click + New campaign to upload a carrier list.</div>';
   // team today
   const T = homeTeam;
