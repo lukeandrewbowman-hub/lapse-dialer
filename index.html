@@ -178,6 +178,19 @@ function api(fn) {
   .details { flex:1; overflow-y:auto; padding:14px 20px; display:grid; gap:16px; align-content:start; }
   .sec h3 { margin:0 0 8px; font-size:11.5px; font-weight:600; color:var(--mut); text-transform:none; letter-spacing:.01em; display:flex; gap:8px; align-items:center; }
   .sec h3 .cnt { background:var(--red-l); color:var(--red); border-radius:999px; padding:1px 7px; font-size:11px; }
+  .kinds { display:flex; gap:10px; flex-wrap:wrap; }
+  .kind { display:flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; font-weight:700; font-size:15px; border:1px solid; }
+  .kind i { width:10px; height:10px; border-radius:50%; background:currentColor; }
+  .k-heart { color:#be123c; background:#fff1f2; border-color:#fecdd3; }
+  .k-cancer { color:#7e22ce; background:#faf5ff; border-color:#e9d5ff; }
+  .k-dental { color:#0369a1; background:#f0f9ff; border-color:#bae6fd; }
+  [data-theme=dark] .k-heart { color:#fda4af; background:#3b0a17; border-color:#7f1d3a; }
+  [data-theme=dark] .k-cancer { color:#d8b4fe; background:#2a0f40; border-color:#5b2a86; }
+  [data-theme=dark] .k-dental { color:#7dd3fc; background:#082f49; border-color:#0c4a6e; }
+  .kd { display:inline-block; font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; margin-left:5px; border:1px solid; vertical-align:1px; }
+  .addc { background:none; border:1px solid var(--line); color:var(--brand); border-radius:7px; padding:4px 9px; font-size:12px; font-weight:600; }
+  .addc:hover { background:var(--sel); }
+  .checks { display:flex; gap:8px; } .checks label { flex:1; display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:13px; font-weight:600; cursor:pointer; }
   .pols { display:grid; gap:8px; }
   .pc2 { display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel2); }
   .pc2 .no { font-weight:700; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -275,7 +288,7 @@ function api(fn) {
 
 <main>
   <section class="panel">
-    <div class="ph"><h2>Call queue</h2><span class="sub" id="qcount"></span></div>
+    <div class="ph"><h2>Call queue <span class="sub" id="qcount" style="font-weight:400;margin-left:6px"></span></h2><button class="addc" id="addcbtn">＋ Add client</button></div>
     <div class="qtools">
       <input class="search" id="q" placeholder="Search name or number" autocomplete="off">
       <div class="chips" id="chips">
@@ -335,6 +348,19 @@ function api(fn) {
   <div class="mf"><span id="cd"></span><button class="btn primary" id="osave" style="font-size:13px;padding:9px 18px">Save &amp; continue <kbd style="color:#ccfbf1;border-color:#5eead4">Enter</kbd></button></div>
 </div></div>
 
+<!-- add client -->
+<div class="scrim hide" id="acm"><div class="modal">
+  <div class="mh"><h3>Add a client</h3><p id="acsub">Adds a row to the current list. It shows up in the queue right away.</p></div>
+  <div class="mb">
+    <div class="two"><label class="lab">Name<input class="inp" id="acname" autocomplete="off"></label>
+      <label class="lab">Phone<input class="inp" id="acphone" inputmode="tel" autocomplete="off" placeholder="(555) 555-5555"></label></div>
+    <div class="lab">Policies
+      <div class="checks"><label><input type="checkbox" value="Heart attack"> Heart attack</label><label><input type="checkbox" value="Cancer"> Cancer</label><label><input type="checkbox" value="Dental"> Dental</label></div></div>
+    <label class="lab">Notes <small>Optional</small><textarea id="acnotes" style="min-height:60px"></textarea></label>
+  </div>
+  <div class="mf"><button class="btn" id="acx">Cancel</button><button class="btn" id="acsave">Add</button><button class="btn primary" id="acdial" style="font-size:13px;padding:9px 18px">Add &amp; call now</button></div>
+</div></div>
+
 <!-- settings -->
 <div class="scrim hide" id="setm"><div class="modal">
   <div class="mh"><h3>Settings</h3><p>Your profile logs the phone in as <b>your</b> CTM user, so calls and stats count under you.</p></div>
@@ -356,7 +382,7 @@ function api(fn) {
 
 <script>
 {
-const GAP = 1200;
+const GAP = 500;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -456,7 +482,7 @@ function draw() {
   $('list').innerHTML = vis.length ? vis.map(r => {
     const k = kind(r.status);
     return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '" tabindex="0">' +
-      '<span class="i">' + r.row + '</span><span><div class="n">' + esc(r.name) + (r.policies > 1 ? '<span class="pc">' + r.policies + ' policies</span>' : '') +
+      '<span class="i">' + r.row + '</span><span><div class="n">' + esc(r.name) + (r.kinds || []).map(k => '<span class="kd ' + kcls(k) + '">' + esc(k === 'Heart attack' ? 'Heart' : k) + '</span>').join('') +
       '</div><div class="p">' + esc(r.shown) + '</div></span>' +
       '<span class="badge b-' + k + '" title="' + esc(r.status || 'New') + '">' + esc(label(r.status || '', r.outcome)) + '</span></div>';
   }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
@@ -465,22 +491,19 @@ function draw() {
 }
 
 /* ---------- client details + policies ---------- */
+function kcls(k) { return k === 'Heart attack' ? 'k-heart' : k === 'Cancer' ? 'k-cancer' : k === 'Dental' ? 'k-dental' : ''; }
 async function loadDetails(row) {
   const key = sid + '|' + tab + '|' + row; detFor = key;
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
   if (detFor !== key || !d) return;
-  let h = '';
-  if (d.policies.length) {
-    h += '<div class="sec"><h3>Policies at risk <span class="cnt">' + d.policies.length + '</span></h3><div class="pols">' +
-      d.policies.map(p => '<div class="pc2"><span class="no">' + esc(p.number || 'Policy') + '</span><span class="ty" title="' + esc(p.type) + '">' + esc(p.type) + '</span>' +
-        (p.category ? '<span class="tg">' + esc(p.category) + '</span>' : '<span></span>') +
-        (p.meta.length ? '<span class="mt">' + p.meta.map(([k, v]) => esc(k) + ': <b>' + esc(v) + '</b>').join('  ·  ') + '</span>' : '') + '</div>').join('') +
-      '</div></div>';
-  }
+  if (!d.kinds) { $('details').innerHTML = '<div class="placeholder">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
+  let h = '<div class="sec"><h3>Policies at risk</h3>' + (d.kinds.length
+    ? '<div class="kinds">' + d.kinds.map(k => '<span class="kind ' + kcls(k) + '"><i></i>' + esc(k) + '</span>').join('') + '</div>'
+    : '<div class="placeholder" style="padding:6px 0;text-align:left">No Heart attack, Cancer or Dental policy found in this row.</div>') + '</div>';
   if (d.notes) h += '<div class="sec"><h3>Previous notes</h3><div class="notes">' + esc(d.notes) + '</div></div>';
-  if (d.extras.length) h += '<div class="sec"><details class="more"><summary>More info (' + d.extras.length + ')</summary><dl class="f">' +
+  if (d.extras && d.extras.length) h += '<div class="sec"><details class="more"><summary>More info (' + d.extras.length + ')</summary><dl class="f">' +
     d.extras.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl></details></div>';
-  $('details').innerHTML = h || '<div class="placeholder">No policy details found in this row.</div>';
+  $('details').innerHTML = h;
 }
 
 /* ---------- campaigns & lists ---------- */
@@ -539,6 +562,28 @@ $('addgo').onclick = async () => {
   $('addgo').disabled = false;
 };
 $('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); });
+$('addcbtn').onclick = () => {
+  if (!tab) { toast('Pick a list first'); return; }
+  $('acsub').textContent = 'Adds a row to "' + tab + '". It shows up in the queue right away.';
+  ['acname', 'acphone', 'acnotes'].forEach(i => $(i).value = ''); document.querySelectorAll('#acm input[type=checkbox]').forEach(x => x.checked = false);
+  open('acm'); $('acname').focus();
+};
+$('acx').onclick = () => close('acm');
+async function addClient(callNow) {
+  const kinds = [...document.querySelectorAll('#acm input[type=checkbox]:checked')].map(x => x.value);
+  const c = { name: $('acname').value.trim(), phone: $('acphone').value.trim(), kinds: kinds, notes: $('acnotes').value.trim() };
+  if (c.phone.replace(/\D/g, '').length < 10) { toast('Enter a 10-digit phone number'); return; }
+  $('acsave').disabled = $('acdial').disabled = true;
+  try {
+    const r = await api('addClient', sid, tab, c, agent);
+    close('acm'); toast('Added ' + (c.name || 'client'));
+    rows = await api('list', sid, tab); selRow = r.row; draw(); if (!cur) { t = null; who(); loadDetails(selRow); }
+    if (callNow && ready && !cur) $('go').onclick();
+  } catch (e) { toast(e.message); }
+  $('acsave').disabled = $('acdial').disabled = false;
+}
+$('acsave').onclick = () => addClient(false);
+$('acdial').onclick = () => addClient(true);
 
 function segSet(v) { document.querySelectorAll('#smax button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v)); }
 $('smax').addEventListener('click', e => { const b = e.target.closest('button'); if (b) segSet(Number(b.dataset.v)); });
@@ -575,18 +620,28 @@ function drawOutcomes() {
     '<span class="k">' + (i < 9 ? 'Key ' + (i + 1) : '') + (o.final ? '' : ' · redials') + '</span></button>').join('');
 }
 function stopCountdown() { clearInterval(cdT); cdT = 0; $('cd').textContent = ''; }
-function askOutcome(c, res) {
+let outTouched = false;
+function startCountdown() {
+  stopCountdown();
+  let n = 5; const msg = () => 'Saving "No answer" in ' + n + 's — click anything to stop';
+  $('cd').textContent = msg();
+  cdT = setInterval(() => { n--; if (n <= 0) { stopCountdown(); saveOutcome(); } else $('cd').textContent = msg(); }, 1000);
+}
+function askOutcome(c, res, laterP) {
   return new Promise(resolve => {
-    outResolve = resolve; outPick = res.suggested || (flagAns ? '' : '');
+    outResolve = resolve; outTouched = false; outPick = res.answered ? '' : 'No answer';
     $('outt').textContent = 'How did the call with ' + c.t.name + ' go?';
-    $('outs').textContent = (res.answered ? 'Talk time ' + res.talk + 's' : 'No conversation detected') + ' · attempt ' + c.t.tryNo + ' of ' + prefs.max;
+    const sub = r => (r.answered ? 'Talk time ' + r.talk + 's' : 'No conversation detected') + ' · attempt ' + c.t.tryNo + ' of ' + prefs.max;
+    $('outs').textContent = sub(res);
     $('onotes').value = ''; drawOutcomes(); open('outm');
-    stopCountdown();
-    if (outPick === 'No answer') {
-      let n = 5; $('cd').textContent = 'Saving "No answer" in ' + n + 's — click anything to stop';
-      cdT = setInterval(() => { n--; if (n <= 0) { stopCountdown(); saveOutcome(); } else $('cd').textContent = 'Saving "No answer" in ' + n + 's — click anything to stop'; }, 1000);
-    }
+    stopCountdown(); if (outPick === 'No answer') startCountdown();
     setTimeout(() => $('onotes').focus({ preventScroll: true }), 50);
+    if (laterP) laterP.then(r => {                    // CTM's real talk time: correct the suggestion if the agent hasn't acted yet
+      if (!r || outResolve !== resolve || outTouched || flagAns) return;
+      $('outs').textContent = sub(r);
+      if (!r.answered && outPick !== 'No answer') { outPick = 'No answer'; drawOutcomes(); startCountdown(); }
+      else if (r.answered && outPick === 'No answer') { stopCountdown(); outPick = ''; drawOutcomes(); }
+    });
   });
 }
 function saveOutcome() {
@@ -596,8 +651,8 @@ function saveOutcome() {
   if (r) r({ outcome: outPick, notes: $('onotes').value });
 }
 $('ocs').addEventListener('click', e => { const b = e.target.closest('.oc'); if (!b) return; stopCountdown(); outPick = b.dataset.o; drawOutcomes(); });
-$('outm').addEventListener('pointerdown', stopCountdown);
-$('onotes').addEventListener('input', stopCountdown);
+$('outm').addEventListener('pointerdown', () => { outTouched = true; stopCountdown(); });
+$('onotes').addEventListener('input', () => { outTouched = true; stopCountdown(); });
 $('osave').onclick = saveOutcome;
 $('outm').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveOutcome(); return; }
@@ -693,7 +748,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- engine ---------- */
 function hangupNow() {
-  if (cur && cur.logRow) api('logResult', cur.logRow, 'Hung up (moved on)', connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0).catch(() => {});
+  if (cur && cur.logP) { const talk = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0; cur.logP.then(lr => lr && api('logResult', lr, 'Hung up (moved on)', talk)).catch(() => {}); }
   if (cur) api('release', cur.t).catch(() => {});
   cur = null;
   if (inCall && !inbound) { try { phone.hangup(); } catch (e) {} }
@@ -721,15 +776,18 @@ async function redialSame(g) {
 }
 async function dial(g) {
   flagAns = false; connectedAt = 0; who();
-  let r; try { r = await api('dialing', t, agent); } catch (e) { on = false; show(); say('Error: ' + e.message); return; }
+  const hr = new Date().getHours();
+  if (hr < 8 || hr >= 21) { on = false; show(); setPhase('pause', 'Stopped'); say('Outside calling hours (8 AM – 9 PM).'); return; }
   if (g !== gen) return;
-  if (!r.ok) { on = false; show(); setPhase('pause', 'Stopped'); say(r.why); return; }
   cursor = t.row + 1;
-  cur = { g: g, t: t, at: Date.now(), logRow: r.logRow };
-  selRow = t.row; refresh(); show();
+  // Dial first; the sheet bookkeeping runs in the background.
+  const logP = api('dialing', t, agent).then(r => (r && r.ok ? r.logRow : null)).catch(() => null);
+  cur = { g: g, t: t, at: Date.now(), logP: logP };
+  selRow = t.row; show();
   setPhase('dial', 'Dialing'); $('timer').textContent = '0:00';
   say('Dialing ' + t.name + ' — attempt ' + t.tryNo + ' of ' + prefs.max + '.');
-  try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); }
+  try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
+  logP.then(refresh);
 }
 async function ended() {
   inCall = false;
@@ -738,23 +796,41 @@ async function ended() {
   const c = cur; cur = null; show();
   if (!c || c.g !== gen) return;
   const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
-  setPhase('wrap', 'Wrap-up'); say('Call ended — saving…');
-  let res; try { res = await api('end', c.t, c.at, measured, c.logRow, prefs.max, agent); } catch (e) { say('Error: ' + e.message); return; }
-  if (flagAns) { res.answered = true; res.suggested = ''; res.action = 'next'; }
-  kpi(res.stats);
-  let action = res.action, text = res.text;
-  const ask = prefs.ask === 'every' || res.answered || res.lastTry;
+  const lastTry = c.t.tryNo >= prefs.max;
+  setPhase('wrap', 'Wrap-up'); say('Call ended.');
+  // Save the call in the background; CTM's own talk time arrives a moment later.
+  const endP = c.logP.then(lr => api('end', c.t, c.at, measured, lr, prefs.max, agent)).catch(() => null);
+  endP.then(r => { if (r) kpi(r.stats); });
+
+  let action, text, saveP = endP;
+  const quick = { answered: flagAns || measured >= 20, talk: measured, lastTry: lastTry };
+  let ask = prefs.ask === 'every' || quick.answered || lastTry;
+  if (!ask) { const r = await endP; ask = !!(r && r.answered) || flagAns; quick.answered = ask; }
+
   if (ask && outcomes.length) {
-    const pick = await askOutcome(c, res);
-    let o; try { o = await api('outcome', c.t, pick.outcome, pick.notes, c.logRow, prefs.max, agent); } catch (e) { say('Error: ' + e.message); return; }
-    action = o.action; text = o.text; kpi(o.stats);
-    if (c.t.row === selRow) loadDetails(c.t.row);
-  } else if (action === 'next') api('release', c.t).catch(() => {});
+    const pick = await askOutcome(c, quick, endP);
+    const o = outcomes.find(x => x.name === pick.outcome) || { final: true };
+    action = o.final || lastTry ? 'next' : 'redial';
+    text = pick.outcome;
+    saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent));
+    if (o.move) {                                   // converted: rows move to the Converted tab — wait so the list lines up
+      say('Moving ' + c.t.name + ' to Converted…');
+      try { const r = await saveP; kpi(r.stats); const n = (r.removed || []).filter(x => x < cursor).length; cursor -= n; if (selRow > c.t.row) selRow -= n; }
+      catch (e) { say('Error: ' + e.message); }
+      toast(c.t.name + ' moved to Converted');
+      if (t && t.row === c.t.row) t = null;
+    } else saveP.then(r => { if (r) kpi(r.stats); refresh(); if (c.t.row === selRow && !cur) loadDetails(c.t.row); }).catch(() => {});
+  } else {
+    const r = await endP;
+    action = r ? r.action : (lastTry ? 'next' : 'redial'); text = r ? r.text : 'No answer';
+    if (action === 'next') api('release', c.t).catch(() => {});
+  }
   refresh();
   if (c.g !== gen) return;
   if (!on) { pending = action; show(); setPhase('pause', 'Paused'); say(text + '. Press Resume to continue.'); return; }
+  if (action === 'redial' && !t) action = 'next';
   setPhase('wrap', action === 'redial' ? 'Redialing' : 'Next client');
-  say(text + (action === 'redial' ? ' — calling again…' : ' — moving to the next client…'));
+  say(text + (action === 'redial' ? ' — calling again…' : ' — next client…'));
   await sleep(GAP);
   if (c.g !== gen || !on) { pending = action; show(); return; }
   if (action === 'redial') redialSame(c.g); else next(c.g, false);
