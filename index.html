@@ -339,6 +339,10 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .box.notes{max-height:260px;overflow:auto}.muted-s{color:var(--t3);font-size:12.5px;line-height:1.5}.warn{color:var(--orange)}
 .box .aisum{margin:0;padding:2px 0 0 16px;border:0;background:none;font-size:13px;line-height:1.5}.sumbox{border-color:rgba(240,164,58,.35);background:rgba(240,164,58,.06)}
 .pt b.rn{cursor:pointer}.pt b.rn:hover{text-decoration:underline dotted;text-underline-offset:3px}.box .pcards{margin:0;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}.box .pcard .ps{grid-template-columns:1fr 1fr;gap:7px 10px}.box .pcard .ps>div:nth-child(3){grid-column:1/-1}.box .pcard .ps small{white-space:nowrap}.box .pcard .ps b{font-size:12.5px}.box .pcard .pt b{font-size:14px}.box .pcard{padding:10px 12px}
+.look{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;margin-left:6px;border-radius:7px;background:rgba(255,255,255,.06);color:var(--t3);width:185px;flex-shrink:1;min-width:140px}
+.look:focus-within{background:rgba(255,255,255,.1);color:var(--t2)}.look input{background:none;border:0;outline:0;color:var(--t1);font:inherit;font-size:13px;width:100%}
+[data-theme=light] .look{background:rgba(0,0,0,.05)}
+.lkbar{display:flex;gap:8px;align-items:center;margin:2px 0 10px}.lkbar .tag{font-size:11.5px;padding:3px 8px;border-radius:20px;background:rgba(240,164,58,.14);color:var(--orange)}
 </style>
 </head>
 <body>
@@ -351,6 +355,7 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
   <div class="sep"></div>
   <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New campaign</button>
   <button class="tbtn" id="dashbtn">Dashboard</button>
+  <label class="look"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="look" inputmode="tel" placeholder="Look up a phone number" autocomplete="off"></label>
   <div class="kpis">
     <div class="kpi"><b id="k1">0</b>dials</div>
     <div class="kpi"><b id="k2">0</b>answered</div>
@@ -711,7 +716,7 @@ function tldParts() {
   return P;
 }
 let tldOff = false, tldSum = null;
-function paintTld() { if (det) renderDetails(); }
+function paintTld() { if (lookup) renderLookup(); else if (det) renderDetails(); }
 async function loadTld(phoneShown) {
   if (tldOff) return;
   const key = phoneShown; tldFor = key; tld = { loading: true }; tldSum = null; paintTld();
@@ -730,7 +735,7 @@ async function loadHistory(phoneShown) {
   const key = sid + '|' + tab + '|' + phoneShown; histFor = key; hist = null;
   let x; try { x = await api('history', phoneShown, sid, tab); } catch (e) { return; }
   if (histFor !== key) return;
-  hist = x; if (det) renderDetails();
+  hist = x; paintTld();
 }
 $('details').addEventListener('click', e => {
   const b = e.target.closest('.pcard .pt b'); if (!b) return;
@@ -741,6 +746,57 @@ $('details').addEventListener('click', e => {
   try { localStorage.setItem('ld_pnames', JSON.stringify(PNAMES)); } catch (x) {}
   renderDetails();
 });
+/* ---------- caller file: look up any number (search box, answered calls, manual calls) ---------- */
+let lookup = null;
+function renderLookup() {
+  const L = lookup; if (!L) return;
+  const T = tldParts(), c = tld && tld.client;
+  $('who').textContent = c ? [c.first, cleanName(c.last)].filter(Boolean).join(' ') || L.shown : (tld && tld.loading ? L.shown : L.shown);
+  $('sub').innerHTML = '<span class="mono">' + esc(L.shown) + '</span>' + (c && (c.city || c.state) ? ' · ' + esc([c.city, c.state].filter(Boolean).join(', ')) : '');
+  $('count').classList.add('hide'); $('att').textContent = ''; $('tries').innerHTML = '';
+  const el = $('details'), top = el.scrollTop;
+  let hh = '<div class="lkbar">' + (L.reason ? '<span class="tag">' + esc(L.reason) + '</span>' : '') + '<span class="spacer"></span>' +
+    (!inCall && ready ? '<button class="btn" id="lkcall" style="height:30px">Call</button>' : '') + '<button class="btn" id="lkclose" style="height:30px">Close</button></div>';
+  hh += '<div class="dgrid">' + box('Client', T.contact) + box('Notes', T.notes || (c ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + box('Call history', histHtml()) + '</div>';
+  if (T.policies) hh += box('Policies in TLD', T.policies, 'wide');
+  if (tldOff) hh += '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys in the sheet) to see CRM details.</div>';
+  el.innerHTML = hh; el.scrollTop = top;
+  const cb = $('lkcall'); if (cb) cb.onclick = () => { try { phone.call('+1' + L.digits); } catch (e) { toast('The phone could not dial: ' + e.message); } };
+  $('lkclose').onclick = closeLookup;
+}
+function openLookup(raw, reason) {
+  const d = String(raw || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (d.length !== 10) { toast('Enter a 10-digit phone number'); return false; }
+  // On a dialer call, the dialer's own screen already shows this client
+  if (cur && cur.t && cur.t.phone === d) return true;
+  const shown = '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+  // Already in the open campaign? Show the full client from the list (when not auto-dialing)
+  const inList = !cur && !on && rows.find(r => String(r.shown).replace(/\D/g, '') === d);
+  if (inList && reason !== 'Search') { lookup = null; selRow = inList.row; t = null; det = null; draw(); who(); loadDetails(selRow); toast(reason + ': ' + inList.name); return true; }
+  lookup = { digits: d, shown: shown, reason: reason || '' };
+  tld = null; tldFor = ''; hist = null;
+  renderLookup(); loadTld(shown); loadHistory(shown);
+  return true;
+}
+function closeLookup() {
+  lookup = null; tld = null; tldFor = ''; hist = null;
+  if (!tab) { solo(); return; }
+  t = cur ? cur.t : null; det = null; who(); loadDetails(t ? t.row : selRow);
+}
+$('look').addEventListener('keydown', e => { if (e.key === 'Enter') { if (openLookup($('look').value, 'Search')) $('look').value = ''; $('look').blur(); } });
+/** Finds the other party's number in a CTM phone event, whatever CTM calls the field. */
+function callerOf(detail) {
+  const found = [];
+  const walk = (o, k, d) => {
+    if (o == null || d > 5) return;
+    if (typeof o === 'string' || typeof o === 'number') { const s = String(o).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); if (s.length === 10 && /^[2-9]/.test(s)) found.push({ k: String(k || ''), s }); return; }
+    if (typeof o === 'object') Object.keys(o).forEach(x => walk(o[x], x, d + 1));
+  };
+  walk(detail, '', 0);
+  const pick = found.find(f => /caller|from|remote|customer|contact|ani/i.test(f.k)) || found.find(f => !/tracking|to$|dnis|did|called|business|agent/i.test(f.k)) || found[0];
+  return pick ? pick.s : '';
+}
+let lastInbound = '';
 async function loadDetails(row) {
   const key = sid + '|' + tab + '|' + row; detFor = key;
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
@@ -789,7 +845,7 @@ function solo() {
     const d = $('dialnum').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
     if (!ready) { toast('The phone isn\'t ready yet'); return; }
-    try { phone.call('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); }
+    try { phone.call('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
   };
   $('dialgo').onclick = go; $('dialnum').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 }
@@ -822,6 +878,7 @@ $('chips').addEventListener('click', e => {
 });
 $('list').addEventListener('click', e => {
   const r = e.target.closest('.row'); if (!r) return;
+  lookup = null;
   selRow = Number(r.dataset.row); draw();
   if (!cur) { if (!on) t = null; det = null; who(); loadDetails(selRow); }
   if (!on && !cur) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
@@ -1279,14 +1336,26 @@ phone.addEventListener('ctm:status', e => {
 });
 phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('Check your CTM login email in Settings.'); show(); });
 phone.addEventListener('ctm:requiresToken', () => { if (!awayish(agentStatus)) boot(); });
-phone.addEventListener('ctm:incomingCall', () => {
+phone.addEventListener('ctm:incomingCall', e => {
   inbound = true; inCall = true;
+  try { console.log('[dialer] incoming', e && e.detail); } catch (x) {}
+  lastInbound = callerOf(e && e.detail) || '';
   if (on && !cur) { on = false; say('Incoming call — auto-dialing paused. Press Resume when you\'re done.'); }
   else if (on) { on = false; say('Incoming call — dialing will pause after this call.'); }
   setPhase('live', 'Inbound call'); show(); toast('Incoming call');
 });
 phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say(''); } });
-phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say(''); } else if (!inbound) setPhase('live', 'On a call'); });
+phone.addEventListener('ctm:start', e => {
+  inCall = true; connectedAt = Date.now();
+  if (cur) { setPhase('live', 'Live call'); say(''); return; }
+  const num = (inbound && lastInbound) || callerOf(e && e.detail);
+  setPhase('live', inbound ? 'Inbound call' : 'On a call');
+  if (num) openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
+});
+phone.addEventListener('ctm:live-activity', e => {
+  if (cur || lookup || !inbound) return;                      // answered inbound call we couldn't identify yet
+  const num = callerOf(e && e.detail); if (num) { lastInbound = num; openLookup(num, 'Incoming call'); }
+});
 phone.addEventListener('ctm:live-activity', () => { inCall = true; });
 phone.addEventListener('ctm:end-activity', () => ended());
 phone.addEventListener('ctm:failed', () => ended());
@@ -1399,7 +1468,7 @@ async function dial(g) {
   if (g !== gen) return;
   // Dial first; the sheet bookkeeping runs in the background.
   const logP = api('dialing', t, agent).then(r => (r && r.ok ? r.logRow : null)).catch(() => null);
-  cur = { g: g, t: t, at: Date.now(), logP: logP };
+  cur = { g: g, t: t, at: Date.now(), logP: logP }; lookup = null;
   selRow = t.row; show(); draw();
   setPhase('dial', 'Dialing'); say('');
   try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
@@ -1407,6 +1476,7 @@ async function dial(g) {
 }
 async function ended() {
   inCall = false;
+  if (lookup && !cur) { lookup.reason = (lookup.reason || '').replace(/^(Incoming|Outbound) call$/, '$1 call · ended'); setTimeout(renderLookup, 0); }
   if (inbound && !cur && !tab) { inbound = false; setPhase('idle', 'Ready'); show(); say(''); return; }
   if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
   inbound = false;
