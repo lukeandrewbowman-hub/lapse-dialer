@@ -968,7 +968,7 @@ function drawCamps() {
       return '<div class="cmr' + (c.archived ? ' arch' : '') + '" data-id="' + id + '">' +
         '<input class="inp cmname" value="' + esc(canRename ? c.tab : c.name) + '"' + (canRename ? '' : ' disabled title="Rename this one in its own Google Sheet"') + '>' +
         '<input class="inp cmgroup" list="cmfolders" placeholder="Folder" value="' + esc(c.group) + '">' +
-        '<span class="ct">' + c.rows.toLocaleString() + ' rows' + (c.sid + '|' + c.tab === curV ? '<span class="cur">open</span>' : '') + '</span>' +
+        '<span class="ct">' + (c.rows || 0).toLocaleString() + ' rows' + (c.sid + '|' + c.tab === curV ? '<span class="cur">open</span>' : '') + '</span>' +
         '<button class="btn cmarc">' + (c.archived ? 'Restore' : 'Archive') + '</button>' +
         '<button class="btn del cmdel">' + (c.home || c.sheetTabs > 1 ? 'Delete' : 'Unlink') + '</button></div>';
     }).join('')).join('');
