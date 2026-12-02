@@ -682,7 +682,7 @@ function renderDetails() {
   $('sub').innerHTML = subLine(t ? t.shown : ((rows.find(r => r.row === selRow) || {}).shown || ''));
   if (!d) { $('count').classList.add('hide'); return; }
   if (!d.policies) { el.innerHTML = '<div class="idle-hint">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
-  $('count').innerHTML = countCard(d.lapse); $('count').className = 'count' + (d.lapse ? (d.lapse.days < 0 ? ' gone' : d.lapse.days <= 3 ? ' crit' : '') : ' hide');
+  $('count').classList.add('hide');   // lapse countdown card removed at the agency's request
   const T = tldParts();
   const risk = kvRows(d.policies.map(p => [esc(p.label), (p.lapse ? (p.lapsed ? 'Lapsed ' : 'Lapses ') + esc(p.lapse) : '') + (p.lapse && p.premium ? ' · ' : '') + (p.premium ? '<span class="mono">' + esc(p.premium) + '</span>' : '')])
     .concat([['Last payment', esc(d.lastPayment || '')]]));
