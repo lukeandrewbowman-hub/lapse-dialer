@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lapse Dialer</title>
+<script>
+/* ---------- config: API URL + private key arrive in the link's #hash once, then live in this browser ---------- */
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('api') && h.get('k')) {
+    try { localStorage.setItem('ld_conf', JSON.stringify({ api: h.get('api'), k: h.get('k') })); } catch (e) {}
+    window.__conf = { api: h.get('api'), k: h.get('k') };
+    history.replaceState(null, '', location.pathname);
+  } else {
+    try { window.__conf = JSON.parse(localStorage.getItem('ld_conf') || 'null'); } catch (e) { window.__conf = null; }
+  }
+})();
+
+/* ---------- talk to the Google Sheet (Apps Script) ---------- */
+var __seq = 0;
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1), C = window.__conf;
+  return new Promise(function (ok, no) {
+    if (!C) return no(new Error('Open the dialer from the sheet first.'));
+    var cb = '__cb' + (++__seq) + '_' + Date.now(), s = document.createElement('script');
+    var to = setTimeout(function () { clean(); no(new Error('The sheet did not answer.')); }, 45000);
+    function clean() { clearTimeout(to); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); }
+    window[cb] = function (r) { clean(); if (r && r.error) no(new Error(r.error)); else ok(r ? r.ok : undefined); };
+    s.onerror = function () { clean(); no(new Error('Could not reach the sheet.')); };
+    s.src = C.api + '?fn=' + fn + '&k=' + encodeURIComponent(C.k) + '&cb=' + cb + '&args=' + encodeURIComponent(JSON.stringify(args));
+    document.head.appendChild(s);
+  });
+}
+
+/* ---------- the CTM phone asks this page for a login at /ctm-phone-access: answer it from the sheet ---------- */
+(function () {
+  var isAccess = function (u) { return /ctm-phone-(access|refresh)/.test(String(u && u.url || u)); };
+  var note = function (t) { var el = document.getElementById('ps'); if (el) el.textContent = t; };
+  var getAccess = function () {
+    note('Logging in to CTM…');
+    return api('phoneAccess').then(function (d) {
+      window.__ctmLogin = d && d.status;
+      note(d && d.status === 'error' ? 'CTM refused the login: ' + (d.message || d.error || 'unknown') : 'Login OK, connecting…');
+      return d || { status: 'error' };
+    }, function (e) { note('Login error: ' + e.message); throw e; });
+  };
+  var realFetch = window.fetch.bind(window);
+  window.fetch = function (u, o) {
+    if (!isAccess(u)) return realFetch(u, o);
+    return getAccess().then(function (d) {
+      return new Response(JSON.stringify(d), { status: d.status === 'error' ? 400 : 200, headers: { 'Content-Type': 'application/json' } });
+    });
+  };
+  var OX = window.XMLHttpRequest;
+  class PX extends OX {
+    open(m, u) { this._ctm = isAccess(u); if (!this._ctm) return super.open.apply(this, arguments); }
+    setRequestHeader() { if (!this._ctm) return super.setRequestHeader.apply(this, arguments); }
+    send(b) {
+      if (!this._ctm) return super.send(b);
+      var x = this;
+      getAccess().then(function (d) {
+        var txt = JSON.stringify(d), def = function (k, v) { Object.defineProperty(x, k, { value: v, configurable: true }); };
+        def('readyState', 4); def('status', d.status === 'error' ? 400 : 200); def('responseText', txt);
+        def('response', x.responseType === 'json' ? d : txt);
+        ['readystatechange', 'load', 'loadend'].forEach(function (e) { x.dispatchEvent(new Event(e)); });
+      }).catch(function () { x.dispatchEvent(new Event('error')); });
+    }
+  }
+  window.XMLHttpRequest = PX;
+})();
+</script>
+<script src="https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js"></script>
+<style>
+  :root { --ink:#1f2328; --mut:#656d76; --line:#e4e7eb; --bg:#f6f7f9; --go:#1a7f37; --stop:#cf222e; --blue:#0969da; --amb:#bf8700; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg);
+         display: grid; grid-template-columns: minmax(320px, 400px) minmax(360px, 1fr); grid-template-rows: 100vh; }
+  #left { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #fff; height: 100vh; }
+  #top { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+  #ps { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ps.ok { color: var(--go); font-weight: 600; }
+  #kpi { display: flex; gap: 14px; margin-top: 4px; font-size: 12px; color: var(--mut); }
+  #kpi b { color: var(--ink); font-size: 15px; margin-right: 3px; }
+  #card { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  #who { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 22px; }
+  #num { font-size: 12px; color: var(--mut); min-height: 16px; }
+  #msg { font-size: 13px; margin-top: 6px; min-height: 18px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  button { font: 600 13px/1 inherit; border: 0; border-radius: 6px; padding: 10px 8px; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .wide { grid-column: 1 / -1; }
+  #go, #resume { background: var(--go); } #stop { background: var(--stop); }
+  #back, #skip { background: var(--blue); } #redial { background: var(--amb); }
+  #ans { background: #fff; color: var(--go); border: 1px solid var(--go); }
+  .hide { display: none !important; }
+  #bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--mut); }
+  select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; flex: 1; background: #fff; }
+  #list { flex: 1; overflow-y: auto; }
+  .r { display: grid; grid-template-columns: 34px 1fr auto; gap: 6px; align-items: center; padding: 5px 12px; border-bottom: 1px solid #f0f1f3; cursor: pointer; font-size: 13px; }
+  .r:hover { background: #f6f8fa; }
+  .r.sel { background: #ddf4ff; }
+  .r.cur { background: #fff8c5; font-weight: 600; }
+  .r .i { color: var(--mut); font-size: 11px; text-align: right; }
+  .r .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r .n small { color: var(--mut); font-weight: 400; margin-left: 6px; }
+  .r .s { font-size: 11px; color: var(--mut); white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .s.a { color: var(--go); } .s.d { color: var(--stop); }
+  #right { height: 100vh; padding: 10px; display: flex; justify-content: center; }
+  ctm-phone-embed { display: block; width: 100%; max-width: 440px; height: calc(100vh - 20px); position: relative; }
+  #setup { position: fixed; inset: 0; background: #fff; display: grid; place-items: center; text-align: center; font-size: 16px; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="setup" class="hide"><div><h2>Lapse Dialer</h2><p>Open the dialer from your Google Sheet:<br><b>📞 Dialer → Open dialer</b></p></div></div>
+
+<section id="left">
+  <div id="top">
+    <div id="ps">Phone: starting…</div>
+    <div id="kpi"><span><b id="k1">0</b>dials today</span><span><b id="k2">0</b>answered</span><span><b id="k3">0</b>min talk</span></div>
+  </div>
+  <div id="card">
+    <div id="who">—</div>
+    <div id="num"></div>
+    <div id="msg">Click a client below, then Start.</div>
+    <div class="btns">
+      <button id="go" class="wide" disabled>▶ Start from selected</button>
+      <button id="resume" class="wide hide">▶ Resume</button>
+      <button id="stop" class="wide hide">⏸ Pause</button>
+      <button id="back" class="hide">⏮ Back</button>
+      <button id="skip" class="hide">Next ⏭</button>
+      <button id="redial" class="hide">↻ Redial</button>
+      <button id="ans" class="hide">✔ Answered</button>
+    </div>
+  </div>
+  <div id="bar">List <select id="tab"></select></div>
+  <div id="list"></div>
+</section>
+
+<section id="right">
+  <ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed>
+</section>
+
+<script>
+{
+const GAP = 1500, MAX = 3;
+const $ = id => document.getElementById(id);
+const say = s => { $('msg').textContent = s; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const phone = $('phone');
+
+let ready = false, on = false, begun = false, t = null, gen = 0, cursor = 2, tab = '', selRow = 2, rows = [];
+let inCall = false, cur = null, flagAns = false, pending = null, connectedAt = 0;
+
+if (!window.__conf) $('setup').classList.remove('hide');
+
+/* ---------- screen ---------- */
+function show() {
+  $('go').disabled = !ready || !tab;
+  $('go').classList.toggle('hide', on);
+  $('resume').classList.toggle('hide', on || !begun);
+  $('stop').classList.toggle('hide', !on);
+  $('back').classList.toggle('hide', !begun);
+  $('skip').classList.toggle('hide', !begun);
+  $('redial').classList.toggle('hide', !t);
+  $('ans').classList.toggle('hide', !t);
+  $('ans').disabled = !(cur && !flagAns);
+}
+function who() {
+  $('who').textContent = t ? t.name : '—';
+  $('num').textContent = t ? t.shown + '  ·  row ' + t.row + '  ·  try ' + t.tryNo + ' of ' + MAX : '';
+}
+function kpi(s) { if (!s) return; $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60); }
+function draw() {
+  const cr = cur ? cur.t.row : (t ? t.row : 0);
+  $('list').innerHTML = rows.map(r => {
+    const cls = /^Answered/.test(r.status) ? 'a' : /^(Done|Skipped|Bad)/.test(r.status) ? 'd' : '';
+    return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '">' +
+      '<span class="i">' + r.row + '</span><span class="n">' + esc(r.name) + '<small>' + esc(r.shown) + '</small></span>' +
+      '<span class="s ' + cls + '">' + esc(r.status || '') + '</span></div>';
+  }).join('');
+  const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+async function loadList() {
+  const nt = $('tab').value;
+  if (nt !== tab) { tab = nt; selRow = 2; }
+  try { rows = await api('list', tab); draw(); } catch (e) { say(e.message); }
+  show();
+}
+function refresh() { if (tab) api('list', tab).then(x => { rows = x; draw(); }).catch(() => {}); }
+
+$('list').addEventListener('click', e => {
+  const r = e.target.closest('.r'); if (!r) return;
+  selRow = Number(r.dataset.row); draw();
+  if (!on) say('Start will begin at row ' + selRow + '.');
+});
+$('tab').addEventListener('change', loadList);
+
+/* ---------- sheet data on load ---------- */
+if (window.__conf) {
+  api('stats').then(kpi).catch(() => {});
+  api('tabs').then(ts => {
+    ts.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; $('tab').appendChild(o); });
+    if (ts.length) loadList(); else say('No tab with a Phone column found in the sheet.');
+  }).catch(e => say(e.message));
+}
+
+/* ---------- live events from the CTM phone ---------- */
+phone.addEventListener('ctm:ready', () => { ready = true; $('ps').textContent = 'Phone ready'; $('ps').className = 'ok'; show(); });
+phone.addEventListener('ctm:status', e => { if (e.detail && e.detail.status) { $('ps').textContent = 'Phone: ' + e.detail.status; } });
+phone.addEventListener('ctm:access_denied', () => { ready = false; $('ps').className = ''; $('ps').textContent = 'Phone login refused. In the sheet run 📞 Dialer → Test CTM connection.'; show(); });
+phone.addEventListener('ctm:requiresToken', () => boot());
+phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) say('Ringing ' + cur.t.name + '…'); });
+phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) say('Connected: ' + cur.t.name); });
+phone.addEventListener('ctm:live-activity', () => { inCall = true; });
+phone.addEventListener('ctm:end-activity', () => ended());
+phone.addEventListener('ctm:failed', () => ended());
+
+async function boot() {
+  try { phone.auto = true; if (typeof phone.getUserAccess === 'function') await phone.getUserAccess(); }
+  catch (e) { $('ps').textContent = 'Phone could not start: ' + e.message; }
+}
+function clickLaunch() {
+  const root = phone.shadowRoot; if (!root) return setTimeout(clickLaunch, 200);
+  const tryClick = () => { const b = root.querySelector('.launch-open-btn, button[class*="launch"], [data-action*="launch"]'); if (b) { b.click(); obs.disconnect(); } };
+  const obs = new MutationObserver(tryClick); obs.observe(root, { childList: true, subtree: true }); tryClick();
+}
+if (window.__conf) customElements.whenDefined('ctm-phone-embed').then(() => { boot(); clickLaunch(); });
+setTimeout(() => {
+  if (ready || !window.__conf) return;
+  $('ps').textContent = !window.__ctmLogin ? 'Phone never asked to log in. Reload this tab.'
+    : window.__ctmLogin === 'error' ? $('ps').textContent
+    : 'Login OK but the phone did not connect. Allow the microphone (icon left of the address bar), then reload.';
+}, 25000);
+
+/* ---------- buttons ---------- */
+$('go').onclick = () => { if (!ready || !tab) return; on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); cursor = selRow; next(g, true); };
+$('stop').onclick = () => { on = false; show(); say(cur ? 'Paused. Finish this call; nothing new will be dialed.' : 'Paused.'); };
+$('resume').onclick = () => {
+  on = true; show();
+  if (cur) { say('Resumed. Continues when this call ends.'); return; }
+  const g = ++gen, p = pending; pending = null;
+  if (p === 'redial' && t) redialSame(g); else next(g, false);
+};
+$('back').onclick = async () => {
+  const from = t ? t.row : cursor, g = ++gen; on = true; begun = true; pending = null; hangupNow(); show();
+  let p; try { p = await api('prev', tab, from); } catch (e) { say(e.message); return; }
+  if (g !== gen) return;
+  if (!p) { say('Already at the top of the list.'); return; }
+  t = p; who(); if (await idle(g)) dial(g);
+};
+$('skip').onclick = () => {
+  if (!t) return;
+  const g = ++gen, s = t; cursor = s.row + 1; on = true; pending = null; hangupNow(); show();
+  api('skip', s).then(refresh).catch(() => {});
+  next(g, false);
+};
+$('redial').onclick = () => { if (!t) return; const g = ++gen; on = true; begun = true; pending = null; hangupNow(); show(); redialSame(g); };
+$('ans').onclick = () => {
+  if (!cur) return; flagAns = true; show();
+  say('Marked answered. ' + cur.t.name + ' will not be called again.');
+  api('answered', cur.t).then(refresh).catch(() => {});
+};
+
+/* ---------- engine ---------- */
+function hangupNow() {
+  if (cur && cur.logRow) api('logResult', cur.logRow, 'Hung up (moved on)', connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0).catch(() => {});
+  cur = null;
+  if (inCall) { try { phone.hangup(); } catch (e) {} }
+}
+async function idle(g) {                       // wait until the phone is free (max ~10s)
+  for (let i = 0; inCall && i < 40 && g === gen; i++) await sleep(250);
+  if (inCall && g === gen) inCall = false;
+  return g === gen;
+}
+async function next(g, force) {
+  if (!on || g !== gen) return;
+  try {
+    if (!(await idle(g))) return;
+    const n = await api('next', tab, cursor, !!force);
+    if (g !== gen) return;
+    if (!n) { on = false; t = null; who(); show(); refresh(); say('Done — end of the list.'); return; }
+    t = n; who(); dial(g);
+  } catch (e) { on = false; show(); say('Error: ' + e.message); }
+}
+async function redialSame(g) {
+  t = Object.assign({}, t, { tryNo: t.tryNo + 1 }); who();
+  if (await idle(g)) dial(g);
+}
+async function dial(g) {
+  flagAns = false; connectedAt = 0;
+  let r; try { r = await api('dialing', t); } catch (e) { on = false; show(); say('Error: ' + e.message); return; }
+  if (g !== gen) return;
+  if (!r.ok) { on = false; show(); say(r.why); return; }
+  cursor = t.row + 1;
+  cur = { g: g, t: t, at: Date.now(), logRow: r.logRow };
+  selRow = t.row; refresh(); show();
+  say('Dialing ' + t.name + ' (try ' + t.tryNo + ')…');
+  try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); }
+}
+async function ended() {
+  inCall = false;
+  const c = cur; cur = null; show();
+  if (!c || c.g !== gen) return;
+  const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
+  say('Call ended — saving…');
+  let r; try { r = await api('end', c.t, c.at, flagAns, measured, c.logRow); } catch (e) { say('Error: ' + e.message); return; }
+  kpi(r.stats); refresh();
+  if (c.g !== gen) return;
+  if (!on) { pending = r.action; show(); say(r.text + ' — paused. Press Resume.'); return; }
+  say(r.text + (r.action === 'redial' ? ' — redialing…' : ' — next client…'));
+  await sleep(GAP);
+  if (c.g !== gen || !on) { pending = r.action; show(); return; }
+  if (r.action === 'redial') redialSame(c.g); else next(c.g, false);
+}
+}
+</script>
+</body>
+</html>
