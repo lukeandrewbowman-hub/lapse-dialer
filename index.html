@@ -328,6 +328,17 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .pcard .pcode{margin-top:8px;color:var(--t3);font-family:'Geist Mono',monospace;font-size:10.5px;letter-spacing:.03em}
 .aisum{margin:4px 0 8px;padding:10px 14px 10px 30px;border-left:2px solid var(--orange);background:rgba(240,164,58,.06);border-radius:0 8px 8px 0;color:var(--t1);font-size:13.5px;line-height:1.55}.aisum li{margin:2px 0}
 .allnotes summary{cursor:pointer;color:var(--t2);font-size:12.5px;margin:6px 0;list-style:none}.allnotes summary::before{content:'▸ '}.allnotes[open] summary::before{content:'▾ '}
+.box .r b:has(a){overflow:hidden}#details>.dgrid:first-child{margin-top:8px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin-bottom:10px}
+.box{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 13px 11px;min-width:0}
+[data-theme=light] .box{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.box.wide{margin-bottom:10px}.box h5{margin:0 0 7px;font:600 10.5px/1 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.box .r{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:13px;border-bottom:1px solid rgba(255,255,255,.045)}.box .r:last-child{border-bottom:0}
+.box .r span{color:var(--t2);white-space:nowrap}.box .r b{font-weight:500;text-align:right;min-width:0;overflow-wrap:anywhere}.box .r b a{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;color:var(--t1);text-decoration:none;border-bottom:1px dotted var(--t3)}
+.box .cname{font-size:15px;font-weight:600;margin-bottom:4px}.box .n{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.045)}.box .n:last-child{border-bottom:0}
+.box .n p{margin:0;font-size:13px;line-height:1.45}.box .n small{color:var(--t3);font-size:11.5px}
+.box.notes{max-height:260px;overflow:auto}.muted-s{color:var(--t3);font-size:12.5px;line-height:1.5}.warn{color:var(--orange)}
+.box .aisum{margin:0;padding:2px 0 0 16px;border:0;background:none;font-size:13px;line-height:1.5}.sumbox{border-color:rgba(240,164,58,.35);background:rgba(240,164,58,.06)}
+.pt b.rn{cursor:pointer}.pt b.rn:hover{text-decoration:underline dotted;text-underline-offset:3px}.box .pcards{margin:0;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}.box .pcard .ps{gap:6px}.box .pcard .ps b{font-size:12.5px}.box .pcard .pt b{font-size:14px}.box .pcard{padding:10px 12px}
 </style>
 </head>
 <body>
@@ -630,83 +641,77 @@ function countCard(L) {
     '<div class="track" style="grid-template-columns:repeat(' + cells + ',1fr)">' + tr + '</div>' +
     '<div class="track-l"><span>' + (L.start ? 'Grace started ' + esc(L.start) : '') + '</span><span>' + esc(L.date) + '</span></div>';
 }
+const box = (title, body, cls) => body ? '<section class="box' + (cls ? ' ' + cls : '') + '"><h5>' + title + '</h5>' + body + '</section>' : '';
+const kvRows = rows => rows.filter(r => r && r[1]).map(([k, v]) => '<div class="r"><span>' + k + '</span><b>' + v + '</b></div>').join('');
 function renderDetails() {
-  const d = det;
+  const d = det, el = $('details'), top = el.scrollTop, openD = !!el.querySelector('details[open]');
   $('sub').innerHTML = subLine(t ? t.shown : ((rows.find(r => r.row === selRow) || {}).shown || ''));
   if (!d) { $('count').classList.add('hide'); return; }
-  if (!d.policies) { $('details').innerHTML = '<div class="idle-hint">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
+  if (!d.policies) { el.innerHTML = '<div class="idle-hint">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
   $('count').innerHTML = countCard(d.lapse); $('count').className = 'count' + (d.lapse ? (d.lapse.days < 0 ? ' gone' : d.lapse.days <= 3 ? ' crit' : '') : ' hide');
-  let h = '';
-  if (d.policies.length || d.lastPayment) {
-    h += '<div class="sec">Policies at risk</div><div class="kv">' + d.policies.map(p =>
-      '<div class="it"><span>' + esc(p.label) + '</span><span class="v">' + (p.lapse ? (p.lapsed ? 'Lapsed ' : 'Lapses ') + '<b class="mono">' + esc(p.lapse) + '</b>' : '') +
-      (p.lapse && p.premium ? ' · ' : '') + (p.premium ? '<span class="mono">' + esc(p.premium) + '</span>' : '') + '</span></div>').join('') +
-      (d.lastPayment ? '<div class="it"><span>Last payment</span><span class="v">' + esc(d.lastPayment) + '</span></div>' : '') + '</div>';
-  }
-  h += '<div id="tldbox">' + tldHtml() + '</div>';
-  if (d.notes && d.notes.length) h += '<div class="sec">Previous notes</div><div class="kv note">' + d.notes.map(n =>
-    '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
-  if (d.points && d.points.length) h += '<div class="sec">Talking points</div><div class="kv">' + d.points.map(p => '<div class="it"><span>' + esc(p) + '</span></div>').join('') + '</div>';
+  const T = tldParts();
+  const risk = kvRows(d.policies.map(p => [esc(p.label), (p.lapse ? (p.lapsed ? 'Lapsed ' : 'Lapses ') + esc(p.lapse) : '') + (p.lapse && p.premium ? ' · ' : '') + (p.premium ? '<span class="mono">' + esc(p.premium) + '</span>' : '')])
+    .concat([['Last payment', esc(d.lastPayment || '')]]));
   const extras = (d.extras || []).filter(([k, v]) => /[a-z0-9]/i.test(String(k)) && String(v).trim() !== '' && !/^(false|true|-|–)$/i.test(String(v).trim()));
-  if (extras.length) h += '<div class="sec">More info</div><div class="kv more">' + extras.map(([k, v]) => '<div class="it"><span>' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') + '</div>';
-  $('details').innerHTML = (h || '<div class="idle-hint">No policy details in this row.</div>') + '<div id="hist">' + histHtml() + '</div>';
+  const sheetNotes = (d.notes || []).map(n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
+  let h = '<div class="dgrid">' + box('Summary', T.summary, 'sumbox') + box('At risk', risk) + box('Client', T.contact) + '</div>';
+  if (T.policies) h += box('Policies in TLD', T.policies, 'wide');
+  h += '<div class="dgrid">' +
+    box('Talking points', (d.points || []).map(p => '<div class="n"><p>' + esc(p) + '</p></div>').join('')) +
+    box('Notes', sheetNotes + T.notes, 'notes') +
+    box('Call history', histHtml()) +
+    box('More info', kvRows(extras.map(([k, v]) => [esc(k), esc(v)]))) + '</div>';
+  el.innerHTML = h;
+  if (openD) { const x = el.querySelector('details'); if (x) x.open = true; }
+  el.scrollTop = top;
 }
 function histHtml() {
   const x = hist; if (!x) return '';
-  if (!x.dialer && !(x.ctm && x.ctm.total)) return '<div class="sec">Call history</div><div class="hist-sum">Never called before.</div>';
-  const bits = ['<b>' + x.dialer + '</b> dial' + (x.dialer === 1 ? '' : 's') + ' from the dialer'];
-  if (tab && x.here !== x.dialer) bits.push('<b>' + x.here + '</b> from this campaign');
-  if (x.ctm) bits.push('<b>' + x.ctm.total + '</b> call' + (x.ctm.total === 1 ? '' : 's') + ' in CTM (all time)');
-  let s = '<div class="sec">Call history</div><div class="hist-sum">' + bits.join(' · ') + (x.today ? ' · <span class="' + (x.today >= 2 ? 'w' : '') + '">' + x.today + ' today</span>' : '') + '</div>';
-  if (x.recent.length) s += '<div class="kv note">' + x.recent.map(r => '<div class="it"><span>' + esc(r.when) + '</span><span class="v">' + esc(r.who) + '</span></div>').join('') + '</div>';
+  if (!x.dialer && !(x.ctm && x.ctm.total)) return '<div class="muted-s">Never called before.</div>';
+  let s = kvRows([['From the dialer', '<span class="mono">' + x.dialer + '</span>'], [tab && x.here !== x.dialer ? 'This campaign' : '', '<span class="mono">' + x.here + '</span>'],
+    ['In CTM (all time)', x.ctm ? '<span class="mono">' + x.ctm.total + '</span>' : ''], ['Today', x.today ? '<span class="mono' + (x.today >= 2 ? ' warn' : '') + '">' + x.today + '</span>' : '']]);
+  if (x.recent.length) s += '<details class="allnotes"><summary>Last ' + x.recent.length + ' dials</summary>' + kvRows(x.recent.map(r => [esc(r.when), esc(r.who)])) + '</details>';
   return s;
 }
 const kindOf = s => { const t = String(s || ''); return /heart|stroke|cardi/i.test(t) ? 'Heart attack' : /chas|cancer|onco/i.test(t) ? 'Cancer' : /dental|vision|hearing|\bdvh\b/i.test(t) ? 'Dental' : ''; };
+const PNAMES = (() => { try { return JSON.parse(localStorage.getItem('ld_pnames') || '{}'); } catch (e) { return {}; } })();
+const policyName = code => PNAMES[String(code || '').toUpperCase()] || kindOf(code) || code || 'Policy';
 const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 const niceDate = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : String(s || ''); };
 const cleanName = s => String(s || '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/, '').trim();
-function tldHtml() {
-  const x = tld; if (!x || x.off) return '';
-  const head = '<div class="sec">From TLD</div>';
-  if (x.loading) return head + '<div class="hist-sum">Looking this client up in TLD…</div>';
-  if (x.error) return head + '<div class="hist-sum">' + esc(x.error) + '</div>';
-  if (!x.client) return head + '<div class="hist-sum">This phone number isn\'t in TLD.</div>';
-  const c = x.client, row = (k, v) => v ? '<div class="it"><span>' + k + '</span><span class="v">' + v + '</span></div>' : '';
-  const place = [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  let s = head + '<div class="kv tldc">' +
-    row('Name', esc([c.first, cleanName(c.last)].filter(Boolean).join(' '))) +
-    row('Phone', '<span class="mono">' + esc(c.phone) + '</span>') +
-    row('Email', c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '') +
-    row('Address', esc([c.address, place].filter(Boolean).join(', '))) +
-    row('County', esc(c.county)) +
-    row('Date of birth', esc(c.dob && niceDate(c.dob))) + '</div>';
-  s += '<div class="sec">Policies in TLD</div>';
-  s += x.policies.length ? '<div class="pcards">' + x.policies.map(p =>
-    '<div class="pcard"><div class="pt"><b title="' + esc(p.product) + '">' + esc(kindOf(p.product) || p.product || 'Policy') + '</b><span>' + esc(titleCase(p.carrier)) + '</span></div>' +
-    '<div class="ps">' +
-      '<div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
+function tldParts() {
+  const x = tld, P = { contact: '', summary: '', policies: '', notes: '' };
+  if (!x || x.off) { if (x && x.off) P.summary = '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys) to see the client\'s CRM details here.</div>'; return P; }
+  if (x.loading) { P.contact = '<div class="muted-s">Looking up TLD…</div>'; return P; }
+  if (x.error) { P.contact = '<div class="muted-s">' + esc(x.error) + '</div>'; return P; }
+  if (!x.client) { P.contact = '<div class="muted-s">This phone number isn\'t in TLD.</div>'; return P; }
+  const c = x.client, place = [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  P.contact = '<div class="cname">' + esc([c.first, cleanName(c.last)].filter(Boolean).join(' ')) + '</div>' + kvRows([
+    ['Phone', '<span class="mono">' + esc(c.phone) + '</span>'],
+    ['Email', c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''],
+    ['Address', esc(c.address)], ['City', esc(place)], ['County', esc(c.county)], ['Born', esc(c.dob && niceDate(c.dob))]]) +
+    (!c.email && !c.address && !c.city ? '<div class="muted-s">TLD didn\'t send address or email yet. Run 📞 Dialer → Test TLD connection and send Claude the result.</div>' : '');
+  P.policies = x.policies.length ? '<div class="pcards">' + x.policies.map(p =>
+    '<div class="pcard"><div class="pt"><b class="rn" title="' + esc(p.product) + '">' + esc(policyName(p.product)) + '</b><span>' + esc(titleCase(p.carrier)) + '</span></div>' +
+    '<div class="ps"><div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
       '<div><small>Face amount</small><b class="mono">' + esc(p.face || '—') + '</b></div>' +
       '<div><small>Sold</small><b>' + esc(p.sold ? niceDate(p.sold) : '—') + '</b></div></div>' +
     (p.extra && p.extra.length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
-    (kindOf(p.product) && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') +
-    '</div>').join('') + '</div>' : '<div class="hist-sum">No policies on file in TLD.</div>';
-  s += '<div class="sec">Notes</div>';
-  if (!x.notes.length) s += '<div class="hist-sum">No notes in TLD.</div>';
-  else {
-    const sum = tldSum;
-    if (sum && sum.bullets && sum.bullets.length) s += '<ul class="aisum">' + sum.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
-    else if (x.ai && (!sum || sum.loading)) s += '<div class="hist-sum">Summarizing ' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + '…</div>';
-    else if (sum && sum.error) s += '<div class="hist-sum">' + esc(sum.error) + '</div>';
-    const shown = (sum && sum.bullets && sum.bullets.length) ? [] : x.notes.slice(0, 3);
-    const rest = x.notes.slice(shown.length);
-    const noteRow = n => '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</span></div>';
-    if (shown.length) s += '<div class="kv note">' + shown.map(noteRow).join('') + '</div>';
-    if (rest.length) s += '<details class="allnotes"><summary>' + (shown.length ? 'Show ' + rest.length + ' more' : 'All ' + rest.length + ' notes') + '</summary><div class="kv note">' + rest.map(noteRow).join('') + '</div></details>';
-  }
-  return s;
+    (policyName(p.product) !== p.product && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') + '</div>').join('') + '</div>'
+    : '<div class="muted-s">No policies on file in TLD.</div>';
+  const sum = tldSum;
+  if (!x.notes.length) P.summary = '<div class="muted-s">No notes found in TLD for this client.</div>';
+  else if (!x.ai) P.summary = '<div class="muted-s">' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + ' in TLD. Add your Claude key (📞 Dialer → Set Claude AI key) to get a summary here.</div>';
+  else if (!sum || sum.loading) P.summary = '<div class="muted-s">Summarizing ' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + '…</div>';
+  else if (sum.error) P.summary = '<div class="muted-s">' + esc(sum.error) + '</div>';
+  else if (sum.bullets && sum.bullets.length) P.summary = '<ul class="aisum">' + sum.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
+  else P.summary = '<div class="muted-s">Nothing important in the notes.</div>';
+  const noteRow = n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>';
+  if (x.notes.length) P.notes = x.notes.slice(0, 3).map(noteRow).join('') + (x.notes.length > 3 ? '<details class="allnotes"><summary>' + (x.notes.length - 3) + ' more TLD notes</summary>' + x.notes.slice(3).map(noteRow).join('') + '</details>' : '');
+  return P;
 }
 let tldOff = false, tldSum = null;
-function paintTld() { const el = $('tldbox'); if (el) { const open = el.querySelector('details[open]'); el.innerHTML = tldHtml(); if (open) { const d = el.querySelector('details'); if (d) d.open = true; } } }
+function paintTld() { if (det) renderDetails(); }
 async function loadTld(phoneShown) {
   if (tldOff) return;
   const key = phoneShown; tldFor = key; tld = { loading: true }; tldSum = null; paintTld();
@@ -725,8 +730,17 @@ async function loadHistory(phoneShown) {
   const key = sid + '|' + tab + '|' + phoneShown; histFor = key; hist = null;
   let x; try { x = await api('history', phoneShown, sid, tab); } catch (e) { return; }
   if (histFor !== key) return;
-  hist = x; const el = $('hist'); if (el) el.innerHTML = histHtml();
+  hist = x; if (det) renderDetails();
 }
+$('details').addEventListener('click', e => {
+  const b = e.target.closest('.pcard .pt b'); if (!b) return;
+  const code = String(b.title || '').toUpperCase(); if (!code) return;
+  const v = prompt('What should "' + code + '" show as? (e.g. Final expense, Heart attack, Cancer)', PNAMES[code] || '');
+  if (v === null) return;
+  if (v.trim()) PNAMES[code] = v.trim(); else delete PNAMES[code];
+  try { localStorage.setItem('ld_pnames', JSON.stringify(PNAMES)); } catch (x) {}
+  renderDetails();
+});
 async function loadDetails(row) {
   const key = sid + '|' + tab + '|' + row; detFor = key;
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
