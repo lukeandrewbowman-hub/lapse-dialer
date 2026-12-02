@@ -661,7 +661,7 @@ function tldHtml() {
     (x.more ? '<div class="it"><span>+ ' + x.more + ' more lead' + (x.more > 1 ? 's' : '') + ' with this number</span></div>' : '') + '</div>';
   if (x.policies.length) s += '<div class="kv" style="margin-top:6px">' + x.policies.map(p =>
     '<div class="it"><span>' + esc(p.product || 'Policy') + (p.carrier ? ' <span style="color:var(--t3)">· ' + esc(p.carrier) + '</span>' : '') + '</span><span class="v">' +
-    esc([p.status, p.premium && (/^\$/.test(p.premium) ? p.premium : '$' + p.premium), p.effective && 'eff. ' + p.effective].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
+    esc([p.status, p.premium && (/^\$/.test(p.premium) ? p.premium : '$' + p.premium), p.effective && 'sold ' + p.effective].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
   else s += '<div class="hist-sum" style="margin-top:6px">No policies on file in TLD for this lead.</div>';
   return s;
 }
