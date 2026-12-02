@@ -307,6 +307,17 @@ td b{color:var(--t1);font-weight:600}
 #toast.show{opacity:1}
 #setup{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:120;text-align:center}
 #setup h2{font-size:22px;letter-spacing:-.02em}#setup p{margin-top:8px;color:var(--t2)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin-top:18px;padding:34px 16px;border:1.5px dashed var(--line2,rgba(255,255,255,.22));border-radius:10px;color:var(--t2);cursor:pointer;text-align:center;transition:background .15s,border-color .15s}
+.drop:hover,.drop.over{background:rgba(255,255,255,.04);border-color:var(--orange);color:var(--t1)}
+.drop b{color:var(--t1);font-weight:600}.drop small{color:var(--t3)}
+.imsum{margin-top:14px;color:var(--t2);font-size:13px;line-height:1.5}.imsum b{color:var(--t1)}
+.imap{display:grid;grid-template-columns:150px 1fr 1fr;gap:6px 12px;align-items:center;max-height:310px;overflow:auto;padding-right:4px}
+.imap .k{color:var(--t2);font-size:13px}.imap .k i{font-style:normal;color:var(--orange);font-size:10px;margin-left:6px;letter-spacing:.04em}
+.imap select{height:32px;font-size:13px}.imap .s{font-family:'Geist Mono',monospace;font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialbox{display:flex;gap:10px;margin-top:8px;max-width:460px}.dialbox .inp{height:46px;font-size:18px;flex:1}.dialbox .btn{height:46px;padding:0 22px}
+body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.solo .actions{display:none}
+.hist-sum{color:var(--t2);font-size:13px;margin:2px 0 8px}.hist-sum b{color:var(--t1)}.hist-sum .w{color:var(--orange)}
+.r2 .dl{color:var(--t3)}.r2 .dl.w{color:var(--orange)}
 </style>
 </head>
 <body>
@@ -316,9 +327,8 @@ td b{color:var(--t1);font-weight:600}
 <header class="top">
   <div class="brand" id="brand">Lapse Dialer</div>
   <label class="pop"><span class="lbl">Campaign</span><select id="ss" aria-label="Campaign"></select></label>
-  <label class="pop"><span class="lbl">List</span><select id="tab" aria-label="List"></select></label>
   <div class="sep"></div>
-  <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Add sheet</button>
+  <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New campaign</button>
   <button class="tbtn" id="dashbtn">Dashboard</button>
   <div class="kpis">
     <div class="kpi"><b id="k1">0</b>dials</div>
@@ -402,8 +412,26 @@ td b{color:var(--t1);font-weight:600}
 </div></div>
 
 <!-- add sheet -->
-<div class="scrim hide" id="addm"><div class="sheet" role="dialog">
-  <div class="sh-head"><div><div class="sh-title">Add a campaign sheet</div><div class="sh-sub">Paste the link of a Google Sheet owned by (or shared with) the dialer's Google account. It needs a Phone column.</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
+<div class="scrim hide" id="addm"><div class="sheet wide" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">New campaign</div><div class="sh-sub" id="ims">Upload the client list straight from the carrier portal. Any carrier, Excel or CSV. The dialer finds the columns for you.</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
+  <div class="body" id="imstep1">
+    <label class="drop" id="drop"><input type="file" id="imfile" accept=".csv,.xlsx,.xls,.xlsm,.txt" hidden>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+      <b>Drop the file here, or click to choose</b><small>Excel (.xlsx, .xls) or CSV</small></label>
+    <div class="lab">Or use a Google Sheet</div>
+    <div style="display:flex;gap:8px"><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"><button class="btn" id="addgo" style="height:38px">Add sheet</button></div>
+  </div>
+  <div class="body hide" id="imstep2">
+    <div class="formrow" style="margin-top:18px"><label class="fl">Campaign name<input class="inp" id="imname"></label><label class="fl">Carrier<input class="inp" id="imcarrier" placeholder="e.g. Aetna"></label></div>
+    <div class="imsum" id="imsum"></div>
+    <div class="lab">Columns we matched <small id="imai"></small></div>
+    <div class="imap" id="imap"></div>
+    <div class="checks" style="margin-top:14px;flex-direction:column;align-items:flex-start;gap:8px">
+      <label><input type="checkbox" id="impaid" checked> <span id="impaidl">Leave out policies that are paid up</span></label>
+      <label><input type="checkbox" id="imextra" checked> <span id="imextral">Keep the other columns (shown under More info)</span></label></div>
+  </div>
+  <div class="foot"><span class="hint" id="imhint"></span><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go hide" id="imgo">Create campaign</button></div>
+</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
   <div class="body"><div class="lab">Sheet link</div><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
   <div class="foot"><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go" id="addgo">Add sheet</button></div>
 </div></div>
@@ -430,7 +458,7 @@ td b{color:var(--t1);font-weight:600}
     <div class="lab">Dialing</div>
     <div class="formrow">
       <div class="fl">Attempts per client<div class="segs" id="smax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
-      <label class="fl">Ask for an outcome<select class="inp" id="sask"><option value="every">After every call</option><option value="connected">Answered calls + last attempt</option></select></label>
+      <label class="fl hide">Ask for an outcome<select class="inp" id="sask"><option value="every">After every call</option><option value="connected">Answered calls + last attempt</option></select></label>
     </div>
     <div class="lab">Team settings · everyone</div>
     <div class="formrow"><label class="fl">Agency name<input class="inp" id="tagency"></label><label class="fl">Grace period (days) <small>When a sheet has paid-to dates but no lapse date</small><input class="inp mono" id="tgrace" inputmode="numeric"></label></div>
@@ -460,6 +488,7 @@ try { Object.assign(prefs, JSON.parse(store('ld_prefs') || '{}')); } catch (e) {
 
 let ready = false, on = false, begun = false, t = null, gen = 0, pos = { afterPhone: null, afterRank: 0 }, sid = '', tab = '', selRow = 2, rows = [];
 let inCall = false, inbound = false, cur = null, flagAns = false, pending = null, connectedAt = 0, filt = 'all';
+let hist = null, histFor = '';
 let phase = 'idle', phaseAt = 0, toastT = 0, outcomes = [], detFor = '', det = null, team = null;
 
 if (!window.__conf) $('setup').classList.remove('hide');
@@ -571,7 +600,8 @@ function draw() {
     const muted = r.dnc || k === 'done' || k === 'skip' ? ' muted' : '';
     return '<div class="row' + (r.row === cr ? ' cur' : r.row === selRow ? ' sel' : '') + muted + '" data-row="' + r.row + '" tabindex="0">' + flag +
       '<div class="r1"><span class="name">' + esc(r.name) + '</span><span class="st ' + cls + '">' + esc(lab) + '</span></div>' +
-      '<div class="r2"><span class="tx"><span class="mono">' + esc(r.shown) + '</span>' + (r.kinds && r.kinds.length ? ' · ' + esc(r.kinds.join(' · ')) : '') + '</span>' + lapseHtml(r) + '</div></div>';
+      '<div class="r2"><span class="tx"><span class="mono">' + esc(r.shown) + '</span>' + (r.kinds && r.kinds.length ? ' · ' + esc(r.kinds.join(' · ')) : '') +
+      (r.today >= 2 ? ' · <span class="dl w">' + r.today + '× today</span>' : r.dials ? ' · <span class="dl">' + r.dials + ' dial' + (r.dials > 1 ? 's' : '') + '</span>' : '') + '</span>' + lapseHtml(r) + '</div></div>';
   }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
   const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
   if (el) el.scrollIntoView({ block: 'nearest' });
@@ -607,13 +637,31 @@ function renderDetails() {
     '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
   if (d.points && d.points.length) h += '<div class="sec">Talking points</div><div class="kv">' + d.points.map(p => '<div class="it"><span>' + esc(p) + '</span></div>').join('') + '</div>';
   if (d.extras && d.extras.length) h += '<div class="sec">More info</div><div class="kv more">' + d.extras.map(([k, v]) => '<div class="it"><span>' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') + '</div>';
-  $('details').innerHTML = h || '<div class="idle-hint">No policy details in this row.</div>';
+  $('details').innerHTML = (h || '<div class="idle-hint">No policy details in this row.</div>') + '<div id="hist">' + histHtml() + '</div>';
+}
+function histHtml() {
+  const x = hist; if (!x) return '';
+  if (!x.dialer && !(x.ctm && x.ctm.total)) return '<div class="sec">Call history</div><div class="hist-sum">Never called before.</div>';
+  const bits = ['<b>' + x.dialer + '</b> dial' + (x.dialer === 1 ? '' : 's') + ' from the dialer'];
+  if (tab && x.here !== x.dialer) bits.push('<b>' + x.here + '</b> from this campaign');
+  if (x.ctm) bits.push('<b>' + x.ctm.total + '</b> call' + (x.ctm.total === 1 ? '' : 's') + ' in CTM (all time)');
+  let s = '<div class="sec">Call history</div><div class="hist-sum">' + bits.join(' · ') + (x.today ? ' · <span class="' + (x.today >= 2 ? 'w' : '') + '">' + x.today + ' today</span>' : '') + '</div>';
+  if (x.recent.length) s += '<div class="kv note">' + x.recent.map(r => '<div class="it"><span>' + esc(r.when) + '</span><span class="v">' + esc(r.who) + '</span></div>').join('') + '</div>';
+  return s;
+}
+async function loadHistory(phoneShown) {
+  const key = sid + '|' + tab + '|' + phoneShown; histFor = key; hist = null;
+  let x; try { x = await api('history', phoneShown, sid, tab); } catch (e) { return; }
+  if (histFor !== key) return;
+  hist = x; const el = $('hist'); if (el) el.innerHTML = histHtml();
 }
 async function loadDetails(row) {
   const key = sid + '|' + tab + '|' + row; detFor = key;
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
   if (detFor !== key) return;
   det = d; renderDetails();
+  const r = t && t.row === row ? t : rows.find(y => y.row === row);
+  if (r && r.shown) loadHistory(r.shown);
 }
 
 /* ---------- campaigns & lists ---------- */
@@ -621,26 +669,45 @@ function fill(sel, items, pick) {
   sel.innerHTML = items.map(x => '<option value="' + esc(x.v) + '">' + esc(x.l) + '</option>').join('');
   if (pick && items.some(x => x.v === pick)) sel.value = pick;
 }
+let camps = [];
 async function loadSheets(pick) {
   try {
-    const list = await api('sheets');
-    fill($('ss'), list.map(x => ({ v: x.id, l: x.name.replace(/ \(home\)$/, '') })), pick || store('ld_ss'));
+    camps = await api('campaigns');
+    const items = [{ v: '', l: 'No campaign · phone only' }].concat(camps.map(c => ({ v: c.sid + '|' + c.tab, l: c.name })));
+    let want = pick || store('ld_camp');
+    if (want == null || !items.some(x => x.v === want)) want = camps.length ? camps[0].sid + '|' + camps[0].tab : '';
+    fill($('ss'), items, want); $('ss').value = want;
     await loadTabs();
   } catch (e) { say(e.message); }
 }
 async function loadTabs() {
   if (on) pause();
-  sid = $('ss').value; store('ld_ss', sid);
-  tab = ''; rows = []; $('list').innerHTML = '<div class="empty">Loading…</div>';
-  try {
-    const ts = await api('tabs', sid);
-    fill($('tab'), ts.map(n => ({ v: n, l: n })), store('ld_tab_' + sid));
-    if (ts.length) await loadList(); else { show(); draw(); say('No tab with a Phone column in this sheet.'); }
-  } catch (e) { say(e.message); }
+  const v = $('ss').value; store('ld_camp', v);
+  const i = v.indexOf('|');
+  sid = i > 0 ? v.slice(0, i) : ''; const nt = i > 0 ? v.slice(i + 1) : '';
+  document.body.classList.toggle('solo', !nt);
+  rows = []; t = null; det = null; hist = null;
+  if (!nt) { tab = ''; solo(); show(); return; }
+  if (nt !== tab) { tab = nt; selRow = 0; }
+  $('list').innerHTML = '<div class="empty">Loading…</div>';
+  await loadList();
+}
+function solo() {
+  setPhase(inCall ? 'live' : 'idle', inCall ? 'On a call' : 'Ready');
+  $('who').textContent = 'Softphone'; $('sub').textContent = 'Make and take calls from your CTM phone — nothing here is tracked as a campaign.';
+  $('att').textContent = ''; $('tries').innerHTML = ''; $('count').classList.add('hide');
+  $('details').innerHTML = '<div class="sec">Call a number</div><div class="dialbox"><input class="inp mono" id="dialnum" inputmode="tel" placeholder="(555) 555-5555" autocomplete="off"><button class="btn start" id="dialgo">Call</button></div>' +
+    '<div class="idle-hint" style="margin-top:14px">Inbound calls ring in the phone on the right. Pick a campaign at the top to start auto-dialing a list.</div>';
+  say('');
+  const go = () => {
+    const d = $('dialnum').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+    if (!ready) { toast('The phone isn\'t ready yet'); return; }
+    try { phone.call('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); }
+  };
+  $('dialgo').onclick = go; $('dialnum').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 }
 async function loadList() {
-  const nt = $('tab').value;
-  if (nt !== tab) { tab = nt; selRow = 0; store('ld_tab_' + sid, tab); }
   try {
     rows = await api('list', sid, tab, prefs.sort);
     if (rows.length && !t && !rows.some(r => r.row === selRow)) selRow = rows[0].row;
@@ -660,7 +727,6 @@ function refresh() {
 setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
 
 $('ss').addEventListener('change', loadTabs);
-$('tab').addEventListener('change', loadList);
 $('q').addEventListener('input', draw);
 $('sort').value = prefs.sort;
 $('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); if (!t) selRow = 0; loadList(); });
@@ -676,18 +742,247 @@ $('list').addEventListener('click', e => {
 });
 
 /* ---------- add sheet / add client ---------- */
-$('addbtn').onclick = () => { open('addm'); $('addurl').focus(); };
+const FIELDS = [
+  ['name', 'Full name', 'Name', /^(primary[ _]*)?(insured|member|client|owner|policy[ _]*holder|customer|applicant|subscriber)?[ _]*(full[ _]*)?name$/i, /agent|producer|writ|agency|beneficiar|payor|company|carrier|plan|product/i],
+  ['first', 'First name', null, /first/i, /agent|producer|writ|beneficiar|payor/i],
+  ['last', 'Last name', null, /last[ _]*name|surname|^last$/i, /agent|producer|writ|beneficiar|payor/i],
+  ['phone', 'Phone', 'Phone', /phone|cell|mobile|tel\b|telephone/i, /fax|agent|producer|writ|agency|work|business|office|ext/i],
+  ['alt', 'Other phone', 'Alt phone', /phone|cell|mobile|tel\b|telephone/i, /fax|agent|producer|writ|agency|ext/i],
+  ['plan', 'Plan / product', 'Plan', /plan|product|coverage|policy[ _]*(type|desc|name)|line[ _]*of[ _]*bus|\blob\b|benefit|form[ _]*(name|desc)|rider/i, /amount|status|date|number|#|\bno\b|\bid\b|code|count/i],
+  ['carrier', 'Carrier', 'Carrier', /carrier|insurer|underwrit|^company$|insurance[ _]*company/i, /agent|producer/i],
+  ['paidTo', 'Paid-to date', 'Paid to', /paid[ _-]*(to|thru|through|up)|\bptd\b|paid[ _]*date|due[ _]*date|next[ _]*due/i],
+  ['lapse', 'Lapse / cancel date', 'Lapse date', /lapse|grace[ _]*(end|exp)|cancel|terminat|term[ _]*date/i, /reason|status|code|type/i],
+  ['premium', 'Premium', 'Premium', /premium|modal|bill(ed|ing)?[ _]*amount|amount[ _]*due|monthly|^amount$/i, /annual|total|ytd|year|face|benefit|coverage/i],
+  ['payStatus', 'Payment status', 'Payment status', /pay(ment)?[ _]*status|bill(ing)?[ _]*status|draft[ _]*status|declin|\bnsf\b|return(ed)?[ _]*reason|reject/i],
+  ['payDate', 'Last payment date', 'Last payment date', /last[ _]*(pay|draft|bill|prem)|payment[ _]*date|draft[ _]*date|return(ed)?[ _]*date|paid[ _]*on/i],
+  ['draftDay', 'Draft day', 'Draft day', /draft[ _]*day|pay[ _]*day|bill(ing)?[ _]*day|due[ _]*day/i],
+  ['mode', 'Pay mode', 'Pay mode', /\bmode\b|frequency|bill(ing)?[ _]*(method|type)|pay(ment)?[ _]*(method|type)/i],
+  ['issue', 'Issue / start date', 'Issue date', /issue|effective|eff[ _.]*dt|eff[ _.]*date|start[ _]*date|inception|app(lication)?[ _]*date|policy[ _]*date/i],
+  ['policyStatus', 'Policy status', 'Policy status', /status/i, /pay|bill|draft|call|marital|tobacco/i],
+  ['city', 'City', 'City', /city/i],
+  ['state', 'State', 'State', /^(st|state|province|res(ident)?[ _]*state|.*[ _]state)$/i, /status|statement/i],
+  ['policyNo', 'Policy number', 'Policy #', /policy[ _]*(#|no\b|num|number|id\b)|contract[ _]*(#|no\b|num)|cert(ificate)?[ _]*(#|no|num)|^policy$/i]
+];
+const FDESC = { name: 'client full name', first: 'client first name', last: 'client last name', phone: 'client best phone (cell preferred)', alt: 'client second phone',
+  plan: 'plan/product/coverage name (e.g. cancer, heart attack, dental)', carrier: 'insurance company', paidTo: 'date premiums are paid up to (paid-to date)',
+  lapse: 'lapse, cancel or termination date', premium: 'premium per payment (modal/monthly)', payStatus: 'payment/billing/draft status or decline reason',
+  payDate: 'date of last payment or failed draft', draftDay: 'day of month the draft comes out', mode: 'billing mode/frequency', issue: 'policy issue/effective date',
+  policyStatus: 'policy status (active, lapse pending, grace…)', city: 'client city', state: 'client state', policyNo: 'policy/contract number' };
+const RESERVED = /^(status|tries|outcome|notes|callback|name|phone|plan|carrier|paid to|lapse date|premium|payment status|last payment date|draft day|pay mode|issue date|policy status|city|state|policy #|alt phone)$/i;
+let im = null;
+const isPhone = v => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length === 10 || (d.length === 11 && d[0] === '1'); };
+const asDate = v => {
+  if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() + 432e5);
+  const s = String(v == null ? '' : v).trim(); if (!s) return null;
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return new Date(+m[1], m[2] - 1, +m[3], 12);
+  if (/^\d{4,5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) return new Date(Math.round((+s - 25569) * 864e5) + 432e5);  // Excel serial
+  if (!/[\/\-]|[a-z]{3}/i.test(s)) return null;
+  const d = new Date(s); return isNaN(d) ? null : d;
+};
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the file reader. Check your internet and try again.')); document.head.appendChild(s); });
+}
+function pickHeader(grid) {
+  let best = 0, bi = -1;
+  for (let i = 0; i < Math.min(grid.length, 20); i++) {
+    const cells = grid[i].map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (cells.length < 2) continue;
+    const score = cells.filter(c => c.length < 60 && FIELDS.some(f => f[3].test(c))).length;
+    if (score > best) { best = score; bi = i; }
+  }
+  return bi;
+}
+function ruleMap(heads, body) {
+  const map = {}, taken = new Set(), col = j => body.slice(0, 25).map(r => r[j]);
+  const ok = (key, j) => {
+    const vals = col(j).filter(v => v !== '' && v != null);
+    if (!vals.length) return true;
+    if (key === 'phone' || key === 'alt') return vals.filter(isPhone).length >= vals.length / 2;
+    if (/^(paidTo|lapse|payDate|issue)$/.test(key)) return vals.filter(v => asDate(v)).length >= vals.length / 2;
+    if (key === 'premium') return vals.filter(v => !isNaN(parseFloat(String(v).replace(/[$,]/g, '')))).length >= vals.length / 2;
+    return true;
+  };
+  FIELDS.forEach(([key, , , re, not]) => {
+    let cands = heads.map((hd, j) => j).filter(j => !taken.has(j) && heads[j] && re.test(heads[j]) && !(not && not.test(heads[j])) && ok(key, j));
+    if (key === 'phone') cands.sort((a, b) => /cell|mobile/i.test(heads[b]) - /cell|mobile/i.test(heads[a]) || /primary|home/i.test(heads[b]) - /primary|home/i.test(heads[a]));
+    if (cands.length) { map[key] = cands[0]; taken.add(cands[0]); }
+  });
+  if (map.name != null && (map.first != null || map.last != null)) { delete map.first; delete map.last; }
+  return map;
+}
+const sigOf = heads => heads.map(x => String(x).toLowerCase().trim()).join('|');
+const maps = () => { try { return JSON.parse(store('ld_maps') || '{}'); } catch (e) { return {}; } };
+const guessCarrier = name => { const m = String(name).match(/aetna|cigna|humana|mutual of omaha|\bmoo\b|chubb|\bace\b|manhattan|transamerica|americo|liberty bankers|\blbl\b|\bgtl\b|guarantee trust|united american|\buhc\b|unitedhealth|bankers fidelity|aflac|colonial penn|globe life|royal neighbors|foresters|sentinel|lincoln|great western|gerber|ameritas|physicians mutual|accendo|continental/i); return m ? m[0].replace(/\b\w/g, c => c.toUpperCase()) : ''; };
+
+function resetImport() {
+  im = null; $('imstep1').classList.remove('hide'); $('imstep2').classList.add('hide'); $('imgo').classList.add('hide');
+  $('imhint').textContent = ''; $('imfile').value = ''; $('addurl').value = '';
+}
+$('addbtn').onclick = () => { resetImport(); open('addm'); };
 $('addx').onclick = $('addcancel').onclick = () => close('addm');
 $('addgo').onclick = async () => {
   const url = $('addurl').value.trim(); if (!url) return;
   $('addgo').disabled = true;
-  try { const r = await api('addSheet', url); $('addurl').value = ''; close('addm'); toast('Added ' + r.name); await loadSheets(r.id); }
+  try { const r = await api('addSheet', url); close('addm'); toast('Added ' + r.name); await loadSheets(); }
   catch (e) { toast(e.message); }
   $('addgo').disabled = false;
 };
 $('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); });
+['dragenter', 'dragover'].forEach(n => $('drop').addEventListener(n, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => $('drop').addEventListener(n, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+$('imfile').addEventListener('change', () => { const f = $('imfile').files[0]; if (f) readFile(f); });
+
+async function readFile(file) {
+  $('imhint').textContent = 'Reading ' + file.name + '…';
+  try {
+    await loadXlsx();
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    let grid = null, hi = -1, best = -1;
+    wb.SheetNames.forEach(n => {
+      const g = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+      const i = pickHeader(g); if (i < 0) return;
+      const score = g.length - i;
+      if (score > best) { best = score; grid = g; hi = i; }
+    });
+    if (!grid) throw new Error('Could not find a header row with a name or phone column in that file.');
+    const raw = grid[hi].map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim());
+    const heads = raw.map((x, j) => x || 'Column ' + (j + 1));
+    const body = grid.slice(hi + 1).filter(r => r.some(v => String(v).trim() !== ''));
+    if (!body.length) throw new Error('That file has headers but no rows.');
+    im = { file: file.name, heads, body, ai: {} };
+    const saved = maps()[sigOf(heads)];
+    im.map = saved ? Object.fromEntries(Object.entries(saved.map).map(([k, h]) => [k, heads.indexOf(h)]).filter(x => x[1] >= 0)) : ruleMap(heads, body);
+    $('imcarrier').value = (saved && saved.carrier) || guessCarrier(file.name) || '';
+    if (!$('imcarrier').value && im.map.carrier != null) $('imcarrier').value = String(body[0][im.map.carrier] || '');
+    $('imname').value = ($('imcarrier').value || file.name.replace(/\.[^.]+$/, '').slice(0, 40)) + ' – ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' });
+    $('imstep1').classList.add('hide'); $('imstep2').classList.remove('hide'); $('imgo').classList.remove('hide');
+    $('imai').textContent = saved ? '· remembered from last time' : '';
+    drawMap(); $('imhint').textContent = '';
+    if (!saved) aiAssist();
+  } catch (e) { $('imhint').textContent = ''; toast(e.message); }
+}
+async function aiAssist() {
+  const gaps = FIELDS.map(f => f[0]).filter(k => im.map[k] == null);
+  if (!gaps.length) return;
+  $('imai').textContent = '· asking AI about the rest…';
+  const mine = im;
+  try {
+    const cols = im.heads.map((hd, j) => ({ head: hd, samples: im.body.slice(0, 4).map(r => r[j] instanceof Date ? iso(asDate(r[j])) : String(r[j] == null ? '' : r[j]).slice(0, 40)) }));
+    const r = await apiPost('aiMap', FDESC, cols, im.file);
+    if (mine !== im) return;
+    if (r.off) { $('imai').textContent = ''; return; }
+    if (r.error) { $('imai').textContent = '· ' + r.error; return; }
+    const used = new Set(Object.values(im.map)); let n = 0;
+    gaps.forEach(k => { const j = r.map[k] ? im.heads.indexOf(r.map[k]) : -1; if (j >= 0 && !used.has(j)) { im.map[k] = j; im.ai[k] = true; used.add(j); n++; } });
+    if (im.map.name != null && im.ai.name) { delete im.map.first; delete im.map.last; }
+    if (!$('imcarrier').value && r.carrier) { $('imcarrier').value = r.carrier; $('imname').value = r.carrier + ' – ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }); }
+    $('imai').textContent = n ? '· AI matched ' + n + ' more' : '· AI found nothing else';
+    drawMap();
+  } catch (e) { if (mine === im) $('imai').textContent = ''; }
+}
+function sample(j) {
+  for (const r of im.body.slice(0, 30)) { const v = r[j]; if (v !== '' && v != null) return v instanceof Date ? iso(asDate(v)) : String(v); }
+  return '';
+}
+function drawMap() {
+  const opts = '<option value="-1">— not in this file —</option>' + im.heads.map((hd, j) => '<option value="' + j + '">' + esc(hd) + '</option>').join('');
+  $('imap').innerHTML = FIELDS.map(([k, label]) => {
+    const j = im.map[k] == null ? -1 : im.map[k];
+    return '<div class="k">' + label + (im.ai[k] ? '<i>AI</i>' : '') + '</div><select class="inp" data-k="' + k + '">' + opts.replace('value="' + j + '"', 'value="' + j + '" selected') + '</select><div class="s">' + esc(j >= 0 ? sample(j) : '') + '</div>';
+  }).join('');
+  summarize();
+}
+$('imap').addEventListener('change', e => {
+  const s = e.target.closest('select'); if (!s) return;
+  const j = Number(s.value), k = s.dataset.k;
+  if (j < 0) delete im.map[k]; else { for (const x in im.map) if (im.map[x] === j && x !== k) delete im.map[x]; im.map[k] = j; }
+  delete im.ai[k]; drawMap();
+});
+['impaid', 'imextra'].forEach(id => $(id).addEventListener('change', summarize));
+function build() {
+  const M = im.map, today = new Date(); today.setHours(23, 59, 59, 0);
+  const get = (r, k) => M[k] == null ? '' : r[M[k]];
+  let noPhone = 0, paidUp = 0;
+  const keep = [];
+  im.body.forEach(r => {
+    const ph = [get(r, 'phone'), get(r, 'alt')].find(isPhone);
+    if (!ph) { noPhone++; return; }
+    if ($('impaid').checked && M.paidTo != null) { const d = asDate(get(r, 'paidTo')); if (d && d > today) { paidUp++; return; } }
+    keep.push(r);
+  });
+  const used = new Set(Object.values(M));
+  const extra = $('imextra').checked ? im.heads.map((x, j) => j).filter(j => !used.has(j) && im.body.some(r => String(r[j]).trim() !== '')) : [];
+  const out = FIELDS.filter(f => f[2] && (M[f[0]] != null || f[0] === 'name' || f[0] === 'phone' || (f[0] === 'carrier' && $('imcarrier').value.trim())));
+  const heads = out.map(f => f[2]).concat(extra.map(j => RESERVED.test(im.heads[j]) ? 'Carrier ' + im.heads[j].toLowerCase() : im.heads[j]));
+  const val = (f, r) => {
+    const k = f[0];
+    if (k === 'name') return M.name != null ? String(get(r, 'name')).trim() : [get(r, 'first'), get(r, 'last')].map(x => String(x).trim()).filter(Boolean).join(' ');
+    if (k === 'phone') { const ph = [get(r, 'phone'), get(r, 'alt')].find(isPhone); return String(ph).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3'); }
+    if (k === 'alt') { const a = get(r, 'alt'); return isPhone(a) && a !== [get(r, 'phone'), a].find(isPhone) ? String(a) : ''; }
+    if (k === 'carrier') return M.carrier != null ? String(get(r, 'carrier')) : $('imcarrier').value.trim();
+    const v = get(r, k);
+    if (/^(paidTo|lapse|payDate|issue)$/.test(k)) { const d = asDate(v); return d ? iso(d) : String(v); }
+    if (k === 'policyNo') return v === '' ? '' : "'" + String(v);
+    return v instanceof Date ? iso(asDate(v)) : String(v == null ? '' : v);
+  };
+  const sortKey = r => { const d = asDate(get(r, 'lapse')) || asDate(get(r, 'paidTo')); return d ? d.getTime() : Infinity; };
+  keep.sort((a, b) => sortKey(a) - sortKey(b));
+  const rowsOut = keep.map(r => out.map(f => val(f, r)).concat(extra.map(j => r[j] instanceof Date ? iso(asDate(r[j])) : String(r[j] == null ? '' : r[j]))));
+  const clients = new Set(keep.map(r => String([get(r, 'phone'), get(r, 'alt')].find(isPhone)).replace(/\D/g, '').slice(-10))).size;
+  return { heads, rows: rowsOut, noPhone, paidUp, clients, extra: extra.length };
+}
+function summarize() {
+  if (!im) return;
+  const b = build(), M = im.map;
+  $('impaid').closest('label').classList.toggle('hide', M.paidTo == null);
+  $('impaidl').textContent = 'Leave out policies that are paid up' + (b.paidUp ? ' (' + b.paidUp + ')' : '');
+  $('imextral').textContent = 'Keep the other ' + (im.heads.length - Object.keys(M).length) + ' columns (shown under More info)';
+  const miss = [];
+  if (M.phone == null) miss.push('a phone column');
+  if (M.name == null && M.first == null && M.last == null) miss.push('a name column');
+  $('imsum').innerHTML = '<b>' + b.rows.length + '</b> policies for <b>' + b.clients + '</b> clients will be imported, most urgent first' +
+    (b.noPhone ? ' · ' + b.noPhone + ' row' + (b.noPhone > 1 ? 's' : '') + ' skipped (no phone)' : '') + (b.paidUp ? ' · ' + b.paidUp + ' paid up' : '') + '.' +
+    (M.paidTo == null && M.lapse == null ? '<br><span style="color:var(--orange)">No paid-to or lapse date found, so there\'s no countdown or urgency sorting. Pick the column below if it\'s there.</span>' : '') +
+    (miss.length ? '<br><span style="color:var(--red)">Pick ' + miss.join(' and ') + ' below.</span>' : '');
+  $('imgo').disabled = !!miss.length || !b.rows.length;
+}
+async function apiPost(fn, ...args) {
+  const C = window.__conf;
+  try {
+    const res = await fetch(C.api, { method: 'POST', body: JSON.stringify({ k: C.k, fn: fn, args: args }) });
+    const r = await res.json();
+    if (r.error) throw Object.assign(new Error(r.error), { server: true });
+    return r.ok;
+  } catch (e) {
+    if (e.server) throw e;
+    if (JSON.stringify(args).length < 6000) return api(fn, ...args);   // fall back to the normal channel for small requests
+    throw new Error('Could not upload to the sheet: ' + e.message);
+  }
+}
+$('imgo').onclick = async () => {
+  const b = build(); if (!b.rows.length) return;
+  const name = $('imname').value.trim() || 'Imported';
+  const all = maps(); all[sigOf(im.heads)] = { map: Object.fromEntries(Object.entries(im.map).map(([k, j]) => [k, im.heads[j]])), carrier: $('imcarrier').value.trim() }; store('ld_maps', JSON.stringify(all));
+  $('imgo').disabled = true; $('addcancel').disabled = true;
+  try {
+    let tabName = '', done = 0;
+    const size = 300;
+    for (let i = 0; i < b.rows.length || i === 0; i += size) {
+      $('imhint').textContent = 'Uploading… ' + Math.min(100, Math.round(100 * i / b.rows.length)) + '%';
+      const r = await apiPost('importRows', name, b.heads, b.rows.slice(i, i + size), tabName);
+      tabName = r.tab; done = r.rows; if (!b.rows.length) break;
+    }
+    close('addm'); toast('Imported ' + b.clients + ' clients into "' + tabName + '"');
+    const sidHome = (camps.find(c => true) || {}).sid;
+    await loadSheets((await api('campaigns')).filter(c => c.tab === tabName).map(c => c.sid + '|' + c.tab)[0]);
+  } catch (e) { toast(e.message); }
+  $('imhint').textContent = ''; $('imgo').disabled = false; $('addcancel').disabled = false;
+};
 $('addcbtn').onclick = () => {
-  if (!tab) { toast('Pick a list first'); return; }
+  if (!tab) { toast('Pick a campaign first'); return; }
   $('acsub').textContent = 'Adds a row to "' + tab + '". It shows up in the queue right away.';
   ['acname', 'acphone', 'acnotes'].forEach(i => $(i).value = ''); document.querySelectorAll('#acm input[type=checkbox]').forEach(x => x.checked = false);
   open('acm'); $('acname').focus();
@@ -824,7 +1119,7 @@ function drawOutcomes() {
 function stopCountdown() { clearInterval(cdT); cdT = 0; $('cd').textContent = nextUpText(); }
 function startCountdown() {
   stopCountdown();
-  let n = 5; const msg = () => 'Saving "No answer" in ' + n + 's — click anything to stop';
+  let n = 30; const msg = () => 'No answer — saving that in ' + n + 's. Click anything to stop the timer.';
   $('cd').textContent = msg();
   cdT = setInterval(() => { n--; if (n <= 0) { stopCountdown(); saveOutcome(); } else $('cd').textContent = msg(); }, 1000);
 }
@@ -905,7 +1200,7 @@ phone.addEventListener('ctm:incomingCall', () => {
   setPhase('live', 'Inbound call'); show(); toast('Incoming call');
 });
 phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say(''); } });
-phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say(''); } });
+phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say(''); } else if (!inbound) setPhase('live', 'On a call'); });
 phone.addEventListener('ctm:live-activity', () => { inCall = true; });
 phone.addEventListener('ctm:end-activity', () => ended());
 phone.addEventListener('ctm:failed', () => ended());
@@ -1026,9 +1321,11 @@ async function dial(g) {
 }
 async function ended() {
   inCall = false;
+  if (inbound && !cur && !tab) { inbound = false; setPhase('idle', 'Ready'); show(); say(''); return; }
   if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
   inbound = false;
   const c = cur; cur = null; show();
+  if (!c && !tab) { setPhase('idle', 'Ready'); return; }
   if (!c || c.g !== gen) return;
   const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
   const lastTry = c.t.tryNo >= prefs.max;
@@ -1039,8 +1336,7 @@ async function ended() {
 
   let action, text, saveP = endP;
   const quick = { answered: flagAns || measured >= 20, talk: measured, lastTry: lastTry };
-  let ask = prefs.ask === 'every' || quick.answered || lastTry;
-  if (!ask) { const r = await endP; ask = !!(r && r.answered) || flagAns; quick.answered = ask; }
+  const ask = true;   // the dialer never moves on until an outcome is saved
 
   if (ask && outcomes.length) {
     const pick = await askOutcome(c, quick, endP);
