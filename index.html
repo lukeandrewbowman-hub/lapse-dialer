@@ -18,7 +18,7 @@
   }
   try { window.__agent = JSON.parse(localStorage.getItem('ld_agent') || 'null'); } catch (e) { window.__agent = null; }
   var th = null; try { th = localStorage.getItem('ld_theme'); } catch (e) {}
-  if (!th) th = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (!th) th = 'dark';
   document.documentElement.setAttribute('data-theme', th);
 })();
 
@@ -80,345 +80,371 @@ function api(fn) {
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg:#f4f6f8; --panel:#fff; --panel2:#f8fafc; --ink:#0f172a; --ink2:#334155; --mut:#64748b; --faint:#94a3b8;
-    --line:#e2e8f0; --line2:#eef2f6; --brand:#0f766e; --brand-d:#115e59; --brand-l:#ccfbf1; --sel:#f0fdfa; --curbg:#fffbeb;
-    --green:#15803d; --green-l:#dcfce7; --red:#b91c1c; --red-l:#fee2e2; --amber:#b45309; --amber-l:#fef3c7;
-    --blue:#1d4ed8; --blue-l:#dbeafe; --chip:#f1f5f9; --hdr:#0f172a; --hdr2:#1e293b; --hdrl:#334155;
-    --sh:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.08); --shadow-lg:0 20px 48px rgba(15,23,42,.22);
-  }
-  [data-theme=dark] {
-    --bg:#0b1120; --panel:#111827; --panel2:#0f172a; --ink:#e5e7eb; --ink2:#cbd5e1; --mut:#94a3b8; --faint:#64748b;
-    --line:#1f2937; --line2:#1a2333; --brand:#14b8a6; --brand-d:#0d9488; --brand-l:#134e4a; --sel:#0f2a2a; --curbg:#2a2210;
-    --green:#4ade80; --green-l:#14301f; --red:#f87171; --red-l:#3a1616; --amber:#fbbf24; --amber-l:#33270b;
-    --blue:#93c5fd; --blue-l:#172554; --chip:#1f2937; --hdr:#020617; --hdr2:#111827; --hdrl:#1f2937;
-    --sh:0 1px 2px rgba(0,0,0,.4); --shadow-lg:0 20px 48px rgba(0,0,0,.6);
-    color-scheme: dark;
-  }
-  * { box-sizing:border-box; min-width:0; }
-  html,body { height:100%; }
-  body { margin:0; font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg);
-         display:grid; grid-template-rows:56px 1fr; height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased; }
-  button { font:inherit; cursor:pointer; color:inherit; }
-  .hide { display:none !important; }
+/* Navy theme built from the CTM softphone color #2a344c, so the dialer and the phone read as one product. */
+:root{
+  --bg:#2a344c; --pane:#242d42; --top:#212a3e; --sheet:#2f3a55; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.06);
+  --t1:#f4f6fa; --t2:#aab1c0; --t3:#878d99; --sel:#36425f; --chip:rgba(255,255,255,.05); --chip2:rgba(255,255,255,.07); --well:rgba(0,0,0,.18);
+  --orange:#f0a43a; --red:#f2726b; --green:#008000; --live:#3fae4f; --up:#5cc46b; --btnhi:rgba(255,255,255,.06);
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --bg:#f5f6f8; --pane:#ffffff; --top:#ffffff; --sheet:#ffffff; --line:rgba(15,23,42,.10); --line2:rgba(15,23,42,.07);
+  --t1:#111827; --t2:#4b5563; --t3:#6b7280; --sel:#e8edf6; --chip:rgba(15,23,42,.04); --chip2:rgba(15,23,42,.06); --well:rgba(15,23,42,.04);
+  --orange:#b45309; --red:#c0392b; --live:#15803d; --up:#15803d; --btnhi:rgba(255,255,255,.9);
+  color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
+body{font-family:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;color:var(--t1);background:var(--bg);
+  -webkit-font-smoothing:antialiased;letter-spacing:-0.005em;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{background:none;border:0;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #5b8def;outline-offset:2px;border-radius:6px}
+.mono,kbd,.kpi b,.tile .tv,td{font-family:"Geist Mono",ui-monospace,monospace}
+.mono{letter-spacing:-0.02em}
+.hide{display:none!important}
+svg{display:block;flex:none}
+.app{display:grid;grid-template-rows:52px 1fr;height:100vh}
+/* subtle grain, as in the mockups */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:200;opacity:.05;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+[data-theme=light] body::after{display:none}
 
-  /* header */
-  header { display:flex; align-items:center; gap:14px; padding:0 16px; background:var(--hdr); color:#e2e8f0; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:15px; color:#fff; white-space:nowrap; }
-  .logo { width:28px; height:28px; border-radius:7px; background:#0f766e; display:grid; place-items:center; flex:none; }
-  .sep { width:1px; height:24px; background:var(--hdrl); }
-  .pick { display:flex; align-items:center; gap:7px; }
-  .pick label { font-size:11px; color:#94a3b8; }
-  .pick select { background:var(--hdr2); color:#f1f5f9; border:1px solid var(--hdrl); border-radius:7px; padding:6px 26px 6px 10px; font:500 13px Inter,sans-serif;
-    max-width:220px; appearance:none; background-image:linear-gradient(45deg,transparent 50%,#94a3b8 50%),linear-gradient(135deg,#94a3b8 50%,transparent 50%);
-    background-position:calc(100% - 13px) 52%,calc(100% - 8px) 52%; background-size:5px 5px; background-repeat:no-repeat; }
-  .ghost { background:transparent; border:1px solid var(--hdrl); color:#cbd5e1; border-radius:7px; padding:6px 10px; font-size:12px; font-weight:500; white-space:nowrap; }
-  .ghost:hover { background:var(--hdr2); color:#fff; }
-  .icon { width:32px; height:32px; padding:0; display:grid; place-items:center; }
-  .icon svg { width:16px; height:16px; }
-  .kpis { margin-left:auto; display:flex; gap:6px; }
-  .kpi { background:var(--hdr2); border-radius:8px; padding:5px 11px; text-align:right; min-width:70px; }
-  .kpi b { display:block; font-size:16px; color:#fff; line-height:1.1; font-variant-numeric:tabular-nums; }
-  .kpi span { font-size:10.5px; color:#94a3b8; white-space:nowrap; }
-  .pill { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; max-width:280px; overflow:hidden; text-overflow:ellipsis; }
-  .pill i { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none; }
-  #pstat { background:var(--hdr2); color:#fbbf24; } #pstat.ok { color:#4ade80; } #pstat.bad { color:#f87171; }
-  #me { display:flex; align-items:center; gap:8px; font-size:12px; color:#cbd5e1; white-space:nowrap; }
-  .av { width:28px; height:28px; border-radius:50%; background:#334155; color:#fff; display:grid; place-items:center; font-weight:700; font-size:11px; }
+/* ---------- top bar ---------- */
+.top{background:var(--top);display:flex;align-items:center;gap:4px;padding:0 14px 0 20px;border-bottom:1px solid var(--line);box-shadow:inset 0 -1px 0 rgba(0,0,0,.25);white-space:nowrap}
+.brand{font-weight:600;font-size:14px;letter-spacing:-0.02em;margin-right:12px;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pop{display:flex;align-items:center;height:30px;padding:0 4px 0 10px;border-radius:7px}
+.pop:hover{background:var(--chip)}
+.pop .lbl{color:var(--t2);margin-right:6px}
+.pop select{appearance:none;background:transparent;border:0;font-weight:500;padding:0 18px 0 0;max-width:220px;cursor:pointer;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23878d99' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 3px center}
+.pop select option{background:var(--pane);color:var(--t1)}
+.sep{width:1px;height:18px;background:var(--line);margin:0 8px}
+.tbtn{height:30px;padding:0 10px;display:flex;align-items:center;gap:6px;border-radius:7px;color:var(--t2);font-weight:500}
+.tbtn:hover,.icon-btn:hover{background:var(--chip);color:var(--t1)}
+.kpis{margin-left:auto;display:flex;gap:20px;align-items:baseline;margin-right:16px}
+.kpi{display:flex;align-items:baseline;gap:6px;color:var(--t2)}
+.kpi b{color:var(--t1);font-weight:500;font-size:13px;letter-spacing:-0.03em}
+.ready{display:flex;align-items:center;gap:7px;color:var(--t2);font-weight:500;margin-right:8px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ready .dot{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none}
+.ready.ok .dot{background:#22a33a}.ready.bad .dot{background:var(--red)}.ready.bad{color:var(--red)}
+.icon-btn{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--t2)}
+.avatar{width:28px;height:28px;border-radius:50%;background:#3a4563;color:#f4f6fa;font-weight:600;font-size:11px;display:grid;place-items:center;margin-left:6px}
+@media (max-width:1380px){.kpi:nth-child(4){display:none}.brand{max-width:150px}}
+@media (max-width:1240px){.kpis{display:none}}
 
-  /* layout */
-  main { display:grid; grid-template-columns:330px minmax(440px,1fr) 380px; gap:12px; padding:12px; min-height:0; }
-  @media (max-width:1360px) { main { grid-template-columns:290px minmax(400px,1fr) 340px; } .kpi { min-width:60px; padding:5px 8px; } }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:var(--sh); display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-  .ph { display:flex; align-items:center; justify-content:space-between; padding:11px 14px; border-bottom:1px solid var(--line); gap:8px; }
-  .ph h2 { margin:0; font-size:13px; font-weight:600; color:var(--ink2); }
-  .ph .sub { font-size:12px; color:var(--mut); white-space:nowrap; }
+/* ---------- layout ---------- */
+.main{display:grid;grid-template-columns:330px minmax(0,1fr) 361px;min-height:0}
+@media (max-width:1240px){.main{grid-template-columns:290px minmax(0,1fr) 330px}}
 
-  /* queue */
-  .qtools { padding:10px 12px; border-bottom:1px solid var(--line); display:grid; gap:8px; }
-  .search { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px 8px 32px; font:13px Inter,sans-serif; color:var(--ink);
-    background:var(--chip) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5 13 13'/%3E%3C/svg%3E") no-repeat 10px 50%; }
-  .search:focus { outline:2px solid var(--brand-l); border-color:var(--brand); }
-  .chips { display:flex; gap:5px; }
-  .chip { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 9px; font-size:12px; color:var(--ink2); font-weight:500; white-space:nowrap; }
-  .chip b { color:var(--mut); font-weight:600; margin-left:4px; font-variant-numeric:tabular-nums; }
-  .chip.on { background:var(--ink); color:var(--panel); border-color:var(--ink); } .chip.on b { color:var(--line); }
-  #list { flex:1; overflow-y:auto; }
-  .r { display:grid; grid-template-columns:28px 1fr auto; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line2); cursor:pointer; }
-  .r:hover { background:var(--panel2); }
-  .r.sel { background:var(--sel); box-shadow:inset 3px 0 0 var(--brand); }
-  .r.cur { background:var(--curbg); box-shadow:inset 3px 0 0 var(--amber); }
-  .r .i { font-size:11px; color:var(--faint); text-align:right; font-variant-numeric:tabular-nums; }
-  .r .n { font-weight:500; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .r .p { font-size:12px; color:var(--mut); font-variant-numeric:tabular-nums; }
-  .r .pc { font-size:10.5px; color:var(--brand); font-weight:600; margin-left:6px; }
-  .badge { font-size:11px; font-weight:600; padding:3px 8px; border-radius:6px; white-space:nowrap; max-width:118px; overflow:hidden; text-overflow:ellipsis; }
-  .b-new { background:var(--chip); color:var(--mut); } .b-ans { background:var(--green-l); color:var(--green); }
-  .b-na { background:var(--amber-l); color:var(--amber); } .b-done { background:var(--red-l); color:var(--red); }
-  .b-dial { background:var(--blue-l); color:var(--blue); } .b-skip { background:var(--chip); color:var(--ink2); }
-  .empty { padding:36px 20px; text-align:center; color:var(--mut); font-size:13px; }
+/* ---------- queue ---------- */
+.queue{background:var(--pane);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(0,0,0,.2);display:flex;flex-direction:column;min-height:0}
+.qhead{padding:20px 18px 10px}
+.qtitle{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:600;letter-spacing:-0.02em}
+.qtitle .n{color:var(--t3);font-weight:500}
+.qtitle .add{margin-left:auto;color:var(--t2);font-size:12px;font-weight:500;padding:3px 8px;border-radius:6px}
+.qtitle .add:hover{background:var(--chip);color:var(--t1)}
+.search{margin-top:14px;height:32px;border-radius:8px;background:var(--chip);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--t3);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.search input{flex:1;background:transparent;border:0;outline:0;color:var(--t1)}
+.search input::placeholder{color:var(--t3)}
+.seg{margin-top:10px;display:grid;grid-template-columns:repeat(4,1fr);background:var(--well);border-radius:8px;padding:2px;height:30px}
+.seg button{display:flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:6px;color:var(--t2);font-weight:500;font-size:12px}
+.seg .on{background:#3a4563;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+[data-theme=light] .seg .on{background:#fff;color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg .c{color:var(--t3);font-weight:400;margin-left:4px;font-family:"Geist Mono";font-size:11px}
+.seg .on .c{color:rgba(255,255,255,.7)}[data-theme=light] .seg .on .c{color:var(--t3)}
+.sort{margin-top:10px;display:flex;justify-content:space-between;align-items:center;color:var(--t2);font-size:12px}
+.sort select{appearance:none;background:transparent;border:0;color:var(--t1);font-weight:500;font-size:12px;text-align:right;cursor:pointer;padding-right:12px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M1 1l3 3 3-3' fill='none' stroke='%23aab1c0' stroke-width='1.4' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right center}
+.sort select option{background:var(--pane);color:var(--t1)}
+.list{padding:2px 8px 12px;overflow-y:auto;flex:1}
+.row{padding:11px 12px 11px 22px;border-radius:9px;position:relative;cursor:pointer}
+.row+.row::before{content:"";position:absolute;left:22px;right:12px;top:0;height:1px;background:var(--line)}
+.row.sel+.row::before,.row.sel::before,.row.cur+.row::before,.row.cur::before{display:none}
+.row:hover{background:var(--chip)}
+.r1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.name{font-weight:600;letter-spacing:-0.012em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{color:var(--t2);font-size:12px;white-space:nowrap;flex:none}
+.r2{margin-top:3px;color:var(--t2);font-size:12px;display:flex;align-items:center;gap:8px}
+.r2 .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flag{position:absolute;left:9px;top:17px;width:6px;height:6px;border-radius:50%}
+.row.sel,.row.cur{background:linear-gradient(180deg,#3a4664,#344059);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.25);color:#fff}
+[data-theme=light] .row.sel,[data-theme=light] .row.cur{background:var(--sel);box-shadow:none;color:var(--t1)}
+.row.sel .st,.row.sel .r2,.row.cur .st,.row.cur .r2{color:rgba(255,255,255,.82)}
+[data-theme=light] .row.sel .st,[data-theme=light] .row.sel .r2,[data-theme=light] .row.cur .st,[data-theme=light] .row.cur .r2{color:var(--t2)}
+.orange{color:var(--orange)!important}.red{color:var(--red)!important}.grn{color:var(--live)!important}
+.muted .name,.muted .r2{color:var(--t3)}
+.lapse{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+.lapse .d{font-family:"Geist Mono";font-size:11px;color:var(--t3);min-width:22px;text-align:right}
+.lapse .m{width:34px;height:3px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.lapse .m i{position:absolute;right:0;top:0;bottom:0;border-radius:2px;background:#8b93a6}
+.lapse.warn .m i{background:var(--orange)}.lapse.warn .d{color:var(--orange)}
+.lapse.crit .m i{background:#ff2d2d}.lapse.crit .d{color:#ff6b6b}
+.row.sel .lapse .d,.row.cur .lapse .d{color:rgba(255,255,255,.8)}.row.sel .lapse .m i,.row.cur .lapse .m i{background:#fff}
+[data-theme=light] .row.sel .lapse .m i,[data-theme=light] .row.cur .lapse .m i{background:var(--t1)}
+.empty{padding:40px 16px;text-align:center;color:var(--t3)}
 
-  /* console */
-  .hero { padding:16px 20px 14px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:1fr auto; gap:4px 16px; align-items:start; }
-  .hero .top { grid-column:1/-1; display:flex; align-items:center; gap:10px; }
-  .st-idle { background:var(--chip); color:var(--mut); } .st-dial { background:var(--blue-l); color:var(--blue); }
-  .st-live { background:var(--green-l); color:var(--green); } .st-wrap { background:var(--amber-l); color:var(--amber); }
-  .st-pause { background:var(--red-l); color:var(--red); }
-  .st-live i { animation:pulse 1.2s infinite; } @keyframes pulse { 50% { opacity:.25; } }
-  @media (prefers-reduced-motion:reduce) { .st-live i { animation:none; } }
-  #timer { margin-left:auto; font:600 22px/1 Inter,sans-serif; font-variant-numeric:tabular-nums; }
-  #who { font-size:clamp(22px,2.2vw,30px); font-weight:700; letter-spacing:-.02em; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:6px; }
-  #num { font-size:15px; color:var(--ink2); font-variant-numeric:tabular-nums; }
-  #meta { font-size:12px; color:var(--mut); }
-  .tries { display:flex; gap:6px; align-items:center; font-size:11.5px; color:var(--mut); align-self:end; justify-self:end; grid-row:2/5; grid-column:2; }
-  .dot { width:24px; height:6px; border-radius:3px; background:var(--line); }
-  .dot.done { background:var(--amber); } .dot.now { background:var(--blue); } .dot.ans { background:var(--green); }
-  .details { flex:1; overflow-y:auto; padding:14px 20px; display:grid; gap:16px; align-content:start; }
-  .sec h3 { margin:0 0 8px; font-size:11.5px; font-weight:600; color:var(--mut); text-transform:none; letter-spacing:.01em; display:flex; gap:8px; align-items:center; }
-  .sec h3 .cnt { background:var(--red-l); color:var(--red); border-radius:999px; padding:1px 7px; font-size:11px; }
-  .b-cb { background:var(--blue-l); color:var(--blue); } .b-due { background:var(--amber-l); color:var(--amber); }
-  .r .u { color:var(--faint); margin-left:6px; font-size:11px; white-space:nowrap; }
-  .r .p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .qrow { display:grid; grid-template-columns:1fr auto; gap:6px; }
-  .qrow select { border:1px solid var(--line); background:var(--panel); color:var(--ink2); border-radius:8px; padding:0 8px; font:12px Inter,sans-serif; }
-  .modal { max-height:92vh; display:flex; flex-direction:column; } .mb { overflow-y:auto; }
-  .divider { border-top:1px solid var(--line); margin:4px 0 0; padding-top:12px; font-size:12px; font-weight:700; color:var(--ink); }
-  .quick { display:flex; gap:6px; flex-wrap:wrap; }
-  .quick button { border:1px solid var(--line); background:var(--panel); border-radius:7px; padding:6px 10px; font-size:12px; font-weight:600; color:var(--ink2); }
-  .quick button:hover { border-color:var(--brand); color:var(--brand); }
-  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-  .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--panel2); }
-  .card b { display:block; font-size:22px; font-variant-numeric:tabular-nums; } .card span { font-size:11.5px; color:var(--mut); }
-  table.dt { width:100%; border-collapse:collapse; font-size:13px; }
-  .dt th { text-align:right; font-size:11px; color:var(--mut); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  .dt td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line2); font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .dt th:first-child, .dt td:first-child { text-align:left; } .dt tr.top td { font-weight:700; }
-  .kinds { display:flex; gap:10px; flex-wrap:wrap; }
-  .kind { display:flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; font-weight:700; font-size:15px; border:1px solid; }
-  .kind i { width:10px; height:10px; border-radius:50%; background:currentColor; }
-  .k-heart { color:#be123c; background:#fff1f2; border-color:#fecdd3; }
-  .k-cancer { color:#7e22ce; background:#faf5ff; border-color:#e9d5ff; }
-  .k-dental { color:#0369a1; background:#f0f9ff; border-color:#bae6fd; }
-  [data-theme=dark] .k-heart { color:#fda4af; background:#3b0a17; border-color:#7f1d3a; }
-  [data-theme=dark] .k-cancer { color:#d8b4fe; background:#2a0f40; border-color:#5b2a86; }
-  [data-theme=dark] .k-dental { color:#7dd3fc; background:#082f49; border-color:#0c4a6e; }
-  .kd { display:inline-block; font-size:10px; font-weight:700; border-radius:4px; padding:1px 5px; margin-left:5px; border:1px solid; vertical-align:1px; }
-  .addc { background:none; border:1px solid var(--line); color:var(--brand); border-radius:7px; padding:4px 9px; font-size:12px; font-weight:600; }
-  .addc:hover { background:var(--sel); }
-  .checks { display:flex; gap:8px; } .checks label { flex:1; display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:13px; font-weight:600; cursor:pointer; }
-  .pols { display:grid; gap:8px; }
-  .pc2 { display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel2); }
-  .pc2 .no { font-weight:700; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .pc2 .ty { font-size:13px; color:var(--ink2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pc2 .tg { font-size:11px; font-weight:700; color:var(--brand); background:var(--sel); border:1px solid var(--brand-l); border-radius:6px; padding:2px 7px; white-space:nowrap; }
-  .pc2 .mt { grid-column:1/-1; font-size:12px; color:var(--mut); }
-  details.more summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--mut); list-style:none; }
-  details.more summary::before { content:'▸ '; } details.more[open] summary::before { content:'▾ '; }
-  details.more dl { margin-top:10px; }
-  .idle #timer, .idle .tries, .idle #meta { visibility:hidden; }
-  table.pol { width:100%; border-collapse:collapse; font-size:12.5px; }
-  .pol th { text-align:left; font-weight:600; color:var(--mut); font-size:11px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  .pol td { padding:7px 8px; border-bottom:1px solid var(--line2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; font-variant-numeric:tabular-nums; }
-  .pol tr.me td { font-weight:600; }
-  .pwrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; }
-  dl.f { margin:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px 16px; }
-  dl.f div { min-width:0; } dl.f dt { font-size:11px; color:var(--mut); } dl.f dd { margin:0; font-size:13px; font-weight:500; overflow-wrap:anywhere; }
-  .notes { white-space:pre-wrap; font-size:12.5px; color:var(--ink2); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:9px 11px; max-height:120px; overflow:auto; }
-  .placeholder { color:var(--mut); font-size:13px; padding:24px 0; text-align:center; }
-  #msg { padding:8px 20px; font-size:12.5px; color:var(--mut); border-top:1px solid var(--line); min-height:34px; }
-  .controls { border-top:1px solid var(--line); padding:12px; display:grid; gap:8px; }
-  .row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
-  .btn { border:1px solid var(--line); background:var(--panel); color:var(--ink2); border-radius:8px; padding:10px 8px; font-weight:600; font-size:13px;
-         display:flex; align-items:center; justify-content:center; gap:7px; transition:background .12s,border-color .12s; }
-  .btn:hover:not(:disabled) { background:var(--panel2); border-color:var(--faint); }
-  .btn:disabled { opacity:.45; cursor:default; }
-  .btn:focus-visible,.chip:focus-visible,.r:focus-visible,.oc:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-  .btn svg { width:16px; height:16px; flex:none; }
-  .btn kbd { font:500 10px Inter,sans-serif; color:var(--faint); border:1px solid var(--line); border-radius:4px; padding:1px 4px; }
-  .primary { background:var(--brand); border-color:var(--brand); color:#fff !important; font-size:15px; padding:12px; }
-  .primary:hover:not(:disabled) { background:var(--brand-d) !important; border-color:var(--brand-d) !important; }
-  .danger { color:var(--red); border-color:var(--red-l); font-size:15px; padding:12px; }
-  .danger:hover:not(:disabled) { background:var(--red-l) !important; }
-  .okb { color:var(--green); border-color:var(--green-l); }
-  .okb:hover:not(:disabled) { background:var(--green-l) !important; }
-  .keys { font-size:11px; color:var(--faint); text-align:center; }
+/* ---------- call ---------- */
+.call{display:flex;flex-direction:column;padding:34px 48px 22px;min-height:0;background:radial-gradient(900px 420px at 30% -10%,rgba(255,255,255,.045),transparent 70%)}
+.status{display:flex;align-items:center;gap:8px;color:var(--t2);font-weight:500;min-height:24px}
+.pill{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:5px;font-weight:600;background:var(--chip2);color:var(--t2)}
+.pill .ring{width:9px;height:9px;border:1.5px solid currentColor;border-radius:50%}
+.pill.live{background:var(--green);color:#fff}
+.pill.dial{background:rgba(91,141,239,.16);color:#9db8f5}[data-theme=light] .pill.dial{color:#1d4ed8;background:#dbeafe}
+.pill.dial .ring{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.dial .ring{animation:none}}
+.pill.pause{background:transparent;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.attempt{display:flex;gap:3px;margin-left:4px}
+.attempt i{width:14px;height:4px;border-radius:2px;background:var(--line)}
+.attempt i.f{background:#22a33a}.attempt i.n{background:#5b8def}
+.dotsep{color:var(--t3)}
+.headrow{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-top:2px}
+h1{margin-top:14px;font-weight:600;font-size:32px;letter-spacing:-0.035em;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{margin-top:6px;color:var(--t2);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count{min-width:250px;padding:14px 16px;border-radius:12px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line2),inset 0 1px 0 rgba(255,255,255,.04);flex:none}
+.count .top2{display:flex;align-items:baseline;gap:8px}
+.count .big{font-family:"Geist Mono";font-size:30px;font-weight:500;letter-spacing:-0.04em;color:var(--orange);line-height:1}
+.count.crit .big{color:#ff6b6b}.count.gone .big{color:var(--red)}
+.count .lbl{color:var(--t2);font-size:12.5px}.count .lbl b{color:var(--t1);font-weight:500}
+.track{display:grid;gap:2px;margin-top:10px}
+.track i{height:6px;border-radius:1.5px;background:var(--line)}
+.track i.p{background:#5f6880}.track i.t{background:var(--t1)}.track i.l{background:var(--orange)}
+.track-l{display:flex;justify-content:space-between;margin-top:6px;font-family:"Geist Mono";font-size:10.5px;color:var(--t3)}
+.scroll{flex:1;overflow-y:auto;margin:0 -8px;padding:0 8px}
+.sec{margin-top:30px;font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em}
+.kv{margin-top:8px}
+.kv .it{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px solid var(--line2);font-size:13.5px}
+.kv .it:first-child{border-top:1px solid var(--line2)}
+.kv .v{color:var(--t2);text-align:right;white-space:nowrap}
+.kv .v b{color:var(--t1);font-weight:500}
+.kv.note .v{font-size:12px;color:var(--t3)}
+.kv.more .it span:first-child{color:var(--t2)}
+.idle-hint{margin-top:30px;color:var(--t3)}
+.msg{margin-top:10px;color:var(--t3);font-size:12px;min-height:16px}
+.actions{display:flex;align-items:center;gap:8px;padding-top:16px;border-top:1px solid var(--line2);margin-top:6px}
+.btn{height:34px;padding:0 14px;border-radius:8px;background:var(--chip2);color:var(--t1);font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  box-shadow:inset 0 1px 0 var(--btnhi),0 1px 2px rgba(0,0,0,.2)}
+.btn:hover:not(:disabled){background:rgba(255,255,255,.11)}[data-theme=light] .btn:hover:not(:disabled){background:rgba(15,23,42,.09)}
+.spacer{flex:1}
+kbd{font-size:10.5px;font-weight:500;min-width:18px;height:18px;padding:0 5px;border-radius:4px;display:inline-grid;place-items:center;
+  color:var(--t2);background:var(--chip2);box-shadow:inset 0 -1px 0 rgba(0,0,0,.35),inset 0 0 0 1px var(--line)}
+.btn.stop{background:transparent;color:#fff;padding:0 16px;font-weight:600;box-shadow:inset 0 0 0 1.5px #ff2d2d}
+[data-theme=light] .btn.stop{color:#b91c1c}
+.btn.stop .sq{width:8px;height:10px;border-left:3px solid #ff2d2d;border-right:3px solid #ff2d2d}
+.btn.stop kbd{color:#ffb3b3;background:rgba(255,0,0,.12)}
+.btn.start{background:var(--green);color:#fff;padding:0 16px;font-weight:600}
+.btn.start:hover:not(:disabled){background:#0a8f0a}
+.btn.start kbd{color:#fff;background:rgba(255,255,255,.16);box-shadow:none}
 
-  .phone-wrap { flex:1; min-height:0; padding:8px; background:var(--panel2); }
-  ctm-phone-embed { display:block; width:100%; height:100%; position:relative; }
+/* ---------- phone ---------- */
+.phone{background:#2a344c;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+ctm-phone-embed{display:block;width:100%;height:100%;position:relative}
 
-  /* modals */
-  .scrim { position:fixed; inset:0; background:rgba(2,6,23,.55); display:grid; place-items:center; z-index:50; padding:16px; }
-  .modal { width:min(560px,100%); background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-lg); overflow:hidden; }
-  .mh { padding:16px 20px 4px; } .mh h3 { margin:0; font-size:17px; } .mh p { margin:4px 0 0; font-size:12.5px; color:var(--mut); }
-  .mb { padding:14px 20px; display:grid; gap:12px; }
-  .mf { padding:12px 20px 16px; display:flex; gap:8px; justify-content:flex-end; align-items:center; border-top:1px solid var(--line); }
-  .ocs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  .oc { border:1px solid var(--line); background:var(--panel); border-radius:9px; padding:10px 8px; font-size:12.5px; font-weight:600; color:var(--ink2); text-align:center; }
-  .oc:hover { border-color:var(--faint); }
-  .oc.on { border-color:var(--brand); background:var(--sel); color:var(--brand); box-shadow:inset 0 0 0 1px var(--brand); }
-  .oc .k { display:block; font-size:10px; color:var(--faint); font-weight:500; margin-top:2px; }
-  textarea,.inp,.sel { width:100%; border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:8px; padding:9px 11px; font:13.5px Inter,sans-serif; }
-  textarea { min-height:84px; resize:vertical; }
-  textarea:focus,.inp:focus,.sel:focus { outline:2px solid var(--brand-l); border-color:var(--brand); }
-  .lab { display:grid; gap:5px; font-size:12px; font-weight:600; color:var(--ink2); }
-  .lab small { font-weight:400; color:var(--mut); }
-  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  .seg button { flex:1; border:0; background:var(--panel); padding:8px 0; font-weight:600; font-size:13px; color:var(--ink2); border-left:1px solid var(--line); }
-  .seg button:first-child { border-left:0; } .seg button.on { background:var(--brand); color:#fff; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  #cd { font-size:12px; color:var(--mut); margin-right:auto; }
-  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--panel); padding:10px 16px; border-radius:8px;
-           font-size:13px; box-shadow:var(--shadow-lg); z-index:60; opacity:0; transition:opacity .2s; pointer-events:none; }
-  #toast.show { opacity:1; }
-  #setup { position:fixed; inset:0; background:var(--bg); display:grid; place-items:center; z-index:70; }
-  #setup .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:var(--sh); padding:32px 36px; text-align:center; max-width:420px; }
-  #setup h1 { margin:12px 0 6px; font-size:20px; } #setup p { margin:0; color:var(--mut); }
+/* ---------- sheets (dialogs) ---------- */
+.scrim{position:fixed;inset:0;background:rgba(12,16,28,.62);backdrop-filter:blur(2px);display:grid;place-items:center;z-index:100;padding:20px}
+.sheet{background:var(--sheet);border-radius:14px;box-shadow:0 0 0 1px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.08),0 30px 80px rgba(0,0,0,.5);color:var(--t1);
+  width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column}
+.sh-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 0}
+.sh-title{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.sh-sub{margin-top:4px;color:var(--t2);font-size:13px}
+.x{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--t3);background:var(--chip);flex:none}
+.x:hover{color:var(--t1)}
+.body{padding:0 24px;overflow-y:auto}
+.lab{font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;margin:22px 0 10px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opt{height:40px;border-radius:9px;background:var(--chip);display:flex;align-items:center;gap:10px;padding:0 12px;font-weight:500;color:var(--t1);text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.opt:hover{background:var(--chip2)}
+.opt kbd{margin-left:auto}
+.opt.on{background:rgba(0,128,0,.16);box-shadow:inset 0 0 0 1.5px #008000}
+.opt.on kbd{color:#bff0c5;background:rgba(0,128,0,.35)}
+.pick{display:flex;gap:8px;flex-wrap:wrap}
+.field{height:38px;border-radius:9px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--t1)}
+.field .k{color:var(--t3)}
+.field select,.field input{appearance:none;background:transparent;border:0;outline:0;color:var(--t1);font-weight:500;cursor:pointer;padding-right:4px}
+.field select option{background:var(--sheet)}
+.chipb{height:38px;border-radius:9px;display:flex;align-items:center;padding:0 12px;color:var(--t2);background:var(--chip)}
+.chipb:hover{color:var(--t1);background:var(--chip2)}
+.ta,.inp{width:100%;border-radius:9px;background:var(--well);border:0;box-shadow:inset 0 0 0 1px var(--line);padding:10px 12px;line-height:1.5;color:var(--t1);outline:0}
+.ta{min-height:86px;resize:vertical}
+.ta:focus,.inp:focus{box-shadow:inset 0 0 0 1.5px #5b8def}
+.inp{height:38px;padding:0 12px}
+.foot{display:flex;align-items:center;gap:8px;padding:18px 24px 20px;margin-top:22px;border-top:1px solid var(--line)}
+.go{background:#008000!important;color:#fff!important;font-weight:600}
+.go:hover:not(:disabled){background:#0a8f0a!important}
+.go kbd{color:#fff;background:rgba(255,255,255,.16);box-shadow:none}
+.hint{color:var(--t3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fl{display:grid;gap:6px;font-size:12px;color:var(--t2);font-weight:500}
+.fl small{color:var(--t3);font-weight:400}
+.segs{display:flex;background:var(--well);border-radius:8px;padding:2px;height:32px}
+.segs button{flex:1;border-radius:6px;color:var(--t2);font-weight:500}
+.segs button.on{background:#3a4563;color:#fff}[data-theme=light] .segs button.on{background:#fff;color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.checks{display:flex;gap:8px}.checks label{flex:1;display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:9px;background:var(--chip);cursor:pointer;font-weight:500}
+/* dashboard */
+.wide{width:min(1180px,100%)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line);margin-top:20px}
+.tile{background:var(--sheet);padding:16px 18px}
+.tile .tl{color:var(--t2);font-size:12px}
+.tile .tv{margin-top:6px;font-weight:500;letter-spacing:-0.04em;font-size:25px}
+.tile .td{margin-top:4px;font-size:12px;color:var(--t3)}
+.tile .td.up{color:var(--up)}.tile .td.dn{color:var(--red)}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;margin-top:22px;padding-bottom:22px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;text-align:right;padding:0 0 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:11px 0 11px 10px;border-bottom:1px solid var(--line2);color:var(--t2);font-size:12.5px;letter-spacing:-0.02em;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:first-child{font-family:"Geist";font-size:13px;color:var(--t1);font-weight:500;letter-spacing:-0.005em;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+td b{color:var(--t1);font-weight:600}
+.bar{display:inline-block;width:56px;height:4px;border-radius:2px;background:var(--line);vertical-align:middle;margin-left:10px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#008000;border-radius:2px}
+.dseg{display:flex;background:var(--well);border-radius:8px;padding:2px;height:32px}
+.dseg button{padding:0 16px;border-radius:6px;color:var(--t2);font-weight:500}
+.dseg button.on{background:#3a4563;color:#fff}[data-theme=light] .dseg button.on{background:#fff;color:var(--t1)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#111827;color:#f4f6fa;padding:10px 16px;border-radius:9px;font-size:13px;z-index:150;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 30px rgba(0,0,0,.4)}
+#toast.show{opacity:1}
+#setup{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:120;text-align:center}
+#setup h2{font-size:22px;letter-spacing:-.02em}#setup p{margin-top:8px;color:var(--t2)}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute"><symbol id="ph" viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></symbol></svg>
+<div id="setup" class="hide"><div><h2>Lapse Dialer</h2><p>Open the dialer from the link your team lead sent you,<br>or from the home Google Sheet: <b>📞 Dialer → Open dialer</b>.</p></div></div>
 
-<div id="setup" class="hide"><div class="card">
-  <div class="logo" style="margin:0 auto;width:40px;height:40px;border-radius:10px"><svg width="20" height="20"><use href="#ph"/></svg></div>
-  <h1>Lapse Dialer</h1><p>Open the dialer from the link your team lead sent you, or from the home Google Sheet: <b>📞 Dialer → Open dialer</b>.</p>
-</div></div>
-
-<header>
-  <div class="brand"><div class="logo"><svg width="15" height="15"><use href="#ph"/></svg></div>Lapse Dialer</div>
+<div class="app">
+<header class="top">
+  <div class="brand" id="brand">Lapse Dialer</div>
+  <label class="pop"><span class="lbl">Campaign</span><select id="ss" aria-label="Campaign"></select></label>
+  <label class="pop"><span class="lbl">List</span><select id="tab" aria-label="List"></select></label>
   <div class="sep"></div>
-  <div class="pick"><label for="ss">Campaign</label><select id="ss"></select></div>
-  <div class="pick"><label for="tab">List</label><select id="tab"></select></div>
-  <button class="ghost" id="addbtn">＋ Add sheet</button>
-  <button class="ghost" id="dashbtn">Dashboard</button>
+  <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Add sheet</button>
+  <button class="tbtn" id="dashbtn">Dashboard</button>
   <div class="kpis">
-    <div class="kpi"><b id="k1">0</b><span>Dials today</span></div>
-    <div class="kpi"><b id="k2">0</b><span>Answered</span></div>
-    <div class="kpi"><b id="k4">0%</b><span>Contact rate</span></div>
-    <div class="kpi"><b id="k3">0</b><span>Talk min</span></div>
+    <div class="kpi"><b id="k1">0</b>dials</div>
+    <div class="kpi"><b id="k2">0</b>answered</div>
+    <div class="kpi"><b id="k4">0%</b>contact</div>
+    <div class="kpi"><b id="k3">0</b>talk min</div>
   </div>
-  <span class="pill" id="pstat"><i></i><span id="ps">Phone starting…</span></span>
-  <button class="ghost icon" id="themebtn" title="Light / dark mode" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
-  <button class="ghost icon" id="setbtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-  <div id="me"><div class="av" id="av">?</div></div>
+  <div class="ready" id="pstat"><span class="dot"></span><span id="ps">Phone starting…</span></div>
+  <button class="icon-btn" id="themebtn" title="Light / dark" aria-label="Light or dark theme"><svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg></button>
+  <button class="icon-btn" id="setbtn" title="Settings" aria-label="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button class="avatar" id="av" title="Your profile">?</button>
 </header>
 
-<main>
-  <section class="panel">
-    <div class="ph"><h2>Call queue <span class="sub" id="qcount" style="font-weight:400;margin-left:6px"></span></h2><button class="addc" id="addcbtn">＋ Add client</button></div>
-    <div class="qtools">
-      <div class="qrow"><input class="search" id="q" placeholder="Search" autocomplete="off">
-        <select id="sort" title="Dialing order"><option value="sheet">Sheet order</option><option value="urgent">Most urgent first</option></select></div>
-      <div class="chips" id="chips">
-        <button class="chip on" data-f="all">All<b id="c-all">0</b></button>
-        <button class="chip" data-f="todo">To call<b id="c-todo">0</b></button>
-        <button class="chip" data-f="ans">Answered<b id="c-ans">0</b></button>
-        <button class="chip" data-f="done">Done<b id="c-done">0</b></button>
+<div class="main">
+  <aside class="queue">
+    <div class="qhead">
+      <div class="qtitle">Call queue <span class="n mono" id="qcount"></span><button class="add" id="addcbtn">+ Add client</button></div>
+      <label class="search"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" placeholder="Search name or phone" autocomplete="off"></label>
+      <div class="seg" id="chips">
+        <button class="on" data-f="all">All<span class="c" id="c-all">0</span></button>
+        <button data-f="todo">To call<span class="c" id="c-todo">0</span></button>
+        <button data-f="ans">Answered<span class="c" id="c-ans">0</span></button>
+        <button data-f="done">Done<span class="c" id="c-done">0</span></button>
       </div>
+      <div class="sort"><span>Sort</span><select id="sort"><option value="sheet">Sheet order</option><option value="urgent">Most urgent first</option></select></div>
     </div>
-    <div id="list"><div class="empty">Loading your list…</div></div>
-  </section>
+    <div class="list" id="list"><div class="empty">Loading your list…</div></div>
+  </aside>
 
-  <section class="panel">
-    <div class="hero idle" id="hero">
-      <div class="top"><span class="pill st-idle" id="state"><i></i><span id="statet">Ready</span></span><span id="timer">0:00</span></div>
-      <div id="who">Select a client</div>
-      <div id="num">&nbsp;</div>
-      <div id="meta">&nbsp;</div>
-      <div class="tries" id="tries"></div>
+  <section class="call">
+    <div class="status"><span class="pill" id="state"><span class="ring"></span><span id="statet">Ready</span></span>
+      <span class="mono" id="timer"></span><span class="dotsep" id="tsep"></span><span id="att"></span><span class="attempt" id="tries"></span></div>
+    <div class="headrow">
+      <div style="min-width:0"><h1 id="who">Select a client</h1><div class="sub" id="sub">&nbsp;</div></div>
+      <div class="count hide" id="count"></div>
     </div>
-    <div class="details" id="details"><div class="placeholder">Pick a client in the queue to see their policies and details.</div></div>
-    <div id="msg">Choose a client in the queue, then press Start.</div>
-    <div class="controls">
-      <button class="btn primary" id="go" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>Start from selected</button>
-      <button class="btn primary hide" id="resume"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>Resume dialing</button>
-      <button class="btn danger hide" id="stop"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>Pause dialing <kbd>Space</kbd></button>
-      <div class="row">
-        <button class="btn" id="back" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Back</button>
-        <button class="btn" id="redial" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Redial</button>
-        <button class="btn okb" id="ans" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>Answered</button>
-        <button class="btn" id="skip" disabled>Next<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
-      <div class="keys">Space pause/resume · ← back · → next · R redial · A answered</div>
+    <div class="scroll" id="details"><div class="idle-hint">Pick a client in the queue to see their policies.</div></div>
+    <div class="msg" id="msg">Choose a client in the queue, then press Start.</div>
+    <div class="actions">
+      <button class="btn" id="back" disabled><kbd>←</kbd>Back</button>
+      <button class="btn" id="redial" disabled>Redial<kbd>R</kbd></button>
+      <button class="btn" id="ans" disabled>Answered<kbd>A</kbd></button>
+      <button class="btn" id="skip" disabled>Next<kbd>→</kbd></button>
+      <span class="spacer"></span>
+      <button class="btn start" id="go" disabled>Start dialing<kbd>Space</kbd></button>
+      <button class="btn start hide" id="resume">Resume<kbd>Space</kbd></button>
+      <button class="btn stop hide" id="stop"><span class="sq"></span>Pause dialing<kbd>Space</kbd></button>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="ph"><h2>CTM phone</h2><span class="sub">Inbound + outbound · 3-way · transfer</span></div>
-    <div class="phone-wrap"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></div>
-  </section>
-</main>
-
-<!-- add sheet -->
-<div class="scrim hide" id="addm"><div class="modal">
-  <div class="mh"><h3>Add a campaign sheet</h3><p>Paste the link of a Google Sheet owned by (or shared with) the dialer's Google account. It needs a header row with a Phone column.</p></div>
-  <div class="mb"><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
-  <div class="mf"><button class="btn" id="addx">Cancel</button><button class="btn primary" id="addgo" style="font-size:13px;padding:9px 18px">Add sheet</button></div>
-</div></div>
+  <section class="phone"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></section>
+</div>
+</div>
 
 <!-- outcome -->
-<div class="scrim hide" id="outm"><div class="modal">
-  <div class="mh"><h3 id="outt">Call outcome</h3><p id="outs"></p></div>
-  <div class="mb">
-    <div class="ocs" id="ocs"></div>
-    <div id="cbbox" class="hide lab">When should we call back?
-      <div class="quick" id="cbq"><button data-h="1">In 1 hour</button><button data-h="3">In 3 hours</button><button data-t="9">Tomorrow 9 AM</button><button data-t="13">Tomorrow 1 PM</button><button data-t="17">Tomorrow 5 PM</button></div>
-      <input class="inp" type="datetime-local" id="cbat"></div>
-    <label class="lab">Call notes <small>Saved to the sheet and the Dial Log</small><textarea id="onotes" placeholder="What happened, next steps, payment details…"></textarea></label>
-  </div>
-  <div class="mf"><span id="cd"></span><button class="btn primary" id="osave" style="font-size:13px;padding:9px 18px">Save &amp; continue <kbd style="color:#ccfbf1;border-color:#5eead4">Enter</kbd></button></div>
-</div></div>
-
-<!-- add client -->
-<div class="scrim hide" id="acm"><div class="modal">
-  <div class="mh"><h3>Add a client</h3><p id="acsub">Adds a row to the current list. It shows up in the queue right away.</p></div>
-  <div class="mb">
-    <div class="two"><label class="lab">Name<input class="inp" id="acname" autocomplete="off"></label>
-      <label class="lab">Phone<input class="inp" id="acphone" inputmode="tel" autocomplete="off" placeholder="(555) 555-5555"></label></div>
-    <div class="lab">Policies
-      <div class="checks"><label><input type="checkbox" value="Heart attack"> Heart attack</label><label><input type="checkbox" value="Cancer"> Cancer</label><label><input type="checkbox" value="Dental"> Dental</label></div></div>
-    <label class="lab">Notes <small>Optional</small><textarea id="acnotes" style="min-height:60px"></textarea></label>
-  </div>
-  <div class="mf"><button class="btn" id="acx">Cancel</button><button class="btn" id="acsave">Add</button><button class="btn primary" id="acdial" style="font-size:13px;padding:9px 18px">Add &amp; call now</button></div>
-</div></div>
-
-<!-- settings -->
-<div class="scrim hide" id="setm"><div class="modal">
-  <div class="mh"><h3>Settings</h3><p>Your profile logs the phone in as <b>your</b> CTM user, so calls and stats count under you.</p></div>
-  <div class="mb">
-    <div class="two">
-      <label class="lab">First name<input class="inp" id="sfirst" autocomplete="given-name"></label>
-      <label class="lab">Last name<input class="inp" id="slast" autocomplete="family-name"></label>
+<div class="scrim hide" id="outm"><div class="sheet" role="dialog" aria-labelledby="outt">
+  <div class="sh-head"><div><div class="sh-title" id="outt">How did the call go?</div><div class="sh-sub mono" id="outs"></div></div><button class="x" id="outx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="lab">Outcome</div>
+    <div class="opts" id="ocs"></div>
+    <div id="cbbox" class="hide">
+      <div class="lab">Callback</div>
+      <div class="pick">
+        <label class="field"><span class="k">Date</span><select id="cbdate"></select></label>
+        <label class="field"><span class="k">Time</span><select id="cbtime"></select></label>
+        <button class="chipb" data-q="h1">In 1 hour</button><button class="chipb" data-q="t9">Tomorrow 9 AM</button>
+      </div>
     </div>
-    <label class="lab">CTM login email <small>The email you sign in to CallTrackingMetrics with</small><input class="inp" id="semail" type="email" autocomplete="email"></label>
-    <div class="lab">Dial attempts per client <small>How many times to call a client who doesn't answer</small>
-      <div class="seg" id="smax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
-    <label class="lab">Ask for an outcome
-      <select class="sel" id="sask"><option value="every">After every call (no-answers auto-save in 5 s)</option><option value="connected">Only after answered calls and the last attempt</option></select></label>
-    <div class="divider">Team settings <small style="font-weight:400;color:var(--mut)">— apply to everyone using the dialer</small></div>
-    <label class="lab">Agency name <small>Used in the missed-call text</small><input class="inp" id="tagency"></label>
-    <div class="two">
-      <label class="lab">Missed-call text<select class="sel" id="tmode"><option value="off">Off</option><option value="last">After the last attempt</option><option value="every">After every missed call</option></select></label>
-      <label class="lab">Text from<select class="sel" id="tfrom"><option value="">Loading numbers…</option></select></label>
-    </div>
-    <label class="lab">Message <small>{first} {agent} {agency} {policies} {callback} fill in automatically</small><textarea id="ttpl" style="min-height:70px"></textarea></label>
-    <div class="lab">Send a test text to your cell
-      <div style="display:flex;gap:8px"><input class="inp" id="ttest" inputmode="tel" placeholder="(555) 555-5555"><button class="btn" id="ttestgo" style="white-space:nowrap">Send test</button></div></div>
+    <div class="lab">Notes</div>
+    <textarea class="ta" id="onotes" placeholder="What happened, next steps, payment details…"></textarea>
   </div>
-  <div class="mf"><button class="btn" id="setx">Cancel</button><button class="btn primary" id="setsave" style="font-size:13px;padding:9px 18px">Save</button></div>
+  <div class="foot"><span class="hint" id="cd"></span><span class="spacer"></span>
+    <button class="btn" id="ocancel">Cancel<kbd>Esc</kbd></button><button class="btn go" id="osave">Save &amp; continue<kbd>↵</kbd></button></div>
 </div></div>
 
 <!-- dashboard -->
-<div class="scrim hide" id="dashm"><div class="modal" style="width:min(980px,100%)">
-  <div class="mh" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><h3>Team dashboard</h3><p>From the Dial Log — every dial by every agent.</p></div>
-    <div class="seg" id="drange" style="width:280px"><button data-v="today" class="on">Today</button><button data-v="week">This week</button><button data-v="month">This month</button></div></div>
-  <div class="mb" id="dbody"><div class="placeholder">Loading…</div></div>
-  <div class="mf"><button class="btn" id="dashx">Close</button></div>
+<div class="scrim hide" id="dashm"><div class="sheet wide" role="dialog" aria-labelledby="dasht">
+  <div class="sh-head"><div><div class="sh-title" id="dasht">Team dashboard</div><div class="sh-sub" id="dsub">All campaigns</div></div>
+    <div style="display:flex;gap:10px"><div class="dseg" id="drange"><button data-v="today" class="on">Today</button><button data-v="week">This week</button><button data-v="month">This month</button></div><button class="x" id="dashx" aria-label="Close">✕</button></div></div>
+  <div class="body" id="dbody"><div class="empty">Loading…</div></div>
 </div></div>
 
-<div id="toast"></div>
+<!-- add sheet -->
+<div class="scrim hide" id="addm"><div class="sheet" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Add a campaign sheet</div><div class="sh-sub">Paste the link of a Google Sheet owned by (or shared with) the dialer's Google account. It needs a Phone column.</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
+  <div class="body"><div class="lab">Sheet link</div><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go" id="addgo">Add sheet</button></div>
+</div></div>
 
+<!-- add client -->
+<div class="scrim hide" id="acm"><div class="sheet" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Add a client</div><div class="sh-sub" id="acsub"></div></div><button class="x" id="acx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="formrow" style="margin-top:20px"><label class="fl">Name<input class="inp" id="acname" autocomplete="off"></label><label class="fl">Phone<input class="inp mono" id="acphone" inputmode="tel" autocomplete="off" placeholder="(555) 555-5555"></label></div>
+    <div class="lab">Policies</div>
+    <div class="checks"><label><input type="checkbox" value="Heart attack"> Heart attack</label><label><input type="checkbox" value="Cancer"> Cancer</label><label><input type="checkbox" value="Dental"> Dental</label></div>
+    <div class="lab">Notes</div><textarea class="ta" id="acnotes" style="min-height:60px"></textarea>
+  </div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="acsave">Add</button><button class="btn go" id="acdial">Add &amp; call now</button></div>
+</div></div>
+
+<!-- settings -->
+<div class="scrim hide" id="setm"><div class="sheet" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Settings</div><div class="sh-sub">Your profile logs the phone in as your CTM user, so calls and stats count under you.</div></div><button class="x" id="setx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="lab">Your profile</div>
+    <div class="formrow"><label class="fl">First name<input class="inp" id="sfirst" autocomplete="given-name"></label><label class="fl">Last name<input class="inp" id="slast" autocomplete="family-name"></label></div>
+    <label class="fl" style="margin-top:10px">CTM login email <small>The email you sign in to CallTrackingMetrics with</small><input class="inp" id="semail" type="email" autocomplete="email"></label>
+    <div class="lab">Dialing</div>
+    <div class="formrow">
+      <div class="fl">Attempts per client<div class="segs" id="smax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+      <label class="fl">Ask for an outcome<select class="inp" id="sask"><option value="every">After every call</option><option value="connected">Answered calls + last attempt</option></select></label>
+    </div>
+    <div class="lab">Team settings · everyone</div>
+    <div class="formrow"><label class="fl">Agency name<input class="inp" id="tagency"></label><label class="fl">Grace period (days) <small>When a sheet has paid-to dates but no lapse date</small><input class="inp mono" id="tgrace" inputmode="numeric"></label></div>
+    <div class="formrow" style="margin-top:10px">
+      <label class="fl">Missed-call text<select class="inp" id="tmode"><option value="off">Off</option><option value="last">After the last attempt</option><option value="every">After every missed call</option></select></label>
+      <label class="fl">Text from<select class="inp" id="tfrom"><option value="">Loading numbers…</option></select></label>
+    </div>
+    <label class="fl" style="margin-top:10px">Message <small>{first} {agent} {agency} {policies} {callback} fill in automatically</small><textarea class="ta" id="ttpl" style="min-height:70px"></textarea></label>
+    <div class="fl" style="margin-top:10px">Send a test text to your cell<div style="display:flex;gap:8px"><input class="inp mono" id="ttest" inputmode="tel" placeholder="(555) 555-5555"><button class="btn" id="ttestgo" style="height:38px">Send test</button></div></div>
+  </div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="setcancel">Cancel</button><button class="btn go" id="setsave">Save</button></div>
+</div></div>
+
+<div id="toast" role="status"></div>
 <script>
 {
 const GAP = 500;
@@ -429,61 +455,73 @@ const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) 
 const phone = $('phone');
 
 let agent = window.__agent || null;
-let prefs = { max: 3, ask: 'every', sort: 'sheet' };
+let prefs = { max: 3, ask: 'every', sort: 'urgent' };
 try { Object.assign(prefs, JSON.parse(store('ld_prefs') || '{}')); } catch (e) {}
 
 let ready = false, on = false, begun = false, t = null, gen = 0, pos = { afterPhone: null, afterRank: 0 }, sid = '', tab = '', selRow = 2, rows = [];
 let inCall = false, inbound = false, cur = null, flagAns = false, pending = null, connectedAt = 0, filt = 'all';
-let phase = 'idle', phaseAt = 0, toastT = 0, outcomes = [], detFor = '';
+let phase = 'idle', phaseAt = 0, toastT = 0, outcomes = [], detFor = '', det = null, team = null;
 
 if (!window.__conf) $('setup').classList.remove('hide');
 
-/* ---------- small UI helpers ---------- */
-const say = s => { $('msg').textContent = s; };
+/* ---------- small helpers ---------- */
+const say = s => { $('msg').textContent = s || ''; };
 function toast(s) { const el = $('toast'); el.textContent = s; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2800); }
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+const open = id => $(id).classList.remove('hide'), close = id => $(id).classList.add('hide');
+const isOpen = () => !!document.querySelector('.scrim:not(.hide)');
+
 function setPhase(p, label) {
   phase = p; phaseAt = Date.now();
-  $('state').className = 'pill ' + ({ idle: 'st-idle', dial: 'st-dial', live: 'st-live', wrap: 'st-wrap', pause: 'st-pause' }[p] || 'st-idle');
+  $('state').className = 'pill' + ({ dial: ' dial', live: ' live', pause: ' pause' }[p] || '');
   $('statet').textContent = label;
+  tick();
 }
-setInterval(() => {
-  if (phase !== 'live' && phase !== 'dial') return;
-  const from = phase === 'live' && connectedAt ? connectedAt : phaseAt;
-  const s = Math.max(0, Math.floor((Date.now() - from) / 1000));
-  $('timer').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}, 250);
+function tick() {
+  const runs = phase === 'live' || phase === 'dial';
+  $('timer').textContent = runs ? mmss(Math.max(0, Math.floor((Date.now() - (phase === 'live' && connectedAt ? connectedAt : phaseAt)) / 1000))) : '';
+  $('tsep').textContent = runs && t ? '·' : '';
+}
+setInterval(tick, 500);
 function me() {
-  $('av').textContent = agent ? ((agent.first || '?')[0] + (agent.last || '')[0] || '').toUpperCase() : '?';
+  $('av').textContent = agent ? (((agent.first || '?')[0] || '') + ((agent.last || '')[0] || '')).toUpperCase() : '?';
   $('av').title = agent ? agent.first + ' ' + agent.last + ' · ' + agent.email : 'Set up your profile';
 }
 function show() {
   $('go').disabled = !ready || !tab;
-  $('go').classList.toggle('hide', on);
+  $('go').classList.toggle('hide', on || begun);
   $('resume').classList.toggle('hide', on || !begun);
   $('stop').classList.toggle('hide', !on);
-  $('back').disabled = !begun; $('skip').disabled = !begun;
+  $('back').disabled = !begun || !ready; $('skip').disabled = !begun || !ready;
   $('redial').disabled = !t || inbound;
   $('ans').disabled = !(cur && !flagAns);
 }
+function subLine(phoneShown) {
+  const bits = [phoneShown ? '<span class="mono">' + esc(phoneShown) + '</span>' : ''];
+  if (det && det.where) bits.push(esc(det.where));
+  if (det && det.since) bits.push(esc(det.since));
+  return bits.filter(Boolean).join(' · ') || '&nbsp;';
+}
 function who() {
   const pv = !t ? rows.find(r => r.row === selRow) : null;
-  $('hero').classList.toggle('idle', !t);
   $('who').textContent = t ? t.name : (pv ? pv.name : 'Select a client');
-  $('num').textContent = t ? t.shown : (pv ? pv.shown : ' ');
-  $('meta').textContent = t ? 'Row ' + t.row + (t.list ? '  ·  ' + t.list : '') : ' ';
-  let h = '<span>Attempt</span>';
-  for (let i = 1; i <= prefs.max; i++) {
-    let c = 'dot';
-    if (t) { if (i < t.tryNo) c += ' done'; else if (i === t.tryNo) c += flagAns ? ' ans' : ' now'; }
-    h += '<span class="' + c + '"></span>';
-  }
-  $('tries').innerHTML = h;
+  $('sub').innerHTML = subLine(t ? t.shown : (pv ? pv.shown : ''));
+  if (t) {
+    $('att').textContent = 'Attempt ' + t.tryNo + ' of ' + prefs.max;
+    let h = ''; for (let i = 1; i <= prefs.max; i++) h += '<i class="' + (i < t.tryNo ? 'n' : i === t.tryNo ? 'f' : '') + '"></i>';
+    $('tries').innerHTML = h;
+  } else { $('att').textContent = ''; $('tries').innerHTML = ''; }
+  tick();
 }
 function kpi(s) {
   if (!s) return;
   $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60);
-  $('k4').textContent = s.dials ? Math.round(100 * s.answered / s.dials) + '%' : '0%';
+  $('k4').textContent = s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%';
 }
+
+/* ---------- queue ---------- */
+const due = r => r.callback && r.callback <= Date.now();
+const hm = ms => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (d.getMonth() + 1) + '/' + d.getDate(); };
 function kind(st) {
   if (/^Answered/.test(st)) return 'ans';
   if (/^Dialing/.test(st)) return 'dial';
@@ -492,32 +530,33 @@ function kind(st) {
   if (/^Skipped/.test(st)) return 'skip';
   return 'new';
 }
-function label(st, outcome) {
-  let m;
-  if (/^Answered/.test(st)) return outcome || 'Answered';
-  if (/^Dialing/.test(st)) return 'Dialing';
-  if ((m = st.match(/\((\d)\/(\d)\)/))) return 'Try ' + m[1] + '/' + m[2];
-  if (/^Done/.test(st)) return outcome && outcome !== 'No answer' ? outcome : 'No answer';
-  if (/^Bad/.test(st)) return 'Bad number';
-  if (/^Skipped/.test(st)) return 'Skipped';
-  return st || 'New';
-}
-
-/* ---------- queue ---------- */
-const due = r => r.callback && r.callback <= Date.now();
-const hm = ms => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (d.getMonth() + 1) + '/' + d.getDate(); };
 function rk(r) { if (r.dnc) return 'done'; if (r.callback) return 'cb'; return kind(r.status); }
-function blabel(r) {
-  if (r.dnc) return ['Do not call', 'b-done'];
-  if (r.callback) return due(r) ? ['Callback due', 'b-due'] : ['Callback ' + hm(r.callback), 'b-cb'];
-  const k = kind(r.status); return [label(r.status || '', r.outcome), 'b-' + k];
+function stLabel(r) {
+  if (cur && cur.t.row === r.row) return ['On call', ''];
+  if (r.dnc) return ['Do not call', 'red'];
+  if (r.callback) return due(r) ? ['Callback due', 'orange'] : ['Callback ' + hm(r.callback), ''];
+  const st = r.status || '', k = kind(st); let m;
+  if (k === 'ans') return [r.outcome && r.outcome !== 'No answer' ? r.outcome : 'Answered', 'grn'];
+  if (k === 'dial') return ['Dialing', ''];
+  if ((m = st.match(/\((\d)\/(\d)\)/))) return ['Try ' + m[1] + '/' + m[2], ''];
+  if (/^Done/.test(st)) return [r.outcome && !/^(No answer|Left voicemail)$/.test(r.outcome) ? r.outcome : 'No answer', ''];
+  if (/^Bad/.test(st)) return ['Bad number', 'red'];
+  if (k === 'skip') return ['Skipped', ''];
+  return ['New', ''];
+}
+function lapseHtml(r) {
+  if (r.days == null) return '';
+  if (r.days < 0) return '<span class="lapse crit"><span class="d">lapsed</span></span>';
+  const g = r.grace || 31, frac = Math.max(0.04, Math.min(1, 1 - r.days / g));
+  const cls = r.days <= 3 ? 'crit' : r.days <= 7 ? 'warn' : '';
+  return '<span class="lapse ' + cls + '" title="' + esc(r.urgency) + '"><span class="m"><i style="width:' + Math.round(frac * 100) + '%"></i></span><span class="d">' + r.days + 'd</span></span>';
 }
 function draw() {
   const cr = cur ? cur.t.row : (t ? t.row : 0), q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
   const cnt = { all: rows.length, todo: 0, ans: 0, done: 0 };
   rows.forEach(r => { const k = rk(r); if (k === 'ans') cnt.ans++; else if (k === 'done' || k === 'skip') cnt.done++; else cnt.todo++; });
   for (const k in cnt) $('c-' + k).textContent = cnt[k];
-  $('qcount').textContent = cnt.todo + ' left of ' + cnt.all;
+  $('qcount').textContent = rows.length || '';
   const vis = rows.filter(r => {
     const k = rk(r);
     if (filt === 'todo' && (k === 'ans' || k === 'done' || k === 'skip')) return false;
@@ -527,30 +566,54 @@ function draw() {
     return true;
   });
   $('list').innerHTML = vis.length ? vis.map(r => {
-    const k = rk(r), bl = blabel(r);
-    return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '" tabindex="0">' +
-      '<span class="i">' + r.row + '</span><span><div class="n">' + esc(r.name) + (r.kinds || []).map(k => '<span class="kd ' + kcls(k) + '">' + esc(k === 'Heart attack' ? 'Heart' : k) + '</span>').join('') +
-      '</div><div class="p">' + esc(r.shown) + (r.urgency && prefs.sort === 'urgent' ? '<span class="u">' + esc(r.urgency) + '</span>' : '') + '</div></span>' +
-      '<span class="badge ' + bl[1] + '" title="' + esc(r.status || 'New') + '">' + esc(bl[0]) + '</span></div>';
+    const [lab, cls] = stLabel(r), k = rk(r);
+    const flag = r.dnc ? '<i class="flag" style="background:var(--red)"></i>' : due(r) ? '<i class="flag" style="background:var(--orange)"></i>' : '';
+    const muted = r.dnc || k === 'done' || k === 'skip' ? ' muted' : '';
+    return '<div class="row' + (r.row === cr ? ' cur' : r.row === selRow ? ' sel' : '') + muted + '" data-row="' + r.row + '" tabindex="0">' + flag +
+      '<div class="r1"><span class="name">' + esc(r.name) + '</span><span class="st ' + cls + '">' + esc(lab) + '</span></div>' +
+      '<div class="r2"><span class="tx"><span class="mono">' + esc(r.shown) + '</span>' + (r.kinds && r.kinds.length ? ' · ' + esc(r.kinds.join(' · ')) : '') + '</span>' + lapseHtml(r) + '</div></div>';
   }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
   const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
   if (el) el.scrollIntoView({ block: 'nearest' });
 }
 
-/* ---------- client details + policies ---------- */
-function kcls(k) { return k === 'Heart attack' ? 'k-heart' : k === 'Cancer' ? 'k-cancer' : k === 'Dental' ? 'k-dental' : ''; }
+/* ---------- client details ---------- */
+function countCard(L) {
+  if (!L) return '';
+  const cls = L.days < 0 ? ' gone' : L.days <= 3 ? ' crit' : '';
+  const big = L.days < 0 ? -L.days : L.days;
+  const lbl = L.days < 0 ? 'days since <b>' + esc(L.label.replace(/ lapses?$/, '')) + ' lapsed</b>' : 'day' + (big === 1 ? '' : 's') + ' until <b>' + esc(L.label) + '</b>';
+  const g = Math.max(1, L.grace), cells = Math.min(g, 31);
+  const passed = Math.round(Math.min(g, L.passed) * cells / g);
+  let tr = ''; for (let i = 0; i < cells; i++) tr += '<i class="' + (i === cells - 1 ? 'l' : i < passed ? 'p' : i === passed ? 't' : '') + '"></i>';
+  return '<div class="top2"><span class="big mono">' + big + '</span><span class="lbl">' + lbl + '</span></div>' +
+    '<div class="track" style="grid-template-columns:repeat(' + cells + ',1fr)">' + tr + '</div>' +
+    '<div class="track-l"><span>' + (L.start ? 'Grace started ' + esc(L.start) : '') + '</span><span>' + esc(L.date) + '</span></div>';
+}
+function renderDetails() {
+  const d = det;
+  $('sub').innerHTML = subLine(t ? t.shown : ((rows.find(r => r.row === selRow) || {}).shown || ''));
+  if (!d) { $('count').classList.add('hide'); return; }
+  if (!d.policies) { $('details').innerHTML = '<div class="idle-hint">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
+  $('count').innerHTML = countCard(d.lapse); $('count').className = 'count' + (d.lapse ? (d.lapse.days < 0 ? ' gone' : d.lapse.days <= 3 ? ' crit' : '') : ' hide');
+  let h = '';
+  if (d.policies.length || d.lastPayment) {
+    h += '<div class="sec">Policies at risk</div><div class="kv">' + d.policies.map(p =>
+      '<div class="it"><span>' + esc(p.label) + '</span><span class="v">' + (p.lapse ? (p.lapsed ? 'Lapsed ' : 'Lapses ') + '<b class="mono">' + esc(p.lapse) + '</b>' : '') +
+      (p.lapse && p.premium ? ' · ' : '') + (p.premium ? '<span class="mono">' + esc(p.premium) + '</span>' : '') + '</span></div>').join('') +
+      (d.lastPayment ? '<div class="it"><span>Last payment</span><span class="v">' + esc(d.lastPayment) + '</span></div>' : '') + '</div>';
+  }
+  if (d.notes && d.notes.length) h += '<div class="sec">Previous notes</div><div class="kv note">' + d.notes.map(n =>
+    '<div class="it"><span>' + esc(n.text) + '</span><span class="v">' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</span></div>').join('') + '</div>';
+  if (d.points && d.points.length) h += '<div class="sec">Talking points</div><div class="kv">' + d.points.map(p => '<div class="it"><span>' + esc(p) + '</span></div>').join('') + '</div>';
+  if (d.extras && d.extras.length) h += '<div class="sec">More info</div><div class="kv more">' + d.extras.map(([k, v]) => '<div class="it"><span>' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') + '</div>';
+  $('details').innerHTML = h || '<div class="idle-hint">No policy details in this row.</div>';
+}
 async function loadDetails(row) {
   const key = sid + '|' + tab + '|' + row; detFor = key;
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
-  if (detFor !== key || !d) return;
-  if (!d.kinds) { $('details').innerHTML = '<div class="placeholder">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
-  let h = '<div class="sec"><h3>Policies at risk</h3>' + (d.kinds.length
-    ? '<div class="kinds">' + d.kinds.map(k => '<span class="kind ' + kcls(k) + '"><i></i>' + esc(k) + '</span>').join('') + '</div>'
-    : '<div class="placeholder" style="padding:6px 0;text-align:left">No Heart attack, Cancer or Dental policy found in this row.</div>') + '</div>';
-  if (d.notes) h += '<div class="sec"><h3>Previous notes</h3><div class="notes">' + esc(d.notes) + '</div></div>';
-  if (d.extras && d.extras.length) h += '<div class="sec"><details class="more"><summary>More info (' + d.extras.length + ')</summary><dl class="f">' +
-    d.extras.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl></details></div>';
-  $('details').innerHTML = h;
+  if (detFor !== key) return;
+  det = d; renderDetails();
 }
 
 /* ---------- campaigns & lists ---------- */
@@ -561,7 +624,7 @@ function fill(sel, items, pick) {
 async function loadSheets(pick) {
   try {
     const list = await api('sheets');
-    fill($('ss'), list.map(x => ({ v: x.id, l: x.name })), pick || store('ld_ss'));
+    fill($('ss'), list.map(x => ({ v: x.id, l: x.name.replace(/ \(home\)$/, '') })), pick || store('ld_ss'));
     await loadTabs();
   } catch (e) { say(e.message); }
 }
@@ -577,41 +640,44 @@ async function loadTabs() {
 }
 async function loadList() {
   const nt = $('tab').value;
-  if (nt !== tab) { tab = nt; selRow = 2; store('ld_tab_' + sid, tab); }
-  try { rows = await api('list', sid, tab, prefs.sort); draw(); if (rows.length && !t) { selRow = rows[0].row; draw(); who(); loadDetails(selRow); } } catch (e) { say(e.message); }
+  if (nt !== tab) { tab = nt; selRow = 0; store('ld_tab_' + sid, tab); }
+  try {
+    rows = await api('list', sid, tab, prefs.sort);
+    if (rows.length && !t && !rows.some(r => r.row === selRow)) selRow = rows[0].row;
+    draw(); if (!t) { who(); loadDetails(selRow); }
+  } catch (e) { say(e.message); }
   show();
 }
+let dueSeen = 0;
 function refresh() {
   if (tab) api('list', sid, tab, prefs.sort).then(x => {
-    rows = x; draw();
+    rows = x; draw(); if (!t && !cur) who();
     const d = rows.filter(due).length;
     if (d && d !== dueSeen && !cur) toast(d + ' callback' + (d > 1 ? 's' : '') + ' due — they\'ll be dialed next');
     dueSeen = d;
   }).catch(() => {});
 }
+setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
 
 $('ss').addEventListener('change', loadTabs);
 $('tab').addEventListener('change', loadList);
-$('sort').value = prefs.sort;
-$('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); toast(prefs.sort === 'urgent' ? 'Dialing most urgent first' : 'Dialing in sheet order'); loadList(); });
-let dueSeen = 0;
-setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
 $('q').addEventListener('input', draw);
+$('sort').value = prefs.sort;
+$('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); if (!t) selRow = 0; loadList(); });
 $('chips').addEventListener('click', e => {
-  const c = e.target.closest('.chip'); if (!c) return;
-  filt = c.dataset.f; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); draw();
+  const c = e.target.closest('button'); if (!c) return;
+  filt = c.dataset.f; document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', x === c)); draw();
 });
 $('list').addEventListener('click', e => {
-  const r = e.target.closest('.r'); if (!r) return;
+  const r = e.target.closest('.row'); if (!r) return;
   selRow = Number(r.dataset.row); draw();
-  if (!cur) { if (!on) t = null; who(); loadDetails(selRow); }
-  if (!on) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
+  if (!cur) { if (!on) t = null; det = null; who(); loadDetails(selRow); }
+  if (!on && !cur) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
 });
 
-/* ---------- modals: add sheet, settings ---------- */
-const open = id => $(id).classList.remove('hide'), close = id => $(id).classList.add('hide');
+/* ---------- add sheet / add client ---------- */
 $('addbtn').onclick = () => { open('addm'); $('addurl').focus(); };
-$('addx').onclick = () => close('addm');
+$('addx').onclick = $('addcancel').onclick = () => close('addm');
 $('addgo').onclick = async () => {
   const url = $('addurl').value.trim(); if (!url) return;
   $('addgo').disabled = true;
@@ -635,7 +701,7 @@ async function addClient(callNow) {
   try {
     const r = await api('addClient', sid, tab, c, agent);
     close('acm'); toast('Added ' + (c.name || 'client'));
-    rows = await api('list', sid, tab, prefs.sort); selRow = r.row; draw(); if (!cur) { t = null; who(); loadDetails(selRow); }
+    rows = await api('list', sid, tab, prefs.sort); selRow = r.row; draw(); if (!cur) { t = null; det = null; who(); loadDetails(selRow); }
     if (callNow && ready && !cur) $('go').onclick();
   } catch (e) { toast(e.message); }
   $('acsave').disabled = $('acdial').disabled = false;
@@ -643,27 +709,28 @@ async function addClient(callNow) {
 $('acsave').onclick = () => addClient(false);
 $('acdial').onclick = () => addClient(true);
 
+/* ---------- settings ---------- */
 function segSet(v) { document.querySelectorAll('#smax button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v)); }
 $('smax').addEventListener('click', e => { const b = e.target.closest('button'); if (b) segSet(Number(b.dataset.v)); });
 function openSettings() {
   $('sfirst').value = agent ? agent.first : ''; $('slast').value = agent ? agent.last : ''; $('semail').value = agent ? agent.email : '';
-  segSet(prefs.max); $('sask').value = prefs.ask; $('setx').classList.toggle('hide', !agent);
+  segSet(prefs.max); $('sask').value = prefs.ask; $('setx').classList.toggle('hide', !agent); $('setcancel').classList.toggle('hide', !agent);
   open('setm'); $(agent ? 'semail' : 'sfirst').focus();
   loadTeam();
 }
-let teamCfg = null;
 async function loadTeam() {
   try {
-    teamCfg = await api('team');
-    $('tagency').value = teamCfg.agency || ''; $('tmode').value = teamCfg.smsMode || 'off'; $('ttpl').value = teamCfg.smsTemplate || '';
+    team = await api('team');
+    $('tagency').value = team.agency || ''; $('tgrace').value = team.graceDays || 31; $('tmode').value = team.smsMode || 'off'; $('ttpl').value = team.smsTemplate || '';
     const nums = await api('smsNumbers');
-    $('tfrom').innerHTML = '<option value="">— choose a text-enabled number —</option>' +
-      nums.map(n => '<option value="' + esc(n.number) + '">' + esc(n.number) + (n.name ? ' · ' + esc(n.name) : '') + '</option>').join('');
-    if (teamCfg.smsFrom) $('tfrom').value = teamCfg.smsFrom;
-    if (!nums.length) $('tfrom').innerHTML = '<option value="">No text-enabled numbers in CTM</option>';
+    $('tfrom').innerHTML = nums.length ? '<option value="">Choose a text-enabled number</option>' +
+      nums.map(n => '<option value="' + esc(n.number) + '">' + esc(n.number) + (n.name ? ' · ' + esc(n.name) : '') + '</option>').join('') : '<option value="">No text-enabled numbers in CTM</option>';
+    if (team.smsFrom) $('tfrom').value = team.smsFrom;
   } catch (e) { $('tfrom').innerHTML = '<option value="">Could not load numbers</option>'; }
 }
-function teamForm() { return { agency: $('tagency').value.trim(), smsMode: $('tmode').value, smsFrom: $('tfrom').value, smsTemplate: $('ttpl').value.trim() }; }
+function teamForm() { return { agency: $('tagency').value.trim(), graceDays: $('tgrace').value.trim(), smsMode: $('tmode').value, smsFrom: $('tfrom').value, smsTemplate: $('ttpl').value.trim() }; }
+$('setbtn').onclick = openSettings; $('av').onclick = openSettings;
+$('setx').onclick = $('setcancel').onclick = () => close('setm');
 $('ttestgo').onclick = async () => {
   const to = $('ttest').value.trim(); if (to.replace(/\D/g, '').length < 10) { toast('Enter your 10-digit cell number'); return; }
   $('ttestgo').disabled = true;
@@ -671,79 +738,114 @@ $('ttestgo').onclick = async () => {
   catch (e) { toast(e.message); }
   $('ttestgo').disabled = false;
 };
-$('setbtn').onclick = openSettings;
-$('av').onclick = openSettings;
-$('setx').onclick = () => close('setm');
 $('setsave').onclick = () => {
   const email = $('semail').value.trim().toLowerCase(), first = $('sfirst').value.trim(), last = $('slast').value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !first) { toast('Enter your first name and CTM login email.'); return; }
-  const on2 = document.querySelector('#smax button.on');
-  prefs = { max: on2 ? Number(on2.dataset.v) : 3, ask: $('sask').value, sort: prefs.sort };
-  if (teamCfg) { const f = teamForm(); if (f.smsMode !== 'off' && !f.smsFrom) { toast('Choose a "Text from" number, or turn the missed-call text off.'); return; } api('saveTeam', f).catch(() => {}); }
+  const sel = document.querySelector('#smax button.on');
+  if (team) { const f = teamForm(); if (f.smsMode !== 'off' && !f.smsFrom) { toast('Choose a "Text from" number, or turn the missed-call text off.'); return; }
+    api('saveTeam', f).then(x => { team = x; $('brand').textContent = x.agency || 'Lapse Dialer'; refresh(); if (!cur) loadDetails(t ? t.row : selRow); }).catch(() => {}); }
+  prefs = { max: sel ? Number(sel.dataset.v) : 3, ask: $('sask').value, sort: prefs.sort };
   store('ld_prefs', JSON.stringify(prefs));
   const changed = !agent || agent.email !== email;
   agent = { first, last, email, session: (agent && agent.email === email && agent.session) || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)) };
   store('ld_agent', JSON.stringify(agent)); window.__agent = agent;
   close('setm'); me(); who();
-  if (changed) { toast('Logging the phone in as ' + email + '…'); setTimeout(() => location.reload(), 700); }
-  else toast('Settings saved');
+  if (changed) { toast('Logging the phone in as ' + email + '…'); setTimeout(() => location.reload(), 700); } else toast('Settings saved');
 };
+$('themebtn').onclick = () => {
+  const n = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', n); store('ld_theme', n);
+};
+
 /* ---------- dashboard ---------- */
 let drange = 'today';
+const fmt$ = n => '$' + Math.round(n).toLocaleString();
+const hmTalk = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
+function delta(cur, prev, kind) {
+  if (!prev) return '';
+  if (kind === 'pts') { const d = cur - prev; return d ? '<div class="td ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '') + d.toFixed(1) + ' pts</div>' : ''; }
+  if (kind === '$') { const d = cur - prev; return d ? '<div class="td ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '−') + fmt$(Math.abs(d)) + ' vs yesterday</div>' : ''; }
+  if (!prev) return '';
+  const p = Math.round(100 * (cur - prev) / prev); return p ? '<div class="td ' + (p > 0 ? 'up' : 'dn') + '">' + (p > 0 ? '+' : '') + p + '% vs yesterday</div>' : '';
+}
 async function loadDash() {
-  $('dbody').innerHTML = '<div class="placeholder">Loading…</div>';
-  let d; try { d = await api('dashboard', drange); } catch (e) { $('dbody').innerHTML = '<div class="placeholder">' + esc(e.message) + '</div>'; return; }
-  const T = d.total, pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
-  const card = (v, l) => '<div class="card"><b>' + v + '</b><span>' + l + '</span></div>';
-  const table = (title, list) => '<div class="sec"><h3>' + title + '</h3><div class="pwrap"><table class="dt"><thead><tr><th>' + (title === 'By agent' ? 'Agent' : 'Campaign › list') +
-    '</th><th>Dials</th><th>Contacts</th><th>Contact rate</th><th>Converted</th><th>Will pay</th><th>Callbacks</th><th>Texts</th><th>Talk min</th></tr></thead><tbody>' +
-    (list.length ? list.map((x, i) => '<tr class="' + (i === 0 && x.converted ? 'top' : '') + '"><td>' + esc(x.name) + '</td><td>' + x.dials + '</td><td>' + x.contacts + '</td><td>' + pct(x.contacts, x.dials) +
-      '</td><td>' + x.converted + '</td><td>' + x.promises + '</td><td>' + x.callbacks + '</td><td>' + x.texts + '</td><td>' + Math.round(x.talk / 60) + '</td></tr>').join('')
-      : '<tr><td colspan="9" style="text-align:center;color:var(--mut)">No dials yet</td></tr>') + '</tbody></table></div></div>';
-  $('dbody').innerHTML = '<div class="cards">' + card(T.dials, 'Dials') + card(T.contacts, 'Contacts') + card(pct(T.contacts, T.dials), 'Contact rate') + card(T.converted, 'Converted') +
-    card(T.promises, 'Will pay') + card(T.callbacks, 'Callbacks set') + card(T.texts, 'Texts sent') + card(Math.round(T.talk / 60), 'Talk minutes') + '</div>' +
-    table('By agent', d.agents) + table('By campaign', d.lists);
+  $('dbody').innerHTML = '<div class="empty">Loading…</div>';
+  let d; try { d = await api('dashboard', drange); } catch (e) { $('dbody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+  $('dsub').textContent = (d.agency ? d.agency + ' · ' : '') + 'All campaigns';
+  const T = d.total, P = d.prev, rate = x => x.dials ? 100 * x.contacts / x.dials : 0;
+  const tile = (l, v, extra) => '<div class="tile"><div class="tl">' + l + '</div><div class="tv">' + v + '</div>' + (extra || '<div class="td">&nbsp;</div>') + '</div>';
+  const avg = T.contacts ? Math.round(T.talk / T.contacts) : 0;
+  let h = '<div class="tiles">' +
+    tile('Dials', T.dials, delta(T.dials, P && P.dials)) +
+    tile('Answered', T.contacts, delta(T.contacts, P && P.contacts)) +
+    tile('Contact rate', rate(T).toFixed(1) + '%', P && P.dials ? delta(rate(T), rate(P), 'pts') : '') +
+    tile('Talk time', hmTalk(T.talk), '<div class="td">Avg ' + Math.floor(avg / 60) + 'm ' + String(avg % 60).padStart(2, '0') + 's per call</div>') +
+    tile('Converted', T.converted, '<div class="td">Payment fixed</div>') +
+    tile('Will pay', T.promises, '<div class="td">Promised to pay</div>') +
+    tile('Callbacks set', T.callbacks, '<div class="td">' + T.texts + ' missed-call texts</div>') +
+    tile('Premium saved', fmt$(T.premium) + '/mo', P ? delta(T.premium, P.premium, '$') : '') + '</div>';
+  const agentRows = d.agents.length ? d.agents.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + a.dials + '</td><td>' + a.contacts + '</td><td>' + rate(a).toFixed(1) + '%<span class="bar"><i style="width:' + Math.min(100, Math.round(rate(a) * 2)) + '%"></i></span></td><td><b>' + a.converted + '</b></td><td>' + fmt$(a.premium) + '</td><td>' + Math.round(a.talk / 60) + '</td></tr>').join('')
+    : '<tr><td colspan="7" style="text-align:center;color:var(--t3)">No dials yet</td></tr>';
+  const listRows = d.lists.length ? d.lists.map(l => '<tr><td>' + esc(l.name) + '</td><td>' + l.lists + '</td><td>' + l.dials + '</td><td>' + rate(l).toFixed(1) + '%</td><td><b>' + l.converted + '</b></td><td>' + fmt$(l.premium) + '</td></tr>').join('')
+    : '<tr><td colspan="6" style="text-align:center;color:var(--t3)">No dials yet</td></tr>';
+  h += '<div class="two"><div><div class="lab" style="margin-top:0">By agent</div><table><thead><tr><th>Agent</th><th>Dials</th><th>Answered</th><th>Contact</th><th>Converted</th><th>Saved/mo</th><th>Talk min</th></tr></thead><tbody>' + agentRows + '</tbody></table></div>' +
+    '<div><div class="lab" style="margin-top:0">By campaign</div><table><thead><tr><th>Campaign</th><th>Lists</th><th>Dials</th><th>Contact</th><th>Converted</th><th>Saved/mo</th></tr></thead><tbody>' + listRows + '</tbody></table></div></div>';
+  $('dbody').innerHTML = h;
 }
 $('dashbtn').onclick = () => { open('dashm'); loadDash(); };
 $('dashx').onclick = () => close('dashm');
 $('drange').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; drange = b.dataset.v; document.querySelectorAll('#drange button').forEach(x => x.classList.toggle('on', x === b)); loadDash(); });
 
-$('themebtn').onclick = () => {
-  const n = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', n); store('ld_theme', n);
-};
-
-/* ---------- outcome prompt ---------- */
-let outResolve = null, outPick = '', cdT = 0;
+/* ---------- outcome sheet ---------- */
+let outResolve = null, outPick = '', cdT = 0, outTouched = false;
 const isCb = () => { const o = outcomes.find(x => x.name === outPick); return !!(o && o.callback); };
-const pad = n => String(n).padStart(2, '0');
-const localIso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-
-function drawOutcomes() {
-  const cb = isCb(); $('cbbox').classList.toggle('hide', !cb); if (cb && !$('cbat').value) { const d = new Date(); d.setHours(d.getHours() + 1); $('cbat').value = localIso(d); }
-  $('ocs').innerHTML = outcomes.map((o, i) => '<button class="oc' + (o.name === outPick ? ' on' : '') + '" data-o="' + esc(o.name) + '">' + esc(o.name) +
-    '<span class="k">' + (i < 9 ? 'Key ' + (i + 1) : '') + (o.final ? '' : ' · redials') + '</span></button>').join('');
+function fillCbPickers() {
+  const days = [], now = new Date();
+  for (let i = 0; i < 14; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    days.push({ v: d.toDateString(), l: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) }); }
+  fill($('cbdate'), days);
+  const times = []; for (let m = 8 * 60; m <= 20 * 60 + 30; m += 30) { const d = new Date(2000, 0, 1, 0, m); times.push({ v: String(m), l: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }); }
+  fill($('cbtime'), times);
 }
-function stopCountdown() { clearInterval(cdT); cdT = 0; $('cd').textContent = ''; }
-let outTouched = false;
+function setCb(d) {
+  const dv = new Date(d.getFullYear(), d.getMonth(), d.getDate()).toDateString();
+  if ([...$('cbdate').options].some(o => o.value === dv)) $('cbdate').value = dv;
+  let m = d.getHours() * 60 + d.getMinutes(); m = Math.min(20 * 60 + 30, Math.max(8 * 60, Math.ceil(m / 30) * 30)); $('cbtime').value = String(m);
+}
+function cbValue() { const d = new Date($('cbdate').value); const m = Number($('cbtime').value); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return d; }
+document.querySelectorAll('#cbbox .chipb').forEach(b => b.onclick = () => {
+  outTouched = true; stopCountdown();
+  const d = new Date(); if (b.dataset.q === 'h1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } setCb(d);
+});
+function drawOutcomes() {
+  $('ocs').innerHTML = outcomes.map((o, i) => '<button class="opt' + (o.name === outPick ? ' on' : '') + '" data-o="' + esc(o.name) + '">' + esc(o.name) + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '') + '</button>').join('');
+  $('cbbox').classList.toggle('hide', !isCb());
+}
+function stopCountdown() { clearInterval(cdT); cdT = 0; $('cd').textContent = nextUpText(); }
 function startCountdown() {
   stopCountdown();
   let n = 5; const msg = () => 'Saving "No answer" in ' + n + 's — click anything to stop';
   $('cd').textContent = msg();
   cdT = setInterval(() => { n--; if (n <= 0) { stopCountdown(); saveOutcome(); } else $('cd').textContent = msg(); }, 1000);
 }
+function nextUpText() {
+  if (!t) return '';
+  const i = rows.findIndex(r => r.row === t.row);
+  const nx = rows.slice(i + 1).find(r => { const k = rk(r); return k !== 'ans' && k !== 'done' && k !== 'skip' && !(r.callback && !due(r)); });
+  return nx ? 'Next up: ' + nx.name : '';
+}
 function askOutcome(c, res, laterP) {
   return new Promise(resolve => {
     outResolve = resolve; outTouched = false; outPick = res.answered ? '' : 'No answer';
-    $('outt').textContent = 'How did the call with ' + c.t.name + ' go?';
-    const sub = r => (r.answered ? 'Talk time ' + r.talk + 's' : 'No conversation detected') + ' · attempt ' + c.t.tryNo + ' of ' + prefs.max;
-    $('outs').textContent = sub(res);
-    $('onotes').value = ''; $('cbat').value = ''; drawOutcomes(); open('outm');
+    $('outt').textContent = 'How did the call go?';
+    $('outs').textContent = c.t.name + ' · ' + c.t.shown + ' · ' + mmss(res.talk || 0);
+    $('onotes').value = ''; fillCbPickers(); const d = new Date(); d.setHours(d.getHours() + 1); setCb(d);
+    drawOutcomes(); open('outm');
     stopCountdown(); if (outPick === 'No answer') startCountdown();
     setTimeout(() => $('onotes').focus({ preventScroll: true }), 50);
-    if (laterP) laterP.then(r => {                    // CTM's real talk time: correct the suggestion if the agent hasn't acted yet
+    if (laterP) laterP.then(r => {          // CTM's real talk time: correct the suggestion if the agent hasn't acted yet
       if (!r || outResolve !== resolve || outTouched || flagAns) return;
-      $('outs').textContent = sub(r);
+      $('outs').textContent = c.t.name + ' · ' + c.t.shown + ' · ' + mmss(r.talk || 0);
       if (!r.answered && outPick !== 'No answer') { outPick = 'No answer'; drawOutcomes(); startCountdown(); }
       else if (r.answered && outPick === 'No answer') { stopCountdown(); outPick = ''; drawOutcomes(); }
     });
@@ -752,25 +854,25 @@ function askOutcome(c, res, laterP) {
 function saveOutcome() {
   if (!outPick) { toast('Pick an outcome first'); return; }
   let callbackAt = null;
-  if (isCb()) { const v = $('cbat').value; if (!v) { toast('Pick a callback time'); return; } callbackAt = new Date(v).toISOString(); }
+  if (isCb()) { const d = cbValue(); if (d < new Date(Date.now() - 60000)) { toast('Pick a time in the future'); return; } callbackAt = d.toISOString(); }
   stopCountdown(); close('outm');
   const r = outResolve; outResolve = null;
   if (r) r({ outcome: outPick, notes: $('onotes').value, callbackAt: callbackAt });
 }
-$('ocs').addEventListener('click', e => { const b = e.target.closest('.oc'); if (!b) return; stopCountdown(); outPick = b.dataset.o; drawOutcomes(); });
-$('cbq').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  const d = new Date();
-  if (b.dataset.h) d.setHours(d.getHours() + Number(b.dataset.h));
-  else { d.setDate(d.getDate() + 1); d.setHours(Number(b.dataset.t), 0, 0, 0); }
-  $('cbat').value = localIso(d);
-});
+function cancelOutcome() { stopCountdown(); close('outm'); const r = outResolve; outResolve = null; if (r) r({ cancel: true }); }
+$('ocs').addEventListener('click', e => { const b = e.target.closest('.opt'); if (!b) return; outTouched = true; stopCountdown(); outPick = b.dataset.o; drawOutcomes(); });
 $('outm').addEventListener('pointerdown', () => { outTouched = true; stopCountdown(); });
 $('onotes').addEventListener('input', () => { outTouched = true; stopCountdown(); });
-$('osave').onclick = saveOutcome;
+$('osave').onclick = saveOutcome; $('ocancel').onclick = cancelOutcome; $('outx').onclick = cancelOutcome;
 $('outm').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); cancelOutcome(); return; }
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveOutcome(); return; }
-  if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && /^[1-9]$/.test(e.key) && outcomes[Number(e.key) - 1]) { stopCountdown(); outPick = outcomes[Number(e.key) - 1].name; drawOutcomes(); }
+  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && /^[1-9]$/.test(e.key) && outcomes[Number(e.key) - 1]) { outTouched = true; stopCountdown(); outPick = outcomes[Number(e.key) - 1].name; drawOutcomes(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  ['dashm', 'addm', 'acm'].forEach(id => { if (!$(id).classList.contains('hide')) close(id); });
+  if (!$('setm').classList.contains('hide') && agent) close('setm');
 });
 
 /* ---------- start-up ---------- */
@@ -778,15 +880,16 @@ me(); who();
 if (window.__conf) {
   api('stats', agent).then(kpi).catch(() => {});
   api('outcomes').then(o => { outcomes = o || []; }).catch(() => {});
+  api('team').then(x => { team = x; if (x && x.agency) $('brand').textContent = x.agency; }).catch(() => {});
   loadSheets();
   if (!agent) openSettings();
 }
 
 /* ---------- CTM phone ---------- */
-function pstat(text, cls) { $('ps').textContent = text; $('pstat').className = 'pill' + (cls ? ' ' + cls : ''); }
+function pstat(text, cls) { $('ps').textContent = text; $('pstat').className = 'ready' + (cls ? ' ' + cls : ''); }
 phone.addEventListener('ctm:ready', () => { ready = true; pstat('Phone ready', 'ok'); show(); });
 phone.addEventListener('ctm:status', e => { if (e.detail && e.detail.status && ready) pstat('Phone: ' + e.detail.status, 'ok'); });
-phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('Check your CTM login email in Settings (⚙).'); show(); });
+phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('Check your CTM login email in Settings.'); show(); });
 phone.addEventListener('ctm:requiresToken', () => boot());
 phone.addEventListener('ctm:incomingCall', () => {
   inbound = true; inCall = true;
@@ -794,8 +897,8 @@ phone.addEventListener('ctm:incomingCall', () => {
   else if (on) { on = false; say('Incoming call — dialing will pause after this call.'); }
   setPhase('live', 'Inbound call'); show(); toast('Incoming call');
 });
-phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say('Ringing ' + cur.t.name + '…'); } });
-phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say('Connected with ' + cur.t.name + '.'); } });
+phone.addEventListener('ctm:connecting', () => { inCall = true; if (cur) { setPhase('dial', 'Ringing'); say(''); } });
+phone.addEventListener('ctm:start', () => { inCall = true; connectedAt = Date.now(); if (cur) { setPhase('live', 'Live call'); say(''); } });
 phone.addEventListener('ctm:live-activity', () => { inCall = true; });
 phone.addEventListener('ctm:end-activity', () => ended());
 phone.addEventListener('ctm:failed', () => ended());
@@ -814,11 +917,11 @@ setTimeout(() => {
   if (ready || !window.__conf || !agent) return;
   if (!window.__ctmLogin) { pstat('Phone did not start', 'bad'); say('Reload this tab.'); }
   else if (window.__ctmLogin !== 'error') { pstat('Microphone needed', 'bad'); say('Allow the microphone: click the icon left of the address bar, set Microphone to Allow, then reload.'); }
-  else $('pstat').className = 'pill bad';
+  else $('pstat').className = 'ready bad';
 }, 25000);
 
 /* ---------- controls ---------- */
-function pause() { on = false; show(); if (cur) say('Paused. Finish this call — nothing new will be dialed.'); else { setPhase('pause', 'Paused'); say('Paused.'); } }
+function pause() { on = false; show(); if (cur) say('Paused — finish this call; nothing new will be dialed.'); else { setPhase('pause', 'Paused'); say(''); } }
 $('go').onclick = () => {
   if (!ready || !tab) return;
   on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); next(g, true);
@@ -826,10 +929,11 @@ $('go').onclick = () => {
 $('stop').onclick = pause;
 $('resume').onclick = () => {
   if (inbound) { toast('Finish the inbound call first'); return; }
+  if (!ready) return;
   on = true; show();
-  if (cur) { say('Resumed. Continues when this call ends.'); return; }
+  if (cur) { say('Resumed — continues when this call ends.'); return; }
   const g = ++gen, p = pending; pending = null;
-  if (p === 'redial' && t) redialSame(g); else next(g, false);
+  if (p === 'redial' && t) redialSame(g); else next(g, !t && rows.some(r => r.row === selRow) && !pos.afterPhone);
 };
 $('back').onclick = async () => {
   const g = ++gen; on = true; begun = true; pending = null;
@@ -839,10 +943,10 @@ $('back').onclick = async () => {
   if (g !== gen) return;
   if (!p) { toast('Already at the top of the list'); return; }
   if (p.busy) { toast(p.name + ' is being called by ' + p.busy); return; }
-  t = p; pos = { afterPhone: t.phone, afterRank: t.rank }; who(); loadDetails(t.row); if (await idle(g)) dial(g);
+  t = p; pos = { afterPhone: t.phone, afterRank: t.rank }; det = null; who(); loadDetails(t.row); if (await idle(g)) dial(g);
 };
 $('skip').onclick = () => {
-  if (!t) return;
+  if (!t) { $('resume').onclick(); return; }
   const g = ++gen, s = t; if (!s.callback) pos = { afterPhone: s.phone, afterRank: s.rank }; on = true; pending = null; hangupNow(); show();
   api('skip', s, agent).then(refresh).catch(() => {});
   next(g, false);
@@ -851,7 +955,7 @@ $('redial').onclick = () => { if (!t) return; const g = ++gen; on = true; begun 
 $('ans').onclick = () => { if (!cur) return; flagAns = true; show(); who(); toast('Marked answered — you\'ll pick the outcome when the call ends'); };
 document.addEventListener('mouseup', e => { const b = e.target && e.target.closest && e.target.closest('button'); if (b) b.blur(); });
 document.addEventListener('keydown', e => {
-  if (document.querySelector('.scrim:not(.hide)')) return;          // a dialog is open
+  if (isOpen()) return;
   const el = e.target;
   if ((el && el.closest && el.closest('input, select, textarea')) || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
@@ -886,10 +990,10 @@ async function next(g, force) {
       toast(n.busy ? n.name + ' is being called by ' + n.busy : n.name + ' is on the Do Not Call list');
       pos = { afterPhone: null, afterRank: Math.max(0, rows.findIndex(r => r.row === selRow)) + 1 }; return next(g, false);
     }
-    if (!n) { on = false; t = null; who(); show(); refresh(); setPhase('idle', 'List complete'); say('You reached the end of this list.'); toast('List complete'); return; }
+    if (!n) { on = false; t = null; det = null; who(); show(); refresh(); setPhase('idle', 'List complete'); say('You reached the end of this list.'); toast('List complete'); return; }
     t = n; if (!t.callback) pos = { afterPhone: t.phone, afterRank: t.rank };
     if (t.callback) toast('Callback: ' + t.name);
-    who(); loadDetails(t.row); dial(g);
+    det = null; who(); loadDetails(t.row); dial(g);
   } catch (e) { on = false; show(); say('Error: ' + e.message); }
 }
 async function redialSame(g) {
@@ -904,21 +1008,20 @@ async function dial(g) {
   // Dial first; the sheet bookkeeping runs in the background.
   const logP = api('dialing', t, agent).then(r => (r && r.ok ? r.logRow : null)).catch(() => null);
   cur = { g: g, t: t, at: Date.now(), logP: logP };
-  selRow = t.row; show();
-  setPhase('dial', 'Dialing'); $('timer').textContent = '0:00';
-  say('Dialing ' + t.name + ' — attempt ' + t.tryNo + ' of ' + prefs.max + '.');
+  selRow = t.row; show(); draw();
+  setPhase('dial', 'Dialing'); say('');
   try { phone.call('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
   logP.then(refresh);
 }
 async function ended() {
   inCall = false;
-  if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended. Press Resume to keep dialing.'); return; }
+  if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
   inbound = false;
   const c = cur; cur = null; show();
   if (!c || c.g !== gen) return;
   const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
   const lastTry = c.t.tryNo >= prefs.max;
-  setPhase('wrap', 'Wrap-up'); say('Call ended.');
+  setPhase('idle', 'Wrap-up'); say('');
   // Save the call in the background; CTM's own talk time arrives a moment later.
   const endP = c.logP.then(lr => api('end', c.t, c.at, measured, lr, prefs.max, agent, prefs.ask)).catch(() => null);
   endP.then(r => { if (r) kpi(r.stats); });
@@ -930,16 +1033,19 @@ async function ended() {
 
   if (ask && outcomes.length) {
     const pick = await askOutcome(c, quick, endP);
+    if (pick.cancel) {                               // no outcome recorded: pause so nothing is dialed by surprise
+      on = false; pending = lastTry ? 'next' : 'redial'; show(); setPhase('pause', 'Paused'); say('No outcome saved. Press Resume to continue.');
+      api('release', c.t).catch(() => {}); refresh(); return;
+    }
     const o = outcomes.find(x => x.name === pick.outcome) || { final: true };
     action = o.final || lastTry ? 'next' : 'redial';
     text = pick.outcome;
     if (o.callback) action = 'next';
     saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent, { callbackAt: pick.callbackAt }));
-    if (o.move) {                                   // converted: rows move to the Converted tab — wait so the list lines up
+    if (o.move) {                                   // payment fixed: rows move to the Converted tab — wait so the list lines up
       say('Moving ' + c.t.name + ' to Converted…');
-      try { const r = await saveP; kpi(r.stats); }
+      try { const r = await saveP; kpi(r.stats); toast(c.t.name + ' moved to Converted' + (r.premium ? ' · $' + r.premium.toFixed(2) + '/mo saved' : '')); }
       catch (e) { say('Error: ' + e.message); }
-      toast(c.t.name + ' moved to Converted');
       if (t && t.row === c.t.row) t = null;
     } else saveP.then(r => { if (r) kpi(r.stats); refresh(); if (c.t.row === selRow && !cur) loadDetails(c.t.row); }).catch(() => {});
   } else {
@@ -951,8 +1057,8 @@ async function ended() {
   if (c.g !== gen) return;
   if (!on) { pending = action; show(); setPhase('pause', 'Paused'); say(text + '. Press Resume to continue.'); return; }
   if (action === 'redial' && !t) action = 'next';
-  setPhase('wrap', action === 'redial' ? 'Redialing' : 'Next client');
-  say(text + (action === 'redial' ? ' — calling again…' : ' — next client…'));
+  setPhase('idle', action === 'redial' ? 'Redialing' : 'Next client');
+  say(text + (action === 'redial' ? ' — calling again…' : ''));
   await sleep(GAP);
   if (c.g !== gen || !on) { pending = action; show(); return; }
   if (action === 'redial') redialSame(c.g); else next(c.g, false);
