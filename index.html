@@ -338,7 +338,7 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .box .n p{margin:0;font-size:13px;line-height:1.45}.box .n small{color:var(--t3);font-size:11.5px}
 .box.notes{max-height:260px;overflow:auto}.muted-s{color:var(--t3);font-size:12.5px;line-height:1.5}.warn{color:var(--orange)}
 .box .aisum{margin:0;padding:2px 0 0 16px;border:0;background:none;font-size:13px;line-height:1.5}.sumbox{border-color:rgba(240,164,58,.35);background:rgba(240,164,58,.06)}
-.pt b.rn{cursor:pointer}.pt b.rn:hover{text-decoration:underline dotted;text-underline-offset:3px}.box .pcards{margin:0;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}.box .pcard .ps{gap:6px}.box .pcard .ps b{font-size:12.5px}.box .pcard .pt b{font-size:14px}.box .pcard{padding:10px 12px}
+.pt b.rn{cursor:pointer}.pt b.rn:hover{text-decoration:underline dotted;text-underline-offset:3px}.box .pcards{margin:0;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}.box .pcard .ps{grid-template-columns:1fr 1fr;gap:7px 10px}.box .pcard .ps>div:nth-child(3){grid-column:1/-1}.box .pcard .ps small{white-space:nowrap}.box .pcard .ps b{font-size:12.5px}.box .pcard .pt b{font-size:14px}.box .pcard{padding:10px 12px}
 </style>
 </head>
 <body>
@@ -654,11 +654,10 @@ function renderDetails() {
     .concat([['Last payment', esc(d.lastPayment || '')]]));
   const extras = (d.extras || []).filter(([k, v]) => /[a-z0-9]/i.test(String(k)) && String(v).trim() !== '' && !/^(false|true|-|–)$/i.test(String(v).trim()));
   const sheetNotes = (d.notes || []).map(n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
-  let h = '<div class="dgrid">' + box('Summary', T.summary, 'sumbox') + box('At risk', risk) + box('Client', T.contact) + '</div>';
+  let h = '<div class="dgrid">' + box('At risk', risk) + box('Client', T.contact) + box('Notes', (sheetNotes + T.notes) || (tld && tld.client ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
   if (T.policies) h += box('Policies in TLD', T.policies, 'wide');
   h += '<div class="dgrid">' +
     box('Talking points', (d.points || []).map(p => '<div class="n"><p>' + esc(p) + '</p></div>').join('')) +
-    box('Notes', sheetNotes + T.notes, 'notes') +
     box('Call history', histHtml()) +
     box('More info', kvRows(extras.map(([k, v]) => [esc(k), esc(v)]))) + '</div>';
   el.innerHTML = h;
@@ -681,7 +680,7 @@ const niceDate = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}
 const cleanName = s => String(s || '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/, '').trim();
 function tldParts() {
   const x = tld, P = { contact: '', summary: '', policies: '', notes: '' };
-  if (!x || x.off) { if (x && x.off) P.summary = '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys) to see the client\'s CRM details here.</div>'; return P; }
+  if (!x || x.off) return P;
   if (x.loading) { P.contact = '<div class="muted-s">Looking up TLD…</div>'; return P; }
   if (x.error) { P.contact = '<div class="muted-s">' + esc(x.error) + '</div>'; return P; }
   if (!x.client) { P.contact = '<div class="muted-s">This phone number isn\'t in TLD.</div>'; return P; }
@@ -708,7 +707,7 @@ function tldParts() {
   else P.summary = '<div class="muted-s" style="margin-bottom:6px">No summary came back. Newest notes:</div>' +
     x.notes.slice(0, 2).map(n => '<div class="n"><p>' + esc(n.text.slice(0, 220)) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
   const noteRow = n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>';
-  if (x.notes.length) P.notes = x.notes.slice(0, 3).map(noteRow).join('') + (x.notes.length > 3 ? '<details class="allnotes"><summary>' + (x.notes.length - 3) + ' more TLD notes</summary>' + x.notes.slice(3).map(noteRow).join('') + '</details>' : '');
+  if (x.notes.length) P.notes = x.notes.slice(0, 4).map(noteRow).join('') + (x.notes.length > 4 ? '<details class="allnotes"><summary>' + (x.notes.length - 4) + ' more notes</summary>' + x.notes.slice(4).map(noteRow).join('') + '</details>' : '');
   return P;
 }
 let tldOff = false, tldSum = null;
@@ -720,7 +719,7 @@ async function loadTld(phoneShown) {
   if (tldFor !== key) return;
   if (x && x.off) tldOff = true;
   tld = x; paintTld();
-  if (x && x.ai && x.notes && x.notes.length) {
+  if (false) {
     tldSum = { loading: true };
     let s; try { s = await api('tldSummary', phoneShown); } catch (e) { s = { error: e.message }; }
     if (tldFor !== key) return;
