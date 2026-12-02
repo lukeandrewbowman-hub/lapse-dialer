@@ -178,6 +178,23 @@ function api(fn) {
   .details { flex:1; overflow-y:auto; padding:14px 20px; display:grid; gap:16px; align-content:start; }
   .sec h3 { margin:0 0 8px; font-size:11.5px; font-weight:600; color:var(--mut); text-transform:none; letter-spacing:.01em; display:flex; gap:8px; align-items:center; }
   .sec h3 .cnt { background:var(--red-l); color:var(--red); border-radius:999px; padding:1px 7px; font-size:11px; }
+  .b-cb { background:var(--blue-l); color:var(--blue); } .b-due { background:var(--amber-l); color:var(--amber); }
+  .r .u { color:var(--faint); margin-left:6px; font-size:11px; white-space:nowrap; }
+  .r .p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .qrow { display:grid; grid-template-columns:1fr auto; gap:6px; }
+  .qrow select { border:1px solid var(--line); background:var(--panel); color:var(--ink2); border-radius:8px; padding:0 8px; font:12px Inter,sans-serif; }
+  .modal { max-height:92vh; display:flex; flex-direction:column; } .mb { overflow-y:auto; }
+  .divider { border-top:1px solid var(--line); margin:4px 0 0; padding-top:12px; font-size:12px; font-weight:700; color:var(--ink); }
+  .quick { display:flex; gap:6px; flex-wrap:wrap; }
+  .quick button { border:1px solid var(--line); background:var(--panel); border-radius:7px; padding:6px 10px; font-size:12px; font-weight:600; color:var(--ink2); }
+  .quick button:hover { border-color:var(--brand); color:var(--brand); }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--panel2); }
+  .card b { display:block; font-size:22px; font-variant-numeric:tabular-nums; } .card span { font-size:11.5px; color:var(--mut); }
+  table.dt { width:100%; border-collapse:collapse; font-size:13px; }
+  .dt th { text-align:right; font-size:11px; color:var(--mut); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .dt td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .dt th:first-child, .dt td:first-child { text-align:left; } .dt tr.top td { font-weight:700; }
   .kinds { display:flex; gap:10px; flex-wrap:wrap; }
   .kind { display:flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; font-weight:700; font-size:15px; border:1px solid; }
   .kind i { width:10px; height:10px; border-radius:50%; background:currentColor; }
@@ -274,6 +291,7 @@ function api(fn) {
   <div class="pick"><label for="ss">Campaign</label><select id="ss"></select></div>
   <div class="pick"><label for="tab">List</label><select id="tab"></select></div>
   <button class="ghost" id="addbtn">＋ Add sheet</button>
+  <button class="ghost" id="dashbtn">Dashboard</button>
   <div class="kpis">
     <div class="kpi"><b id="k1">0</b><span>Dials today</span></div>
     <div class="kpi"><b id="k2">0</b><span>Answered</span></div>
@@ -290,7 +308,8 @@ function api(fn) {
   <section class="panel">
     <div class="ph"><h2>Call queue <span class="sub" id="qcount" style="font-weight:400;margin-left:6px"></span></h2><button class="addc" id="addcbtn">＋ Add client</button></div>
     <div class="qtools">
-      <input class="search" id="q" placeholder="Search name or number" autocomplete="off">
+      <div class="qrow"><input class="search" id="q" placeholder="Search" autocomplete="off">
+        <select id="sort" title="Dialing order"><option value="sheet">Sheet order</option><option value="urgent">Most urgent first</option></select></div>
       <div class="chips" id="chips">
         <button class="chip on" data-f="all">All<b id="c-all">0</b></button>
         <button class="chip" data-f="todo">To call<b id="c-todo">0</b></button>
@@ -343,6 +362,9 @@ function api(fn) {
   <div class="mh"><h3 id="outt">Call outcome</h3><p id="outs"></p></div>
   <div class="mb">
     <div class="ocs" id="ocs"></div>
+    <div id="cbbox" class="hide lab">When should we call back?
+      <div class="quick" id="cbq"><button data-h="1">In 1 hour</button><button data-h="3">In 3 hours</button><button data-t="9">Tomorrow 9 AM</button><button data-t="13">Tomorrow 1 PM</button><button data-t="17">Tomorrow 5 PM</button></div>
+      <input class="inp" type="datetime-local" id="cbat"></div>
     <label class="lab">Call notes <small>Saved to the sheet and the Dial Log</small><textarea id="onotes" placeholder="What happened, next steps, payment details…"></textarea></label>
   </div>
   <div class="mf"><span id="cd"></span><button class="btn primary" id="osave" style="font-size:13px;padding:9px 18px">Save &amp; continue <kbd style="color:#ccfbf1;border-color:#5eead4">Enter</kbd></button></div>
@@ -374,8 +396,25 @@ function api(fn) {
       <div class="seg" id="smax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
     <label class="lab">Ask for an outcome
       <select class="sel" id="sask"><option value="every">After every call (no-answers auto-save in 5 s)</option><option value="connected">Only after answered calls and the last attempt</option></select></label>
+    <div class="divider">Team settings <small style="font-weight:400;color:var(--mut)">— apply to everyone using the dialer</small></div>
+    <label class="lab">Agency name <small>Used in the missed-call text</small><input class="inp" id="tagency"></label>
+    <div class="two">
+      <label class="lab">Missed-call text<select class="sel" id="tmode"><option value="off">Off</option><option value="last">After the last attempt</option><option value="every">After every missed call</option></select></label>
+      <label class="lab">Text from<select class="sel" id="tfrom"><option value="">Loading numbers…</option></select></label>
+    </div>
+    <label class="lab">Message <small>{first} {agent} {agency} {policies} {callback} fill in automatically</small><textarea id="ttpl" style="min-height:70px"></textarea></label>
+    <div class="lab">Send a test text to your cell
+      <div style="display:flex;gap:8px"><input class="inp" id="ttest" inputmode="tel" placeholder="(555) 555-5555"><button class="btn" id="ttestgo" style="white-space:nowrap">Send test</button></div></div>
   </div>
   <div class="mf"><button class="btn" id="setx">Cancel</button><button class="btn primary" id="setsave" style="font-size:13px;padding:9px 18px">Save</button></div>
+</div></div>
+
+<!-- dashboard -->
+<div class="scrim hide" id="dashm"><div class="modal" style="width:min(980px,100%)">
+  <div class="mh" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><h3>Team dashboard</h3><p>From the Dial Log — every dial by every agent.</p></div>
+    <div class="seg" id="drange" style="width:280px"><button data-v="today" class="on">Today</button><button data-v="week">This week</button><button data-v="month">This month</button></div></div>
+  <div class="mb" id="dbody"><div class="placeholder">Loading…</div></div>
+  <div class="mf"><button class="btn" id="dashx">Close</button></div>
 </div></div>
 
 <div id="toast"></div>
@@ -390,10 +429,10 @@ const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) 
 const phone = $('phone');
 
 let agent = window.__agent || null;
-let prefs = { max: 3, ask: 'every' };
+let prefs = { max: 3, ask: 'every', sort: 'sheet' };
 try { Object.assign(prefs, JSON.parse(store('ld_prefs') || '{}')); } catch (e) {}
 
-let ready = false, on = false, begun = false, t = null, gen = 0, cursor = 2, sid = '', tab = '', selRow = 2, rows = [];
+let ready = false, on = false, begun = false, t = null, gen = 0, pos = { afterPhone: null, afterRank: 0 }, sid = '', tab = '', selRow = 2, rows = [];
 let inCall = false, inbound = false, cur = null, flagAns = false, pending = null, connectedAt = 0, filt = 'all';
 let phase = 'idle', phaseAt = 0, toastT = 0, outcomes = [], detFor = '';
 
@@ -465,14 +504,22 @@ function label(st, outcome) {
 }
 
 /* ---------- queue ---------- */
+const due = r => r.callback && r.callback <= Date.now();
+const hm = ms => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (d.getMonth() + 1) + '/' + d.getDate(); };
+function rk(r) { if (r.dnc) return 'done'; if (r.callback) return 'cb'; return kind(r.status); }
+function blabel(r) {
+  if (r.dnc) return ['Do not call', 'b-done'];
+  if (r.callback) return due(r) ? ['Callback due', 'b-due'] : ['Callback ' + hm(r.callback), 'b-cb'];
+  const k = kind(r.status); return [label(r.status || '', r.outcome), 'b-' + k];
+}
 function draw() {
   const cr = cur ? cur.t.row : (t ? t.row : 0), q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
   const cnt = { all: rows.length, todo: 0, ans: 0, done: 0 };
-  rows.forEach(r => { const k = kind(r.status); if (k === 'ans') cnt.ans++; else if (k === 'done' || k === 'skip') cnt.done++; else cnt.todo++; });
+  rows.forEach(r => { const k = rk(r); if (k === 'ans') cnt.ans++; else if (k === 'done' || k === 'skip') cnt.done++; else cnt.todo++; });
   for (const k in cnt) $('c-' + k).textContent = cnt[k];
   $('qcount').textContent = cnt.todo + ' left of ' + cnt.all;
   const vis = rows.filter(r => {
-    const k = kind(r.status);
+    const k = rk(r);
     if (filt === 'todo' && (k === 'ans' || k === 'done' || k === 'skip')) return false;
     if (filt === 'ans' && k !== 'ans') return false;
     if (filt === 'done' && !(k === 'done' || k === 'skip')) return false;
@@ -480,11 +527,11 @@ function draw() {
     return true;
   });
   $('list').innerHTML = vis.length ? vis.map(r => {
-    const k = kind(r.status);
+    const k = rk(r), bl = blabel(r);
     return '<div class="r' + (r.row === selRow ? ' sel' : '') + (r.row === cr ? ' cur' : '') + '" data-row="' + r.row + '" tabindex="0">' +
       '<span class="i">' + r.row + '</span><span><div class="n">' + esc(r.name) + (r.kinds || []).map(k => '<span class="kd ' + kcls(k) + '">' + esc(k === 'Heart attack' ? 'Heart' : k) + '</span>').join('') +
-      '</div><div class="p">' + esc(r.shown) + '</div></span>' +
-      '<span class="badge b-' + k + '" title="' + esc(r.status || 'New') + '">' + esc(label(r.status || '', r.outcome)) + '</span></div>';
+      '</div><div class="p">' + esc(r.shown) + (r.urgency && prefs.sort === 'urgent' ? '<span class="u">' + esc(r.urgency) + '</span>' : '') + '</div></span>' +
+      '<span class="badge ' + bl[1] + '" title="' + esc(r.status || 'New') + '">' + esc(bl[0]) + '</span></div>';
   }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
   const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
   if (el) el.scrollIntoView({ block: 'nearest' });
@@ -531,13 +578,24 @@ async function loadTabs() {
 async function loadList() {
   const nt = $('tab').value;
   if (nt !== tab) { tab = nt; selRow = 2; store('ld_tab_' + sid, tab); }
-  try { rows = await api('list', sid, tab); draw(); if (rows.length && !t) { selRow = rows[0].row; draw(); who(); loadDetails(selRow); } } catch (e) { say(e.message); }
+  try { rows = await api('list', sid, tab, prefs.sort); draw(); if (rows.length && !t) { selRow = rows[0].row; draw(); who(); loadDetails(selRow); } } catch (e) { say(e.message); }
   show();
 }
-function refresh() { if (tab) api('list', sid, tab).then(x => { rows = x; draw(); }).catch(() => {}); }
+function refresh() {
+  if (tab) api('list', sid, tab, prefs.sort).then(x => {
+    rows = x; draw();
+    const d = rows.filter(due).length;
+    if (d && d !== dueSeen && !cur) toast(d + ' callback' + (d > 1 ? 's' : '') + ' due — they\'ll be dialed next');
+    dueSeen = d;
+  }).catch(() => {});
+}
 
 $('ss').addEventListener('change', loadTabs);
 $('tab').addEventListener('change', loadList);
+$('sort').value = prefs.sort;
+$('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); toast(prefs.sort === 'urgent' ? 'Dialing most urgent first' : 'Dialing in sheet order'); loadList(); });
+let dueSeen = 0;
+setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
 $('q').addEventListener('input', draw);
 $('chips').addEventListener('click', e => {
   const c = e.target.closest('.chip'); if (!c) return;
@@ -577,7 +635,7 @@ async function addClient(callNow) {
   try {
     const r = await api('addClient', sid, tab, c, agent);
     close('acm'); toast('Added ' + (c.name || 'client'));
-    rows = await api('list', sid, tab); selRow = r.row; draw(); if (!cur) { t = null; who(); loadDetails(selRow); }
+    rows = await api('list', sid, tab, prefs.sort); selRow = r.row; draw(); if (!cur) { t = null; who(); loadDetails(selRow); }
     if (callNow && ready && !cur) $('go').onclick();
   } catch (e) { toast(e.message); }
   $('acsave').disabled = $('acdial').disabled = false;
@@ -591,7 +649,28 @@ function openSettings() {
   $('sfirst').value = agent ? agent.first : ''; $('slast').value = agent ? agent.last : ''; $('semail').value = agent ? agent.email : '';
   segSet(prefs.max); $('sask').value = prefs.ask; $('setx').classList.toggle('hide', !agent);
   open('setm'); $(agent ? 'semail' : 'sfirst').focus();
+  loadTeam();
 }
+let teamCfg = null;
+async function loadTeam() {
+  try {
+    teamCfg = await api('team');
+    $('tagency').value = teamCfg.agency || ''; $('tmode').value = teamCfg.smsMode || 'off'; $('ttpl').value = teamCfg.smsTemplate || '';
+    const nums = await api('smsNumbers');
+    $('tfrom').innerHTML = '<option value="">— choose a text-enabled number —</option>' +
+      nums.map(n => '<option value="' + esc(n.number) + '">' + esc(n.number) + (n.name ? ' · ' + esc(n.name) : '') + '</option>').join('');
+    if (teamCfg.smsFrom) $('tfrom').value = teamCfg.smsFrom;
+    if (!nums.length) $('tfrom').innerHTML = '<option value="">No text-enabled numbers in CTM</option>';
+  } catch (e) { $('tfrom').innerHTML = '<option value="">Could not load numbers</option>'; }
+}
+function teamForm() { return { agency: $('tagency').value.trim(), smsMode: $('tmode').value, smsFrom: $('tfrom').value, smsTemplate: $('ttpl').value.trim() }; }
+$('ttestgo').onclick = async () => {
+  const to = $('ttest').value.trim(); if (to.replace(/\D/g, '').length < 10) { toast('Enter your 10-digit cell number'); return; }
+  $('ttestgo').disabled = true;
+  try { await api('saveTeam', teamForm()); const r = await api('testText', to, agent); toast(r.ok ? 'Test text sent — check your phone' : 'CTM did not send it: ' + (r.why || r.code)); }
+  catch (e) { toast(e.message); }
+  $('ttestgo').disabled = false;
+};
 $('setbtn').onclick = openSettings;
 $('av').onclick = openSettings;
 $('setx').onclick = () => close('setm');
@@ -599,7 +678,8 @@ $('setsave').onclick = () => {
   const email = $('semail').value.trim().toLowerCase(), first = $('sfirst').value.trim(), last = $('slast').value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !first) { toast('Enter your first name and CTM login email.'); return; }
   const on2 = document.querySelector('#smax button.on');
-  prefs = { max: on2 ? Number(on2.dataset.v) : 3, ask: $('sask').value };
+  prefs = { max: on2 ? Number(on2.dataset.v) : 3, ask: $('sask').value, sort: prefs.sort };
+  if (teamCfg) { const f = teamForm(); if (f.smsMode !== 'off' && !f.smsFrom) { toast('Choose a "Text from" number, or turn the missed-call text off.'); return; } api('saveTeam', f).catch(() => {}); }
   store('ld_prefs', JSON.stringify(prefs));
   const changed = !agent || agent.email !== email;
   agent = { first, last, email, session: (agent && agent.email === email && agent.session) || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)) };
@@ -608,6 +688,26 @@ $('setsave').onclick = () => {
   if (changed) { toast('Logging the phone in as ' + email + '…'); setTimeout(() => location.reload(), 700); }
   else toast('Settings saved');
 };
+/* ---------- dashboard ---------- */
+let drange = 'today';
+async function loadDash() {
+  $('dbody').innerHTML = '<div class="placeholder">Loading…</div>';
+  let d; try { d = await api('dashboard', drange); } catch (e) { $('dbody').innerHTML = '<div class="placeholder">' + esc(e.message) + '</div>'; return; }
+  const T = d.total, pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+  const card = (v, l) => '<div class="card"><b>' + v + '</b><span>' + l + '</span></div>';
+  const table = (title, list) => '<div class="sec"><h3>' + title + '</h3><div class="pwrap"><table class="dt"><thead><tr><th>' + (title === 'By agent' ? 'Agent' : 'Campaign › list') +
+    '</th><th>Dials</th><th>Contacts</th><th>Contact rate</th><th>Converted</th><th>Will pay</th><th>Callbacks</th><th>Texts</th><th>Talk min</th></tr></thead><tbody>' +
+    (list.length ? list.map((x, i) => '<tr class="' + (i === 0 && x.converted ? 'top' : '') + '"><td>' + esc(x.name) + '</td><td>' + x.dials + '</td><td>' + x.contacts + '</td><td>' + pct(x.contacts, x.dials) +
+      '</td><td>' + x.converted + '</td><td>' + x.promises + '</td><td>' + x.callbacks + '</td><td>' + x.texts + '</td><td>' + Math.round(x.talk / 60) + '</td></tr>').join('')
+      : '<tr><td colspan="9" style="text-align:center;color:var(--mut)">No dials yet</td></tr>') + '</tbody></table></div></div>';
+  $('dbody').innerHTML = '<div class="cards">' + card(T.dials, 'Dials') + card(T.contacts, 'Contacts') + card(pct(T.contacts, T.dials), 'Contact rate') + card(T.converted, 'Converted') +
+    card(T.promises, 'Will pay') + card(T.callbacks, 'Callbacks set') + card(T.texts, 'Texts sent') + card(Math.round(T.talk / 60), 'Talk minutes') + '</div>' +
+    table('By agent', d.agents) + table('By campaign', d.lists);
+}
+$('dashbtn').onclick = () => { open('dashm'); loadDash(); };
+$('dashx').onclick = () => close('dashm');
+$('drange').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; drange = b.dataset.v; document.querySelectorAll('#drange button').forEach(x => x.classList.toggle('on', x === b)); loadDash(); });
+
 $('themebtn').onclick = () => {
   const n = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', n); store('ld_theme', n);
@@ -615,7 +715,12 @@ $('themebtn').onclick = () => {
 
 /* ---------- outcome prompt ---------- */
 let outResolve = null, outPick = '', cdT = 0;
+const isCb = () => { const o = outcomes.find(x => x.name === outPick); return !!(o && o.callback); };
+const pad = n => String(n).padStart(2, '0');
+const localIso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+
 function drawOutcomes() {
+  const cb = isCb(); $('cbbox').classList.toggle('hide', !cb); if (cb && !$('cbat').value) { const d = new Date(); d.setHours(d.getHours() + 1); $('cbat').value = localIso(d); }
   $('ocs').innerHTML = outcomes.map((o, i) => '<button class="oc' + (o.name === outPick ? ' on' : '') + '" data-o="' + esc(o.name) + '">' + esc(o.name) +
     '<span class="k">' + (i < 9 ? 'Key ' + (i + 1) : '') + (o.final ? '' : ' · redials') + '</span></button>').join('');
 }
@@ -633,7 +738,7 @@ function askOutcome(c, res, laterP) {
     $('outt').textContent = 'How did the call with ' + c.t.name + ' go?';
     const sub = r => (r.answered ? 'Talk time ' + r.talk + 's' : 'No conversation detected') + ' · attempt ' + c.t.tryNo + ' of ' + prefs.max;
     $('outs').textContent = sub(res);
-    $('onotes').value = ''; drawOutcomes(); open('outm');
+    $('onotes').value = ''; $('cbat').value = ''; drawOutcomes(); open('outm');
     stopCountdown(); if (outPick === 'No answer') startCountdown();
     setTimeout(() => $('onotes').focus({ preventScroll: true }), 50);
     if (laterP) laterP.then(r => {                    // CTM's real talk time: correct the suggestion if the agent hasn't acted yet
@@ -646,17 +751,26 @@ function askOutcome(c, res, laterP) {
 }
 function saveOutcome() {
   if (!outPick) { toast('Pick an outcome first'); return; }
+  let callbackAt = null;
+  if (isCb()) { const v = $('cbat').value; if (!v) { toast('Pick a callback time'); return; } callbackAt = new Date(v).toISOString(); }
   stopCountdown(); close('outm');
   const r = outResolve; outResolve = null;
-  if (r) r({ outcome: outPick, notes: $('onotes').value });
+  if (r) r({ outcome: outPick, notes: $('onotes').value, callbackAt: callbackAt });
 }
 $('ocs').addEventListener('click', e => { const b = e.target.closest('.oc'); if (!b) return; stopCountdown(); outPick = b.dataset.o; drawOutcomes(); });
+$('cbq').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = new Date();
+  if (b.dataset.h) d.setHours(d.getHours() + Number(b.dataset.h));
+  else { d.setDate(d.getDate() + 1); d.setHours(Number(b.dataset.t), 0, 0, 0); }
+  $('cbat').value = localIso(d);
+});
 $('outm').addEventListener('pointerdown', () => { outTouched = true; stopCountdown(); });
 $('onotes').addEventListener('input', () => { outTouched = true; stopCountdown(); });
 $('osave').onclick = saveOutcome;
 $('outm').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveOutcome(); return; }
-  if (e.target.id !== 'onotes' && /^[1-9]$/.test(e.key) && outcomes[Number(e.key) - 1]) { stopCountdown(); outPick = outcomes[Number(e.key) - 1].name; drawOutcomes(); }
+  if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && /^[1-9]$/.test(e.key) && outcomes[Number(e.key) - 1]) { stopCountdown(); outPick = outcomes[Number(e.key) - 1].name; drawOutcomes(); }
 });
 
 /* ---------- start-up ---------- */
@@ -707,7 +821,7 @@ setTimeout(() => {
 function pause() { on = false; show(); if (cur) say('Paused. Finish this call — nothing new will be dialed.'); else { setPhase('pause', 'Paused'); say('Paused.'); } }
 $('go').onclick = () => {
   if (!ready || !tab) return;
-  on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); cursor = selRow; next(g, true);
+  on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); next(g, true);
 };
 $('stop').onclick = pause;
 $('resume').onclick = () => {
@@ -718,16 +832,18 @@ $('resume').onclick = () => {
   if (p === 'redial' && t) redialSame(g); else next(g, false);
 };
 $('back').onclick = async () => {
-  const from = t ? t.row : cursor, g = ++gen; on = true; begun = true; pending = null; hangupNow(); show();
-  let p; try { p = await api('prev', sid, tab, from, agent); } catch (e) { say(e.message); return; }
+  const g = ++gen; on = true; begun = true; pending = null;
+  const o = t ? { beforePhone: t.phone, beforeRank: t.rank, sort: prefs.sort } : { beforeRank: Math.max(0, rows.findIndex(r => r.row === selRow)), sort: prefs.sort };
+  hangupNow(); show();
+  let p; try { p = await api('prev', sid, tab, o, agent); } catch (e) { say(e.message); return; }
   if (g !== gen) return;
   if (!p) { toast('Already at the top of the list'); return; }
   if (p.busy) { toast(p.name + ' is being called by ' + p.busy); return; }
-  t = p; who(); loadDetails(t.row); if (await idle(g)) dial(g);
+  t = p; pos = { afterPhone: t.phone, afterRank: t.rank }; who(); loadDetails(t.row); if (await idle(g)) dial(g);
 };
 $('skip').onclick = () => {
   if (!t) return;
-  const g = ++gen, s = t; cursor = s.row + 1; on = true; pending = null; hangupNow(); show();
+  const g = ++gen, s = t; if (!s.callback) pos = { afterPhone: s.phone, afterRank: s.rank }; on = true; pending = null; hangupNow(); show();
   api('skip', s, agent).then(refresh).catch(() => {});
   next(g, false);
 };
@@ -763,11 +879,17 @@ async function next(g, force) {
   if (!on || g !== gen) return;
   try {
     if (!(await idle(g))) return;
-    const n = await api('next', sid, tab, cursor, !!force, prefs.max, agent);
+    const base = { max: prefs.max, sort: prefs.sort };
+    const n = await api('next', sid, tab, force ? Object.assign(base, { start: selRow }) : Object.assign(base, pos), agent);
     if (g !== gen) return;
-    if (n && n.busy) { toast(n.name + ' is being called by ' + n.busy); cursor = cursor + 1; return next(g, false); }
+    if (n && (n.busy || n.dnc)) {
+      toast(n.busy ? n.name + ' is being called by ' + n.busy : n.name + ' is on the Do Not Call list');
+      pos = { afterPhone: null, afterRank: Math.max(0, rows.findIndex(r => r.row === selRow)) + 1 }; return next(g, false);
+    }
     if (!n) { on = false; t = null; who(); show(); refresh(); setPhase('idle', 'List complete'); say('You reached the end of this list.'); toast('List complete'); return; }
-    t = n; who(); loadDetails(t.row); dial(g);
+    t = n; if (!t.callback) pos = { afterPhone: t.phone, afterRank: t.rank };
+    if (t.callback) toast('Callback: ' + t.name);
+    who(); loadDetails(t.row); dial(g);
   } catch (e) { on = false; show(); say('Error: ' + e.message); }
 }
 async function redialSame(g) {
@@ -779,7 +901,6 @@ async function dial(g) {
   const hr = new Date().getHours();
   if (hr < 8 || hr >= 21) { on = false; show(); setPhase('pause', 'Stopped'); say('Outside calling hours (8 AM – 9 PM).'); return; }
   if (g !== gen) return;
-  cursor = t.row + 1;
   // Dial first; the sheet bookkeeping runs in the background.
   const logP = api('dialing', t, agent).then(r => (r && r.ok ? r.logRow : null)).catch(() => null);
   cur = { g: g, t: t, at: Date.now(), logP: logP };
@@ -799,7 +920,7 @@ async function ended() {
   const lastTry = c.t.tryNo >= prefs.max;
   setPhase('wrap', 'Wrap-up'); say('Call ended.');
   // Save the call in the background; CTM's own talk time arrives a moment later.
-  const endP = c.logP.then(lr => api('end', c.t, c.at, measured, lr, prefs.max, agent)).catch(() => null);
+  const endP = c.logP.then(lr => api('end', c.t, c.at, measured, lr, prefs.max, agent, prefs.ask)).catch(() => null);
   endP.then(r => { if (r) kpi(r.stats); });
 
   let action, text, saveP = endP;
@@ -812,10 +933,11 @@ async function ended() {
     const o = outcomes.find(x => x.name === pick.outcome) || { final: true };
     action = o.final || lastTry ? 'next' : 'redial';
     text = pick.outcome;
-    saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent));
+    if (o.callback) action = 'next';
+    saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent, { callbackAt: pick.callbackAt }));
     if (o.move) {                                   // converted: rows move to the Converted tab — wait so the list lines up
       say('Moving ' + c.t.name + ' to Converted…');
-      try { const r = await saveP; kpi(r.stats); const n = (r.removed || []).filter(x => x < cursor).length; cursor -= n; if (selRow > c.t.row) selRow -= n; }
+      try { const r = await saveP; kpi(r.stats); }
       catch (e) { say('Error: ' + e.message); }
       toast(c.t.name + ' moved to Converted');
       if (t && t.row === c.t.row) t = null;
