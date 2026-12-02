@@ -705,7 +705,8 @@ function tldParts() {
   else if (!sum || sum.loading) P.summary = '<div class="muted-s">Summarizing ' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + '…</div>';
   else if (sum.error) P.summary = '<div class="muted-s">' + esc(sum.error) + '</div>';
   else if (sum.bullets && sum.bullets.length) P.summary = '<ul class="aisum">' + sum.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
-  else P.summary = '<div class="muted-s">Nothing important in the notes.</div>';
+  else P.summary = '<div class="muted-s" style="margin-bottom:6px">No summary came back. Newest notes:</div>' +
+    x.notes.slice(0, 2).map(n => '<div class="n"><p>' + esc(n.text.slice(0, 220)) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
   const noteRow = n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>';
   if (x.notes.length) P.notes = x.notes.slice(0, 3).map(noteRow).join('') + (x.notes.length > 3 ? '<details class="allnotes"><summary>' + (x.notes.length - 3) + ' more TLD notes</summary>' + x.notes.slice(3).map(noteRow).join('') + '</details>' : '');
   return P;
