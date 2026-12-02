@@ -343,6 +343,11 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 .look:focus-within{background:rgba(255,255,255,.1);color:var(--t2)}.look input{background:none;border:0;outline:0;color:var(--t1);font:inherit;font-size:13px;width:100%}
 [data-theme=light] .look{background:rgba(0,0,0,.05)}
 .lkbar{display:flex;gap:8px;align-items:center;margin:2px 0 10px}.lkbar .tag{font-size:11.5px;padding:3px 8px;border-radius:20px;background:rgba(240,164,58,.14);color:var(--orange)}
+.cmbar{display:flex;align-items:center;gap:10px;margin:14px 0 8px}.cmchk{display:flex;gap:6px;align-items:center;color:var(--t2);font-size:13px}
+.cmlist{max-height:440px;overflow:auto;padding-right:4px}.cmg{margin:12px 0 4px;font:600 10.5px/1 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.cmr{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 96px auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.cmr .inp{height:32px;font-size:13px}.cmr .ct{color:var(--t3);font-size:12px;text-align:right}.cmr .btn{height:30px;padding:0 10px;font-size:12.5px}
+.cmr.arch .inp{opacity:.55}.cmr .del{color:var(--red)}.cmr .cur{color:var(--orange);font-size:11px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -352,6 +357,7 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 <header class="top">
   <div class="brand" id="brand">Lapse Dialer</div>
   <label class="pop"><span class="lbl">Campaign</span><select id="ss" aria-label="Campaign"></select></label>
+  <button class="tbtn" id="campbtn" title="Organize, rename, archive or delete campaigns">Manage</button>
   <div class="sep"></div>
   <button class="tbtn" id="addbtn"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>New campaign</button>
   <button class="tbtn" id="dashbtn">Dashboard</button>
@@ -460,6 +466,17 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 </div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
   <div class="body"><div class="lab">Sheet link</div><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
   <div class="foot"><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go" id="addgo">Add sheet</button></div>
+</div></div>
+
+<!-- campaign manager -->
+<div class="scrim hide" id="campm"><div class="sheet wide" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Campaigns</div><div class="sh-sub">Put campaigns in folders, rename them, archive the ones you're done with, or delete them. Folders show up as headings in the Campaign dropdown.</div></div><button class="x" id="campx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="cmbar"><label class="cmchk"><input type="checkbox" id="cmarch"> Show archived</label><span class="spacer"></span><button class="btn" id="cmnew" style="height:32px">+ New campaign</button></div>
+    <datalist id="cmfolders"></datalist>
+    <div id="cmlist" class="cmlist"></div>
+  </div>
+  <div class="foot"><span class="hint">Changes save as you go.</span><span class="spacer"></span><button class="btn go" id="cmdone">Done</button></div>
 </div></div>
 
 <!-- add client -->
@@ -815,10 +832,18 @@ let camps = [];
 async function loadSheets(pick) {
   try {
     camps = await api('campaigns');
-    const items = [{ v: '', l: 'No campaign · phone only' }].concat(camps.map(c => ({ v: c.sid + '|' + c.tab, l: c.name })));
+    const live = camps.filter(c => !c.archived);
     let want = pick || store('ld_camp');
-    if (want == null || !items.some(x => x.v === want)) want = camps.length ? camps[0].sid + '|' + camps[0].tab : '';
-    fill($('ss'), items, want); $('ss').value = want;
+    if (want == null || !(want === '' || live.some(c => c.sid + '|' + c.tab === want))) want = live.length ? live[0].sid + '|' + live[0].tab : '';
+    const groups = {};
+    live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+    const names = Object.keys(groups).filter(Boolean).sort((a, b) => a.localeCompare(b));
+    const opt = c => '<option value="' + esc(c.sid + '|' + c.tab) + '">' + esc(c.name) + (c.rows ? ' (' + c.rows + ')' : '') + '</option>';
+    $('ss').innerHTML = '<option value="">No campaign · phone only</option>' +
+      names.map(g => '<optgroup label="' + esc(g) + '">' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('') + '</optgroup>').join('') +
+      (groups[''] ? (names.length ? '<optgroup label="No folder">' : '') + groups[''].map(opt).join('') + (names.length ? '</optgroup>' : '') : '');
+    $('ss').value = want;
+    if (!$('campm').classList.contains('hide')) drawCamps();
     await loadTabs();
   } catch (e) { say(e.message); }
 }
@@ -885,6 +910,66 @@ $('list').addEventListener('click', e => {
 });
 
 /* ---------- add sheet / add client ---------- */
+/* ---------- campaign manager ---------- */
+function drawCamps() {
+  const showArch = $('cmarch').checked, list = camps.filter(c => showArch || !c.archived);
+  const folders = [...new Set(camps.map(c => c.group).filter(Boolean))].sort();
+  $('cmfolders').innerHTML = folders.map(f => '<option value="' + esc(f) + '">').join('');
+  const groups = {}; list.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+  const order = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+  const curV = $('ss').value;
+  $('cmlist').innerHTML = !list.length ? '<div class="muted-s" style="padding:16px 0">No campaigns yet. Click + New campaign to upload a list.</div>' :
+    order.map(g => '<div class="cmg">' + esc(g || 'No folder') + '</div>' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => {
+      const id = esc(c.sid + '|' + c.tab), canRename = c.home || c.sheetTabs > 1;
+      return '<div class="cmr' + (c.archived ? ' arch' : '') + '" data-id="' + id + '">' +
+        '<input class="inp cmname" value="' + esc(canRename ? c.tab : c.name) + '"' + (canRename ? '' : ' disabled title="Rename this one in its own Google Sheet"') + '>' +
+        '<input class="inp cmgroup" list="cmfolders" placeholder="Folder" value="' + esc(c.group) + '">' +
+        '<span class="ct">' + c.rows.toLocaleString() + ' rows' + (c.sid + '|' + c.tab === curV ? '<span class="cur">open</span>' : '') + '</span>' +
+        '<button class="btn cmarc">' + (c.archived ? 'Restore' : 'Archive') + '</button>' +
+        '<button class="btn del cmdel">' + (c.home || c.sheetTabs > 1 ? 'Delete' : 'Unlink') + '</button></div>';
+    }).join('')).join('');
+}
+async function campEdit(row, ch) {
+  const [sid, ...rest] = row.dataset.id.split('|'), tabName = rest.join('|');
+  try {
+    const r = await api('campaignEdit', sid, tabName, ch);
+    const was = sid + '|' + tabName, now = r.sid + '|' + r.tab;
+    let pick = $('ss').value === was ? now : $('ss').value;
+    if (ch.archived && pick === was) pick = '';
+    if (pick !== $('ss').value || r.tab !== tabName) { if (tab === tabName && sid === r.sid) tab = r.tab; }
+    await loadSheets(pick);
+    toast(ch.name != null ? 'Renamed' : ch.group != null ? (ch.group ? 'Moved to ' + ch.group : 'Removed from folder') : ch.archived ? 'Archived' : 'Restored');
+  } catch (e) { toast(e.message); drawCamps(); }
+}
+$('campbtn').onclick = async () => { open('campm'); drawCamps(); try { camps = await api('campaigns'); drawCamps(); } catch (e) {} };
+$('campx').onclick = $('cmdone').onclick = () => close('campm');
+$('cmarch').addEventListener('change', drawCamps);
+$('cmnew').onclick = () => { close('campm'); $('addbtn').onclick(); };
+$('cmlist').addEventListener('change', e => {
+  const row = e.target.closest('.cmr'); if (!row) return;
+  if (e.target.classList.contains('cmname')) { const v = e.target.value.trim(); if (v) campEdit(row, { name: v }); }
+  if (e.target.classList.contains('cmgroup')) campEdit(row, { group: e.target.value.trim() });
+});
+$('cmlist').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.cmname,.cmgroup')) e.target.blur(); });
+$('cmlist').addEventListener('click', async e => {
+  const row = e.target.closest('.cmr'); if (!row) return;
+  const c = camps.find(x => x.sid + '|' + x.tab === row.dataset.id); if (!c) return;
+  if (e.target.classList.contains('cmarc')) campEdit(row, { archived: !c.archived });
+  if (e.target.classList.contains('cmdel')) {
+    const unlink = !(c.home || c.sheetTabs > 1);
+    const msg = unlink ? 'Unlink "' + c.name + '" from the dialer? The Google Sheet itself is not deleted.'
+      : 'Delete "' + c.name + '" and its ' + c.rows + ' rows for good? This can\'t be undone. Call history in the Dial Log is kept.\n\nTip: Archive hides it instead, and you can restore it later.';
+    if (!confirm(msg)) return;
+    try {
+      if (on && $('ss').value === row.dataset.id) pause();
+      await api('campaignDelete', c.sid, c.tab);
+      toast(unlink ? 'Unlinked' : 'Deleted ' + c.name);
+      await loadSheets($('ss').value === row.dataset.id ? undefined : $('ss').value);
+    } catch (err) { toast(err.message); }
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('campm').classList.contains('hide')) close('campm'); });
+
 const FIELDS = [
   ['name', 'Full name', 'Name', /^(primary[ _]*)?(insured|member|client|owner|policy[ _]*holder|customer|applicant|subscriber)?[ _]*(full[ _]*)?name$/i, /agent|producer|writ|agency|beneficiar|payor|company|carrier|plan|product/i],
   ['first', 'First name', null, /first/i, /agent|producer|writ|beneficiar|payor/i],
@@ -1115,7 +1200,7 @@ $('imgo').onclick = async () => {
     const size = 300;
     for (let i = 0; i < b.rows.length || i === 0; i += size) {
       $('imhint').textContent = 'Uploading… ' + Math.min(100, Math.round(100 * i / b.rows.length)) + '%';
-      const r = await apiPost('importRows', name, b.heads, b.rows.slice(i, i + size), tabName);
+      const r = await apiPost('importRows', name, b.heads, b.rows.slice(i, i + size), tabName, tabName ? '' : $('imcarrier').value.trim());
       tabName = r.tab; done = r.rows; if (!b.rows.length) break;
     }
     close('addm'); toast('Imported ' + b.clients + ' clients into "' + tabName + '"');
