@@ -888,9 +888,16 @@ if (window.__conf) {
 /* ---------- CTM phone ---------- */
 function pstat(text, cls) { $('ps').textContent = text; $('pstat').className = 'ready' + (cls ? ' ' + cls : ''); }
 phone.addEventListener('ctm:ready', () => { ready = true; pstat('Phone ready', 'ok'); show(); });
-phone.addEventListener('ctm:status', e => { if (e.detail && e.detail.status && ready) pstat('Phone: ' + e.detail.status, 'ok'); });
+let agentStatus = '';
+const awayish = s => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(s || '');
+phone.addEventListener('ctm:status', e => {
+  const s = String((e.detail && (e.detail.status || e.detail.name || e.detail.state)) || ''); if (!s) return;
+  agentStatus = s;
+  if (awayish(s)) { pstat('You\'re ' + s.toLowerCase(), ''); if (on) { pause(); toast('You set yourself ' + s.toLowerCase() + ' — dialing paused'); } }
+  else if (ready) pstat('Phone: ' + s, 'ok');
+});
 phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('Check your CTM login email in Settings.'); show(); });
-phone.addEventListener('ctm:requiresToken', () => boot());
+phone.addEventListener('ctm:requiresToken', () => { if (!awayish(agentStatus)) boot(); });
 phone.addEventListener('ctm:incomingCall', () => {
   inbound = true; inCall = true;
   if (on && !cur) { on = false; say('Incoming call — auto-dialing paused. Press Resume when you\'re done.'); }
@@ -904,7 +911,7 @@ phone.addEventListener('ctm:end-activity', () => ended());
 phone.addEventListener('ctm:failed', () => ended());
 async function boot() {
   if (!agent) { pstat('Set up your profile', 'bad'); return; }
-  try { phone.auto = true; if (typeof phone.getUserAccess === 'function') await phone.getUserAccess(); }
+  try { if (typeof phone.getUserAccess === 'function') await phone.getUserAccess(); }
   catch (e) { pstat('Phone could not start', 'bad'); }
 }
 function clickLaunch() {
@@ -916,7 +923,11 @@ if (window.__conf && agent) customElements.whenDefined('ctm-phone-embed').then((
 setTimeout(() => {
   if (ready || !window.__conf || !agent) return;
   if (!window.__ctmLogin) { pstat('Phone did not start', 'bad'); say('Reload this tab.'); }
-  else if (window.__ctmLogin !== 'error') { pstat('Microphone needed', 'bad'); say('Allow the microphone: click the icon left of the address bar, set Microphone to Allow, then reload.'); }
+  else if (window.__ctmLogin !== 'error') {
+    const mic = s => { pstat('Microphone needed', 'bad'); say('Allow the microphone: click the icon left of the address bar, set Microphone to Allow, then reload.'); };
+    const user = () => { pstat('CTM won\'t connect this user', 'bad'); say('Microphone is fine and the login was accepted, but CTM won\'t open a phone for ' + (agent ? agent.email : 'this email') + '. In CTM, that person needs to be a user in this account with softphone access, and the email in Settings must match their CTM login exactly. Then reload.'); };
+    try { navigator.permissions.query({ name: 'microphone' }).then(r => r.state === 'granted' ? user() : mic()).catch(mic); } catch (e) { mic(); }
+  }
   else $('pstat').className = 'ready bad';
 }, 25000);
 
