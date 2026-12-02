@@ -358,6 +358,7 @@ body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.
 [data-theme=light] .htile,[data-theme=light] .hcard{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
 .htable{width:100%;border-collapse:collapse;font-size:13px;font-family:inherit}.htable th,.htable td{font-family:inherit;text-transform:none;letter-spacing:0}.htable th:not(:first-child),.htable td:not(:first-child){text-align:right}body.solo .kpis{display:none}body.solo #pstat{margin-left:auto}#brand{flex-shrink:0}@media (max-width:1480px){.kpis .kpi:nth-child(n+3){display:none}}.htable th{text-align:left;color:var(--t3);font-weight:500;font-size:11.5px;padding:4px 6px}.htable td{padding:6px;border-top:1px solid rgba(255,255,255,.05)}
 #brand{cursor:pointer}
+.box h5 .ptotal{float:right;text-transform:none;letter-spacing:0;font-family:Geist,system-ui,sans-serif;font-size:12.5px;font-weight:500;color:var(--t2)}.box h5 .ptotal b{color:var(--t1);font-weight:600;font-size:13.5px;margin-left:4px}
 </style>
 </head>
 <body>
@@ -688,7 +689,7 @@ function renderDetails() {
   const extras = (d.extras || []).filter(([k, v]) => /[a-z0-9]/i.test(String(k)) && String(v).trim() !== '' && !/^(false|true|-|–)$/i.test(String(v).trim()));
   const sheetNotes = (d.notes || []).map(n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
   let h = '<div class="dgrid">' + box('At risk', risk) + box('Client', T.contact) + box('Notes', (sheetNotes + T.notes) || (tld && tld.client ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
-  if (T.policies) h += box('Policies in TLD', T.policies, 'wide');
+  if (T.policies) h += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
   h += '<div class="dgrid">' +
     box('Talking points', (d.points || []).map(p => '<div class="n"><p>' + esc(p) + '</p></div>').join('')) +
     box('Call history', histHtml()) +
@@ -723,14 +724,19 @@ function tldParts() {
     ['Email', c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''],
     ['Address', esc(c.address)], ['City', esc(place)], ['County', esc(c.county)], ['Born', esc(c.dob && niceDate(c.dob))]]) +
     (!c.email && !c.address && !c.city ? '<div class="muted-s">TLD didn\'t send address or email yet. Run 📞 Dialer → Test TLD connection and send Claude the result.</div>' : '');
-  P.policies = x.policies.length ? '<div class="pcards">' + x.policies.map(p =>
+  const isQuote = p => !p.sold || (p.extra || []).some(([k, v]) => /quot/i.test(v) || (/status|stage|type/i.test(k) && /quot/i.test(v)));
+  const sold = x.policies.filter(p => !isQuote(p)), quoted = x.policies.length - sold.length;
+  const total = sold.reduce((s, p) => s + (parseFloat(String(p.premium || '').replace(/[^0-9.]/g, '')) || 0), 0);
+  P.total = sold.length ? '<span class="ptotal">Total benefit package <b class="mono">$' + total.toFixed(2) + '/mo</b> · ' + sold.length + ' polic' + (sold.length > 1 ? 'ies' : 'y') + '</span>' : '';
+  P.quoted = quoted ? '<div class="muted-s" style="margin-top:6px">' + quoted + ' quoted polic' + (quoted > 1 ? 'ies' : 'y') + ' not shown.</div>' : '';
+  P.policies = sold.length ? '<div class="pcards">' + sold.map(p =>
     '<div class="pcard"><div class="pt"><b class="rn" title="' + esc(p.product) + '">' + esc(policyName(p.product)) + '</b><span>' + esc(titleCase(p.carrier)) + '</span></div>' +
     '<div class="ps"><div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
       '<div><small>Face amount</small><b class="mono">' + esc(p.face || '—') + '</b></div>' +
       '<div><small>Sold</small><b>' + esc(p.sold ? niceDate(p.sold) : '—') + '</b></div></div>' +
     (p.extra && p.extra.length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
     (policyName(p.product) !== p.product && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') + '</div>').join('') + '</div>'
-    : '<div class="muted-s">No policies on file in TLD.</div>';
+    + P.quoted : '<div class="muted-s">No sold policies on file in TLD.' + (quoted ? ' (' + quoted + ' quoted not shown.)' : '') + '</div>';
   const sum = tldSum;
   if (!x.notes.length) P.summary = '<div class="muted-s">No notes found in TLD for this client.</div>';
   else if (!x.ai) P.summary = '<div class="muted-s">' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + ' in TLD. Add your Claude key (📞 Dialer → Set Claude AI key) to get a summary here.</div>';
@@ -786,7 +792,7 @@ function renderLookup() {
   let hh = '<div class="lkbar">' + (L.reason ? '<span class="tag">' + esc(L.reason) + '</span>' : '') + '<span class="spacer"></span>' +
     (!inCall && ready ? '<button class="btn" id="lkcall" style="height:30px">Call</button>' : '') + '<button class="btn" id="lkclose" style="height:30px">Close</button></div>';
   hh += '<div class="dgrid">' + box('Client', T.contact) + box('Notes', T.notes || (c ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + box('Call history', histHtml()) + '</div>';
-  if (T.policies) hh += box('Policies in TLD', T.policies, 'wide');
+  if (T.policies) hh += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
   if (tldOff) hh += '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys in the sheet) to see CRM details.</div>';
   el.innerHTML = hh; el.scrollTop = top;
   const cb = $('lkcall'); if (cb) cb.onclick = () => { try { phone.call('+1' + L.digits); } catch (e) { toast('The phone could not dial: ' + e.message); } };
