@@ -178,6 +178,16 @@ function api(fn) {
   .details { flex:1; overflow-y:auto; padding:14px 20px; display:grid; gap:16px; align-content:start; }
   .sec h3 { margin:0 0 8px; font-size:11.5px; font-weight:600; color:var(--mut); text-transform:none; letter-spacing:.01em; display:flex; gap:8px; align-items:center; }
   .sec h3 .cnt { background:var(--red-l); color:var(--red); border-radius:999px; padding:1px 7px; font-size:11px; }
+  .pols { display:grid; gap:8px; }
+  .pc2 { display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel2); }
+  .pc2 .no { font-weight:700; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .pc2 .ty { font-size:13px; color:var(--ink2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pc2 .tg { font-size:11px; font-weight:700; color:var(--brand); background:var(--sel); border:1px solid var(--brand-l); border-radius:6px; padding:2px 7px; white-space:nowrap; }
+  .pc2 .mt { grid-column:1/-1; font-size:12px; color:var(--mut); }
+  details.more summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--mut); list-style:none; }
+  details.more summary::before { content:'▸ '; } details.more[open] summary::before { content:'▾ '; }
+  details.more dl { margin-top:10px; }
+  .idle #timer, .idle .tries, .idle #meta { visibility:hidden; }
   table.pol { width:100%; border-collapse:collapse; font-size:12.5px; }
   .pol th { text-align:left; font-weight:600; color:var(--mut); font-size:11px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
   .pol td { padding:7px 8px; border-bottom:1px solid var(--line2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; font-variant-numeric:tabular-nums; }
@@ -279,7 +289,7 @@ function api(fn) {
   </section>
 
   <section class="panel">
-    <div class="hero">
+    <div class="hero idle" id="hero">
       <div class="top"><span class="pill st-idle" id="state"><i></i><span id="statet">Ready</span></span><span id="timer">0:00</span></div>
       <div id="who">Select a client</div>
       <div id="num">&nbsp;</div>
@@ -391,8 +401,10 @@ function show() {
   $('ans').disabled = !(cur && !flagAns);
 }
 function who() {
-  $('who').textContent = t ? t.name : 'Select a client';
-  $('num').textContent = t ? t.shown : ' ';
+  const pv = !t ? rows.find(r => r.row === selRow) : null;
+  $('hero').classList.toggle('idle', !t);
+  $('who').textContent = t ? t.name : (pv ? pv.name : 'Select a client');
+  $('num').textContent = t ? t.shown : (pv ? pv.shown : ' ');
   $('meta').textContent = t ? 'Row ' + t.row + (t.list ? '  ·  ' + t.list : '') : ' ';
   let h = '<span>Attempt</span>';
   for (let i = 1; i <= prefs.max; i++) {
@@ -458,13 +470,17 @@ async function loadDetails(row) {
   let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
   if (detFor !== key || !d) return;
   let h = '';
-  h += '<div class="sec"><h3>Policies on this number <span class="cnt">' + d.policies.length + '</span></h3><div class="pwrap"><table class="pol"><thead><tr>' +
-       d.policyHeaders.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' +
-       d.policies.map(p => '<tr class="' + (p.row === row ? 'me' : '') + '">' + p.cells.map(c => '<td title="' + esc(c) + '">' + esc(c || '—') + '</td>').join('') + '</tr>').join('') +
-       '</tbody></table></div></div>';
-  if (d.fields.length) h += '<div class="sec"><h3>Client details</h3><dl class="f">' + d.fields.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl></div>';
+  if (d.policies.length) {
+    h += '<div class="sec"><h3>Policies at risk <span class="cnt">' + d.policies.length + '</span></h3><div class="pols">' +
+      d.policies.map(p => '<div class="pc2"><span class="no">' + esc(p.number || 'Policy') + '</span><span class="ty" title="' + esc(p.type) + '">' + esc(p.type) + '</span>' +
+        (p.category ? '<span class="tg">' + esc(p.category) + '</span>' : '<span></span>') +
+        (p.meta.length ? '<span class="mt">' + p.meta.map(([k, v]) => esc(k) + ': <b>' + esc(v) + '</b>').join('  ·  ') + '</span>' : '') + '</div>').join('') +
+      '</div></div>';
+  }
   if (d.notes) h += '<div class="sec"><h3>Previous notes</h3><div class="notes">' + esc(d.notes) + '</div></div>';
-  $('details').innerHTML = h;
+  if (d.extras.length) h += '<div class="sec"><details class="more"><summary>More info (' + d.extras.length + ')</summary><dl class="f">' +
+    d.extras.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl></details></div>';
+  $('details').innerHTML = h || '<div class="placeholder">No policy details found in this row.</div>';
 }
 
 /* ---------- campaigns & lists ---------- */
@@ -492,7 +508,7 @@ async function loadTabs() {
 async function loadList() {
   const nt = $('tab').value;
   if (nt !== tab) { tab = nt; selRow = 2; store('ld_tab_' + sid, tab); }
-  try { rows = await api('list', sid, tab); draw(); if (rows.length && !t) { selRow = rows[0].row; draw(); loadDetails(selRow); } } catch (e) { say(e.message); }
+  try { rows = await api('list', sid, tab); draw(); if (rows.length && !t) { selRow = rows[0].row; draw(); who(); loadDetails(selRow); } } catch (e) { say(e.message); }
   show();
 }
 function refresh() { if (tab) api('list', sid, tab).then(x => { rows = x; draw(); }).catch(() => {}); }
@@ -507,7 +523,7 @@ $('chips').addEventListener('click', e => {
 $('list').addEventListener('click', e => {
   const r = e.target.closest('.r'); if (!r) return;
   selRow = Number(r.dataset.row); draw();
-  if (!cur) loadDetails(selRow);
+  if (!cur) { if (!on) t = null; who(); loadDetails(selRow); }
   if (!on) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
 });
 
