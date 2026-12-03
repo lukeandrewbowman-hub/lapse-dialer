@@ -52,6 +52,8 @@ export const startCallSchema = z.union([
 export const endCallSchema = z.object({
   talkSeconds: z.number().int().min(0).max(86_400),
   movedOn: z.boolean().default(false),
+  /** The agent pressed Answered, so they want to pick the outcome themselves. */
+  ask: z.boolean().default(false),
 });
 export const outcomeSchema = z.object({
   outcomeId: id,
@@ -292,6 +294,8 @@ export interface EndCallResult {
   answered: boolean;
   lastTry: boolean;
   talkSeconds: number;
+  /** The outcome comes from the recording, so there is nothing to ask. */
+  auto: boolean;
 }
 
 export interface CallState {

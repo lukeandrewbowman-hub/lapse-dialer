@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Callback, NextResult, Outcome, QueueEntry, StartCallResult } from '@npd/shared';
 import { calls, campaignEntries, clients } from '../src/db/schema';
-import { syncTalkTime } from '../src/services/calls';
+import { endCall, hearOutcome, syncTalkTime } from '../src/services/calls';
 import type { Ctm } from '../src/services/ctm';
 import { testServer } from './helpers';
 
@@ -197,13 +197,58 @@ describe('talk time from CTM', () => {
     const [row] = await t.database.db.select().from(calls).where(eq(calls.id, c.callId));
     const fake: Ctm = {
       phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
-      findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }),
+      findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }), recording: async () => null,
     };
     expect(await syncTalkTime(t.database.db, fake, row!.id)).toBe(true);
     expect((await call('GET', `/api/calls/${c.callId}`, { cookie: ann.cookie })).json()).toEqual({ talkSeconds: 95, answered: true, synced: true });
     expect((await queue()).find((e) => e.id === entry!.id)!.status).toBe('answered');
     const [client] = await t.database.db.select().from(clients).where(eq(clients.phone, '5552010002'));
     expect(client).toBeTruthy();
+  });
+});
+
+describe('outcomes from recordings', () => {
+  const ctm = (id: string, recording: Blob | null = new Blob(['x'])): Ctm => ({
+    phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+    findTalkTime: async () => ({ ctmCallId: id, talkSeconds: 40 }), recording: async () => recording,
+  });
+  const hears = (name: string) => ({ outcome: async (_: Blob, choices: string[]) => choices.indexOf(name) + 1 });
+  const finish = (callId: string, talkSeconds: number, ask = false) => endCall(t.database.db, ann.id, callId, { talkSeconds, movedOn: false, ask }, true);
+  const entry = async (id: string) => (await queue()).find((e) => e.id === id)!;
+
+  it('decides short calls, and leaves the rest to the agent', async () => {
+    const { db } = t.database;
+    const id = await addClient('Vera Voicemail', '5552010050');
+    const c = await dial(ann, id);
+    expect(await finish(c.callId, 40)).toMatchObject({ auto: true });
+    expect(await entry(id)).toMatchObject({ status: 'answered', outcome: null, claimedBy: null });
+    await syncTalkTime(db, ctm('rec-1'), c.callId);
+    expect(await hearOutcome(db, ctm('rec-1', null), hears('Left voicemail'), c.callId)).toBe(false);
+    await hearOutcome(db, ctm('rec-1'), hears('Callback scheduled'), c.callId); // not a choice: it needs a time
+    expect((await entry(id)).outcome).toBeNull();
+    await hearOutcome(db, ctm('rec-1'), hears('Left voicemail'), c.callId);
+    expect(await entry(id)).toMatchObject({ status: 'in_progress', outcome: 'Left voicemail' });
+    // The agent's own choice is never changed.
+    await save(ann, c.callId, 'Will pay');
+    await hearOutcome(db, ctm('rec-1'), hears('Wrong number'), c.callId);
+    expect((await entry(id)).outcome).toBe('Will pay');
+
+    const long = await dial(ann, await addClient('Lou Long', '5552010051'));
+    expect(await finish(long.callId, 120)).toMatchObject({ auto: false });
+    const pressed = await dial(ann, await addClient('Pam Pressed', '5552010052'));
+    expect(await finish(pressed.callId, 40, true)).toMatchObject({ auto: false });
+  });
+
+  it('saves no answer after the last try, until the recording says more', async () => {
+    const id = await addClient('Dee Disconnected', '5552010053');
+    expect(await finish((await dial(ann, id)).callId, 3)).toMatchObject({ auto: false, lastTry: false });
+    expect(await finish((await dial(ann, id)).callId, 3)).toMatchObject({ auto: false });
+    const last = await dial(ann, id);
+    expect(await finish(last.callId, 3)).toMatchObject({ auto: true });
+    expect(await entry(id)).toMatchObject({ status: 'done', outcome: 'No answer' });
+    await syncTalkTime(t.database.db, ctm('rec-2'), last.callId);
+    await hearOutcome(t.database.db, ctm('rec-2'), hears('Not in service'), last.callId);
+    expect((await entry(id)).outcome).toBe('Not in service');
   });
 });
 

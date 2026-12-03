@@ -118,6 +118,10 @@ and record an outcome.
 - A client is claimed for 20 minutes by the agent dialing them.
 - New app (Luke, Dec 3): ask for an outcome only when someone answered or on the last try; otherwise count the try and redial after 3 seconds.
   Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
+- Automatic outcomes (Luke, Dec 3), on once `DEEPGRAM_API_KEY` is set: after calls under 2 minutes the dialer moves on without asking; `hearOutcome` sends CTM's
+  recording to Deepgram, and Haiku picks the outcome. Unclear ones show "Needs outcome" in the queue. Pressing Answered during the call still asks. Untested on real recordings
+  (CTM's `audio` field). Transcripts aren't stored.
+- A dialed number is never replaced by one found in CTM's events: those include 10-digit ids.
 - New app's outcomes and their colors: `DEFAULT_OUTCOMES` (admins can edit both). Old dialer: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.
 

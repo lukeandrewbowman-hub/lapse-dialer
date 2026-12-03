@@ -20,6 +20,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     TLD_API_ID: z.string().optional(),
     TLD_API_KEY: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
+    // Together with Claude's and CTM's keys: short calls get their outcome from the recording.
+    DEEPGRAM_API_KEY: z.string().optional(),
   });
   const set = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
   const env = schema.parse({ APP_URL: set.RENDER_EXTERNAL_URL, ...set });

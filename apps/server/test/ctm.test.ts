@@ -22,7 +22,7 @@ describe('finding a call in CTM', () => {
 describe('phone sign-in', () => {
   const sent: unknown[] = [];
   let annCookie = '';
-  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, directory: async () => toDirectory(
+  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, recording: async () => null, directory: async () => toDirectory(
     [{ id: 7, number: '+18885550100', name: 'Main' }, { id: 8, number: '+18885550101', active: false }],
     [{ id: 1, email: 'Ann@example.com', first_name: 'Ann' }, { id: 2, email: 'bob@example.com', first_name: 'Bob', last_name: 'Agent' }],
   ) };

@@ -88,7 +88,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           return api<NextResult>(path, { method: 'POST', body: beforeEntryId ? { beforeEntryId } : { ...rest, timeZone: myTimeZone() } });
         }),
         startCall: fromPromise(({ input }) => api<StartCallResult>('/calls', { method: 'POST', body: { source: 'dialer', entryId: input.entryId, timeZone: myTimeZone() } })),
-        endCall: fromPromise(({ input }) => api<EndCallResult>(`/calls/${input.callId}`, { method: 'PATCH', body: { talkSeconds: input.talkSeconds, movedOn: input.movedOn } })),
+        endCall: fromPromise(({ input }) => api<EndCallResult>(`/calls/${input.callId}`, { method: 'PATCH', body: { talkSeconds: input.talkSeconds, movedOn: input.movedOn, ask: input.ask } })),
         saveOutcome: fromPromise(({ input }) => api<OutcomeResult>(`/calls/${input.callId}/outcome`, { method: 'POST', body: input.outcome })),
         release: fromPromise(async ({ input }) => void (await api(`/entries/${input}/release`, { method: 'POST', body: {} }))),
       },

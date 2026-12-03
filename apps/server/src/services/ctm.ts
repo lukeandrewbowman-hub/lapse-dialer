@@ -15,6 +15,8 @@ export interface Ctm {
   phoneAccess(user: PhoneUser): Promise<Record<string, unknown> & { status?: string }>;
   /** Talk time of this agent's recent call to the number, once CTM has logged it. */
   findTalkTime(phone: string, since: Date): Promise<{ ctmCallId: string; talkSeconds: number } | null>;
+  /** A call's recording; null while CTM has none. */
+  recording(ctmCallId: string): Promise<Blob | null>;
   /** The numbers agents can call from, and the people they can transfer to. */
   directory(): Promise<Directory>;
 }
@@ -89,6 +91,19 @@ export function createCtm(env: Env): Ctm | null {
       if (!response.ok) throw new Error(`CTM call log answered ${response.status}`);
       const data = (await response.json()) as { calls?: CtmCall[] };
       return matchCall(data.calls ?? [], phone, since);
+    },
+    async recording(ctmCallId) {
+      const response = await request(`${API}/accounts/${encodeURIComponent(account)}/calls/${encodeURIComponent(ctmCallId)}.json`);
+      if (!response.ok) throw new Error(`CTM call answered ${response.status}`);
+      const { audio } = (await response.json()) as { audio?: string | null };
+      if (!audio) return null;
+      const url = new URL(audio, API);
+      // Our keys only ever go to CTM itself.
+      const atCtm = url.protocol === 'https:' && /(^|\.)calltrackingmetrics\.com$/.test(url.hostname);
+      const file = await (atCtm ? request(url.href) : fetch(url, { signal: AbortSignal.timeout(15_000) }));
+      if (file.status === 404) return null;
+      if (!file.ok) throw new Error(`CTM recording answered ${file.status}`);
+      return file.blob();
     },
   };
 }

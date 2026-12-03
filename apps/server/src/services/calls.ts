@@ -1,13 +1,14 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
-  afterCall, applyOutcome, hourLabel, nextTryNumber, timeIn, withinCallingHours,
+  afterCall, applyOutcome, ASK_AFTER_SECONDS, hourLabel, nextTryNumber, timeIn, withinCallingHours,
   type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type outcomeSchema, type startCallSchema, type StartCallResult,
 } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
 import { HttpError } from '../http';
 import type { Ctm } from './ctm';
+import type { Listener } from './listener';
 import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
 import { loadSettings } from './settings';
 import { shareOutcome } from './sharing';
@@ -87,7 +88,8 @@ async function settle(db: Db, call: typeof calls.$inferSelect, talkSeconds: numb
   return { answered: result.answered, lastTry: row.entry.tries >= own };
 }
 
-export async function endCall(db: Db, userId: string, callId: string, input: z.output<typeof endCallSchema>): Promise<EndCallResult> {
+/** `listens`: short calls get their outcome from the recording, so the agent isn't asked. */
+export async function endCall(db: Db, userId: string, callId: string, input: z.output<typeof endCallSchema>, listens: boolean): Promise<EndCallResult> {
   const call = await ownCall(db, callId, userId);
   const talkSeconds = call.ctmCallId ? (call.talkSeconds ?? 0) : input.talkSeconds;
   const now = new Date();
@@ -98,8 +100,14 @@ export async function endCall(db: Db, userId: string, callId: string, input: z.o
     answeredAt: talkSeconds >= rules.answeredTalkSeconds ? new Date(now.getTime() - talkSeconds * 1000) : null,
   }).where(eq(calls.id, callId));
   const result = await settle(db, call, talkSeconds);
-  if (input.movedOn && call.entryId) await release(db, call.entryId, userId);
-  return { ...result, talkSeconds };
+  const auto = listens && !!call.entryId && !call.outcomeId && !input.ask && !input.movedOn && talkSeconds < ASK_AFTER_SECONDS && (result.answered || result.lastTry);
+  if (auto && !result.answered) {
+    // Stands unless the recording says otherwise.
+    const [noAnswer] = await db.select({ id: outcomes.id }).from(outcomes).where(eq(outcomes.autoSave, true));
+    if (noAnswer) await decide(db, userId, call, { outcomeId: noAnswer.id, notes: '' });
+  }
+  if ((input.movedOn || auto) && call.entryId) await release(db, call.entryId, userId);
+  return { ...result, talkSeconds, auto };
 }
 
 export async function callState(db: Db, userId: string, callId: string): Promise<CallState> {
@@ -119,6 +127,32 @@ export async function syncTalkTime(db: Db, ctm: Ctm, callId: string): Promise<bo
   if (taken.length) return false;
   await db.update(calls).set({ ctmCallId: found.ctmCallId, talkSeconds: found.talkSeconds }).where(and(eq(calls.id, callId), isNull(calls.ctmCallId)));
   await settle(db, call, found.talkSeconds);
+  return true;
+}
+
+/** The call, if it is still the client's latest and nobody has picked an outcome since. */
+async function undecided(db: Db, callId: string) {
+  const [row] = await db.select({ call: calls, entry: entries, unanswered: outcomes.autoSave }).from(calls)
+    .innerJoin(entries, eq(entries.id, calls.entryId)).leftJoin(outcomes, eq(outcomes.id, entries.outcomeId)).where(eq(calls.id, callId));
+  if (!row || !['in_progress', 'answered', 'done'].includes(row.entry.status)) return null;
+  const { call, entry } = row;
+  if (entry.lastDialedAt?.getTime() !== call.startedAt.getTime()) return null;
+  return !entry.outcomeAt || entry.outcomeAt < call.startedAt || row.unanswered ? call : null;
+}
+
+/** Picks a short call's outcome from its recording. False means CTM has no recording yet. */
+export async function hearOutcome(db: Db, ctm: Ctm, listener: Listener, callId: string): Promise<boolean> {
+  const call = await undecided(db, callId);
+  if (!call?.ctmCallId) return true;
+  const recording = await ctm.recording(call.ctmCallId);
+  if (!recording) return false;
+  // A callback needs a time, which only the agent knows.
+  const choices = await db.select({ id: outcomes.id, name: outcomes.name }).from(outcomes)
+    .where(and(eq(outcomes.active, true), eq(outcomes.needsCallbackTime, false))).orderBy(asc(outcomes.sortOrder));
+  const choice = choices[(await listener.outcome(recording, choices.map((o) => o.name))) - 1];
+  // Listening takes a few seconds, in which the agent may have picked one.
+  const still = choice && (await undecided(db, callId));
+  if (still?.userId) await decide(db, still.userId, still, { outcomeId: choice!.id, notes: '' });
   return true;
 }
 
