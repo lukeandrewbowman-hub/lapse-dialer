@@ -288,6 +288,32 @@ describe('someone in two campaigns', () => {
   });
 });
 
+describe("an outcome from the client's page", () => {
+  const set = (phone: string, name: string, extra: object = {}) => call('POST', `/api/clients/${phone}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcome(name), ...extra } });
+  const callbackFor = async (phone: string) => ((await call('GET', '/api/callbacks', { cookie: ann.cookie })).json() as Callback[]).find((c) => c.phone === phone);
+  const callbackAt = new Date(Date.now() + 3_600_000).toISOString();
+
+  it('settles their callback and goes on the call just made from the dial pad', async () => {
+    const phone = '5552010060';
+    const id = await addClient('Cal Back', phone);
+    await call('POST', '/api/callbacks', { cookie: ann.cookie, body: { entryId: id, phone, callbackAt } });
+    expect(await callbackFor(phone)).toBeTruthy();
+    const { callId } = (await call('POST', '/api/calls', { cookie: ann.cookie, body: { source: 'softphone', phone } })).json();
+    await end(ann, callId, 600);
+    expect((await set(phone, 'Payment fixed')).json()).toMatchObject({ movedTo: 'converted' });
+    expect(await callbackFor(phone)).toBeUndefined();
+    expect((await queue()).find((e) => e.id === id)).toMatchObject({ status: 'converted', outcome: 'Payment fixed' });
+    expect((await call('GET', `/api/clients/${phone}`, { cookie: ann.cookie })).json().calls[0]).toMatchObject({ id: callId, outcome: 'Payment fixed' });
+  });
+
+  it('works for someone in no list, also for a callback', async () => {
+    expect((await set('5552010061', 'Will pay', { name: 'New Person', notes: 'Friday' })).statusCode).toBe(200);
+    expect((await call('GET', '/api/clients/5552010061', { cookie: ann.cookie })).json()).toMatchObject({ client: { name: 'New Person' }, notes: [{ body: 'Friday' }] });
+    expect((await set('5552010062', 'Callback scheduled', { name: 'Later Person', callbackAt, notes: 'Has a question' })).statusCode).toBe(200);
+    expect(await callbackFor('5552010062')).toMatchObject({ name: 'Later Person', notes: 'Has a question', campaign: 'Callbacks' });
+  });
+});
+
 describe('own number of tries', () => {
   it('moves on sooner for that agent and leaves the rest to teammates', async () => {
     const set = (maxTries: number | null) => call('PATCH', '/api/me', { cookie: ann.cookie, body: { maxTries } });

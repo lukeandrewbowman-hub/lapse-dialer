@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { formatPhone, timeIn, type Callback } from '@npd/shared';
 import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
+import { usePhone } from '../layout/PhoneProvider';
 import { ago } from '../lib/format';
 import { callbacksQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
-const columns = 'grid grid-cols-[130px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_74px] items-center gap-3 px-4';
+const columns = 'grid grid-cols-[130px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto] items-center gap-3 px-4';
 
 function when(c: Callback) {
   const d = new Date(c.at);
@@ -20,6 +21,7 @@ export function CallbacksPage() {
   useTitle('Callbacks');
   const me = useSuspenseQuery(meQuery).data!;
   const query = useQuery(callbacksQuery);
+  const { setOutcomeFor } = usePhone();
   const [mine, setMine] = useState(false);
   const all = (query.data ?? []).filter((c) => !mine || c.userId === me.id);
   const now = new Date();
@@ -50,7 +52,10 @@ export function CallbacksPage() {
               <div className="min-w-0"><div className="truncate font-medium">{c.name}</div><div className="font-mono text-[12px] text-ink-2">{formatPhone(c.phone)}</div></div>
               <div className="min-w-0"><div className="truncate">{c.campaign}</div><div className="truncate text-[12px] text-ink-3">{c.by}</div></div>
               <span className="line-clamp-2 text-ink-2" title={c.notes ?? undefined}>{c.notes}</span>
-              <Link to="/campaigns/$id" params={{ id: c.campaignId }} search={{ client: c.entryId }} className="btn h-8">Open</Link>
+              <div className="flex gap-2">
+                <button className="btn h-8" onClick={() => setOutcomeFor({ entryId: c.entryId, name: c.name, phone: c.phone, timezone: c.timezone })}>Set outcome</button>
+                <Link to="/campaigns/$id" params={{ id: c.campaignId }} search={{ client: c.entryId }} className="btn h-8">Open</Link>
+              </div>
             </div>
           ))}
         </section>

@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   afterCall, applyOutcome, ASK_AFTER_SECONDS, hourLabel, nextTryNumber, timeIn, withinCallingHours,
-  type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type outcomeSchema, type startCallSchema, type StartCallResult,
+  type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type clientOutcomeSchema, type outcomeSchema, type startCallSchema, type StartCallResult,
 } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
 import { HttpError } from '../http';
+import { scheduleCallback } from './callbacks';
 import type { Ctm } from './ctm';
 import type { Listener } from './listener';
 import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
@@ -161,14 +162,40 @@ type Called = Pick<typeof calls.$inferSelect, 'entryId' | 'clientId' | 'directio
 
 export const saveOutcome = async (db: Db, userId: string, callId: string, input: Outcome) => decide(db, userId, await ownCall(db, callId, userId), input);
 
+/** This agent's last call with someone: from their place in a list, or from anywhere in the past day. */
+async function lastCall(db: Db, userId: string, phone: string, entryId?: string) {
+  const lately = and(or(eq(calls.toNumber, phone), eq(calls.fromNumber, phone)), gt(calls.startedAt, new Date(Date.now() - 864e5)));
+  const [last] = await db.select().from(calls)
+    .where(and(eq(calls.userId, userId), entryId ? or(eq(calls.entryId, entryId), lately) : lately)).orderBy(desc(calls.startedAt)).limit(1);
+  return last ?? { id: null, direction: 'out' as const, fromNumber: null, toNumber: phone, notes: null };
+}
+
+/** An outcome for a number: on the callback it settles, or else the client's newest list. People in no list only get it on their call. */
+export async function setClientOutcome(db: Db, userId: string, phone: string, { name, ...input }: z.output<typeof clientOutcomeSchema>): Promise<OutcomeResult> {
+  if ((await db.select().from(doNotCall).where(eq(doNotCall.phone, phone))).length) throw new HttpError(409, DNC_MESSAGE);
+  const [entry] = await db.select({ id: entries.id }).from(entries)
+    .innerJoin(clients, eq(clients.id, entries.clientId)).innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
+    .where(and(eq(clients.phone, phone), isNull(campaigns.archivedAt)))
+    .orderBy(desc(sql`${entries.status} = 'callback'`), asc(entries.callbackAt), desc(campaigns.createdAt)).limit(1);
+  if (entry) return setOutcome(db, userId, entry.id, input);
+  const [outcome] = await db.select().from(outcomes).where(eq(outcomes.id, input.outcomeId));
+  if (outcome?.needsCallbackTime && input.callbackAt) {
+    const { entryId } = await scheduleCallback(db, userId, { name, phone, callbackAt: input.callbackAt, notes: '' });
+    return setOutcome(db, userId, entryId, input);
+  }
+  const [firstName, ...rest] = name.split(/\s+/);
+  await db.insert(clients).values({ phone, firstName: firstName || null, lastName: rest.join(' ') || null }).onConflictDoNothing();
+  const [client] = await db.select({ id: clients.id }).from(clients).where(eq(clients.phone, phone));
+  return decide(db, userId, { ...(await lastCall(db, userId, phone)), entryId: null, clientId: client!.id }, input);
+}
+
 /** An outcome set from the list, without calling. It also goes on this agent's last call to the client, if there was one. */
 export async function setOutcome(db: Db, userId: string, entryId: string, input: Outcome): Promise<OutcomeResult> {
   const [row] = await db.select({ clientId: clients.id, phone: clients.phone, dnc: doNotCall.phone }).from(entries)
     .innerJoin(clients, eq(clients.id, entries.clientId)).leftJoin(doNotCall, eq(doNotCall.phone, clients.phone)).where(eq(entries.id, entryId));
   if (!row) throw new HttpError(404, 'That client is no longer in the list.');
   if (row.dnc) throw new HttpError(409, DNC_MESSAGE);
-  const [last] = await db.select().from(calls).where(and(eq(calls.entryId, entryId), eq(calls.userId, userId))).orderBy(desc(calls.startedAt)).limit(1);
-  return decide(db, userId, last ?? { id: null, entryId, clientId: row.clientId, direction: 'out', fromNumber: null, toNumber: row.phone, notes: null }, input);
+  return decide(db, userId, { ...(await lastCall(db, userId, row.phone, entryId)), entryId, clientId: row.clientId }, input);
 }
 
 async function decide(db: Db, userId: string, call: Called, input: Outcome): Promise<OutcomeResult> {

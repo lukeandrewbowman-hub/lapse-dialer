@@ -7,9 +7,10 @@ import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@xstate/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createActor, fromPromise, type ActorRefFrom, type SnapshotFrom } from 'xstate';
-import type { EndCallResult, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
+import { ASK_AFTER_SECONDS, type EndCallResult, type NextResult, type OutcomeResult, type StartCallResult, type Target } from '@npd/shared';
 import { api } from '../lib/api';
 import { myTimeZone } from '../lib/format';
+import { clientQuery, tldQuery } from '../lib/queries';
 import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
 import { dialerMachine } from '../phone/dialerMachine';
 import { phoneMachine } from '../phone/phoneMachine';
@@ -18,7 +19,8 @@ import { useToast } from './toast';
 type PhoneActor = ActorRefFrom<typeof phoneMachine>;
 type DialerActor = ActorRefFrom<typeof dialerMachine>;
 
-export type Listed = Pick<Target, 'entryId' | 'name' | 'phone' | 'timezone'> & { onSaved(action: OutcomeResult['action']): void };
+/** Without `entryId`, the outcome goes wherever the client is listed. */
+export type Listed = Pick<Target, 'name' | 'phone' | 'timezone'> & { entryId?: string; onSaved?(action: OutcomeResult['action']): void };
 
 interface PhoneKit {
   phone: PhoneActor;
@@ -35,7 +37,7 @@ interface PhoneKit {
   setCallerId(id: string): void;
   /** Changes the agent's CTM status, and keeps it when CTM changes it back. */
   setStatus(status: string): void;
-  /** The client whose outcome is being set without a call. */
+  /** The client whose outcome is being set outside the dialer. */
   outcomeFor: Listed | null;
   setOutcomeFor(client: Listed | null): void;
   /** Reloads the queue, stats and activity. */
@@ -142,6 +144,13 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         const talkSeconds = snap.context.lastTalkSeconds;
         dialer.send({ type: 'CALL_ENDED', talkSeconds });
         void otherCall.current?.then((id) => id && api(`/calls/${id}`, { method: 'PATCH', body: { talkSeconds } })).catch(() => {}).finally(refresh);
+        // The dialer asks after its own calls. Any other long one is worth an outcome too.
+        const number = was.context.number;
+        if (otherCall.current && number && talkSeconds >= ASK_AFTER_SECONDS) {
+          const tld = queryClient.getQueryData(tldQuery(number).queryKey);
+          const name = (tld?.state === 'found' && tld.client.name) || queryClient.getQueryData(clientQuery(number).queryKey)?.client?.name || '';
+          setOutcomeFor({ name, phone: number, timezone: null });
+        }
         otherCall.current = null;
         refresh();
       }
@@ -151,7 +160,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => sub.unsubscribe();
-  }, [phone, dialer, toast, refresh, navigate]);
+  }, [phone, dialer, toast, refresh, navigate, queryClient]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {

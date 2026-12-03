@@ -61,6 +61,9 @@ export const outcomeSchema = z.object({
   callbackAt: z.iso.datetime({ offset: true }).optional(),
 });
 
+/** For anyone, in a list or not. The name is kept when they are new to us. */
+export const clientOutcomeSchema = outcomeSchema.extend({ name: z.string().trim().max(100).default('') });
+
 /** A callback for anyone, with or without a call first. */
 export const callbackSchema = z.object({
   /** Their place in a list, when one is open. Otherwise it is found by phone number. */

@@ -21,7 +21,7 @@ export function OutcomeSheet() {
   const listed = afterCall ? null : outcomeFor;
   const open = afterCall || !!listed;
   const target = listed ?? dialed.target;
-  const callId = listed ? listed.entryId : dialed.callId;
+  const callId = listed ? (listed.entryId ?? listed.phone) : dialed.callId;
   const [listSaving, setListSaving] = useState(false);
   const saving = dialerSaving || listSaving;
   const outcomes = useQuery(outcomesQuery).data ?? [];
@@ -71,12 +71,13 @@ export function OutcomeSheet() {
   const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
-  async function saveListed({ entryId, onSaved }: Listed, body: object) {
+  async function saveListed({ entryId, name, phone, onSaved }: Listed, body: object) {
     setListSaving(true);
     try {
-      const { action } = await api<OutcomeResult>(`/entries/${entryId}/outcome`, { method: 'POST', body });
-      dialer.send({ type: 'OUTCOME_SET', entryId, action });
-      onSaved(action);
+      const { action } = await api<OutcomeResult>(entryId ? `/entries/${entryId}/outcome` : `/clients/${phone}/outcome`, { method: 'POST', body: { ...body, name } });
+      const id = entryId ?? (dialed.target?.phone === phone ? dialed.target.entryId : '');
+      dialer.send({ type: 'OUTCOME_SET', entryId: id, action });
+      onSaved?.(action);
       setOutcomeFor(null);
       refresh();
       toast('Outcome saved');
@@ -135,7 +136,7 @@ export function OutcomeSheet() {
         }}>
         <div className="border-b border-line px-5 py-4">
           <div className="text-[16px] font-semibold">{listed ? 'Set outcome' : 'How did the call go?'}</div>
-          <div className="mt-0.5 font-mono text-ink-2">{target.name} · {formatPhone(target.phone)}{!listed && ` · ${mmss(talk)}`}</div>
+          <div className="mt-0.5 font-mono text-ink-2">{[target.name, formatPhone(target.phone), !listed && mmss(talk)].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <div className="grid grid-cols-3 gap-2">

@@ -2,12 +2,13 @@ import { and, asc, desc, eq, gte, like, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  normalizePhone, noteSchema, productNameSchema,
+  clientOutcomeSchema, normalizePhone, noteSchema, productNameSchema,
   type Activity, type ClientFile, type FoundClient, type Outcome, type Stats, type TldFile,
 } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, entryPolicies, outcomes, productNames, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
+import { setClientOutcome } from '../services/calls';
 import { fullName } from '../services/queue';
 import { loadSettings } from '../services/settings';
 import { hideNumbers, tldFile, type Tld } from '../services/tld';
@@ -66,6 +67,11 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
     await db.insert(clientNotes).values({ clientId: client!.id, userId: user.id, body });
     reply.status(201);
     return { ok: true };
+  });
+
+  app.post('/api/clients/:phone/outcome', async (req) => {
+    const user = await requireUser(req);
+    return setClientOutcome(db, user.id, phoneIn(req.params), clientOutcomeSchema.parse(req.body));
   });
 
   /** Shows a note's hidden numbers. Who looked, and when, is kept. */

@@ -26,6 +26,7 @@ and record an outcome.
 - Aetna's policySummary: monthly price = yearly premium / 12 (its modal premium is quarterly). `entry_policies.paid_to` is set when the lapse date is
   only our estimate; then show "past due", never "Lapsed". Client page: show only buttons that do something now; keep it uncluttered (Luke, Dec 3).
   The client page follows Luke's picture (Dec 3): contact information, insurance policies, activity & call history. No "Needs saving" card: he removed it as confusing.
+- Set outcome is on the campaign, client and Callbacks pages; any of them settles a waiting callback. After a call of 2+ minutes outside the dialer the box opens by itself.
 - Callbacks can be scheduled without a call (`services/callbacks.ts`); people in no list go in a campaign named "Callbacks", made when first needed.
 - A final outcome or callback also goes on the person's places in other open campaigns (`services/sharing.ts`): same phone, or same name with nothing
   contradicting it. Unanswered calls don't carry over, nor do outcomes into lists imported later (a new missed payment).

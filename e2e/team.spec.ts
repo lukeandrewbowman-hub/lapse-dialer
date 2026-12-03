@@ -45,6 +45,12 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.screenshot({ path: 'test-results/schedule-callback.png' });
   await form.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Bea Boss');
+  // Dealt with: an outcome takes it off the page.
+  await page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' }).getByRole('button', { name: 'Set outcome' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Set outcome' });
+  await sheet.getByRole('button', { name: /Payment fixed/ }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toHaveCount(0);
   const callback = page.getByTestId('callback-row').filter({ hasText: 'Teamtest3' });
   await callback.getByRole('link', { name: 'Open' }).click();
   await expect(page.getByTestId('client-name')).toContainText('Teamtest3');
