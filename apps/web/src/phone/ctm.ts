@@ -35,7 +35,8 @@ type Embed = HTMLElement & Record<string, unknown>;
 export function partyNumber(detail: unknown, outbound: boolean): string {
   const found: { key: string; digits: string }[] = [];
   const walk = (value: unknown, key: string, depth: number) => {
-    if (value == null || depth > 5) return;
+    // CTM's own ids can have 10 digits too.
+    if (value == null || depth > 5 || (/id$/i.test(key) && !/^(caller_?id|did)$/i.test(key))) return;
     if (typeof value === 'string' || typeof value === 'number') {
       const digits = normalizePhone(value);
       if (digits && /^[2-9]/.test(digits)) found.push({ key, digits });

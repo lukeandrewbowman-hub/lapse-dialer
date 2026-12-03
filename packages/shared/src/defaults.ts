@@ -42,6 +42,9 @@ export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
   outcome('Other'),
 ];
 
+/** With automatic outcomes on, the agent is only asked after calls at least this long. */
+export const ASK_AFTER_SECONDS = 120;
+
 export const DEFAULT_SETTINGS = {
   callingHours: { start: 8, end: 21 },
   answeredTalkSeconds: 20,

@@ -64,9 +64,9 @@ export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, 
   app.patch('/api/calls/:id', async (req) => {
     const user = await requireUser(req);
     const { id } = params.parse(req.params);
-    const result = await endCall(db, user.id, id, endCallSchema.parse(req.body));
+    const result = await endCall(db, user.id, id, endCallSchema.parse(req.body), jobs.listens);
     // The call is saved either way; a queue hiccup only means CTM's talk time arrives late or not at all.
-    await jobs.syncTalkTime(id).catch((error) => req.log.error(error));
+    await jobs.syncTalkTime(id, result.auto).catch((error) => req.log.error(error));
     return result;
   });
 

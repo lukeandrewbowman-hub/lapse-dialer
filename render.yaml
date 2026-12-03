@@ -41,3 +41,5 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY # optional: column matching for unusual carrier files
         sync: false
+      - key: DEEPGRAM_API_KEY # optional: outcomes of short calls, picked from CTM's recordings
+        sync: false

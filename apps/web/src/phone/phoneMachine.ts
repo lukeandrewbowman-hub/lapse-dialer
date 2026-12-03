@@ -35,7 +35,9 @@ export const phoneMachine = setup({
     /** Keeps the caller for a few seconds: if this agent answered in CTM's own panel, the call goes live right after. */
     stopRinging: assign({ lastTalkSeconds: 0 }),
     connect: assign({ connectedAt: () => Date.now() }),
-    keepNumber: assign({ number: ({ context, event }) => ('number' in event && event.number ? event.number : context.number) }),
+    takeNumber: assign({ number: ({ context, event }) => ('number' in event && event.number ? event.number : context.number) }),
+    /** The number that was dialed is certain; the one in CTM's events is a guess. */
+    keepNumber: assign({ number: ({ context, event }) => context.number || ('number' in event ? event.number : '') }),
   },
 }).createMachine({
   id: 'phone',
@@ -53,10 +55,10 @@ export const phoneMachine = setup({
       on: {
         DIAL: { target: 'dialing', actions: assign({ direction: 'out', number: ({ event }) => event.number }) },
         // A call placed from CTM's own panel.
-        'CTM.CONNECTING': { target: 'dialing', actions: [assign({ direction: 'out' }), 'keepNumber'] },
+        'CTM.CONNECTING': { target: 'dialing', actions: [assign({ direction: 'out' }), 'takeNumber'] },
         'CTM.INCOMING': { target: 'ringing', actions: assign({ direction: 'in', number: ({ event }) => event.number, ringId: ({ event }) => event.ringId }) },
-        'CTM.START': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'keepNumber', 'connect'] },
-        'CTM.LIVE': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'keepNumber', 'connect'] },
+        'CTM.START': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'takeNumber', 'connect'] },
+        'CTM.LIVE': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'takeNumber', 'connect'] },
       },
     },
     ringing: {

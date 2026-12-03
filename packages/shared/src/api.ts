@@ -52,12 +52,17 @@ export const startCallSchema = z.union([
 export const endCallSchema = z.object({
   talkSeconds: z.number().int().min(0).max(86_400),
   movedOn: z.boolean().default(false),
+  /** The agent pressed Answered, so they want to pick the outcome themselves. */
+  ask: z.boolean().default(false),
 });
 export const outcomeSchema = z.object({
   outcomeId: id,
   notes: z.string().trim().max(5000).default(''),
   callbackAt: z.iso.datetime({ offset: true }).optional(),
 });
+
+/** For anyone, in a list or not. The name is kept when they are new to us. */
+export const clientOutcomeSchema = outcomeSchema.extend({ name: z.string().trim().max(100).default('') });
 
 /** A callback for anyone, with or without a call first. */
 export const callbackSchema = z.object({
@@ -292,6 +297,8 @@ export interface EndCallResult {
   answered: boolean;
   lastTry: boolean;
   talkSeconds: number;
+  /** The outcome comes from the recording, so there is nothing to ask. */
+  auto: boolean;
 }
 
 export interface CallState {

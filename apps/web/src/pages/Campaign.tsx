@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { formatPhone, productLabel, timeIn, withinCallingHours, type OutcomeColor, type QueueEntry, type Sort } from '@npd/shared';
+import { formatPhone, productLabel, timeIn, withinCallingHours, type Outcome, type OutcomeColor, type QueueEntry, type Sort } from '@npd/shared';
 import { ClientDetails } from '../components/ClientDetails';
 import { Icon } from '../components/Icon';
 import { ScheduleCallback } from '../components/ScheduleCallback';
@@ -25,18 +25,21 @@ function group(e: QueueEntry, maxTries: number): Exclude<Filter, 'all'> {
 
 const PLAIN = 'border-line bg-white text-ink-2';
 const CALLING = 'border-[#9cbbe6] bg-[#eef4fd] text-navy';
-type Colors = Map<string, OutcomeColor | null>;
+type Outcomes = Map<string, Outcome>;
 
 /** A client's label, its color, and the color of their row. */
-function label(e: QueueEntry, maxTries: number, onCall: boolean, colors: Colors): [string, string, string] {
+function label(e: QueueEntry, maxTries: number, onCall: boolean, outcomes: Outcomes): [string, string, string] {
   const toned = (text: string, color?: OutcomeColor | null): [string, string, string] => (color ? [text, TONES[color].strong, TONES[color].soft] : [text, PLAIN, '']);
+  const outcome = outcomes.get(e.outcome ?? '');
   if (onCall) return ['On call', CALLING, ''];
   if (e.claimedBy) return [`${e.claimedBy.split(' ')[0]} calling`, CALLING, ''];
   if (e.dnc || e.status === 'dnc') return toned('Do not call', 'red');
   if (e.status === 'callback' && e.callbackAt) return toned(new Date(e.callbackAt) <= new Date() ? 'Callback due' : `Callback ${timeOrDate(e.callbackAt)}`, 'yellow');
-  if (e.status === 'converted' || e.status === 'answered') return toned(e.outcome ?? 'Answered', colors.get(e.outcome ?? ''));
+  // Nobody has said how the last call went; an outcome left from an earlier call doesn't count.
+  if (e.status === 'answered' && (!e.outcome || (outcome && (!outcome.isFinal || outcome.needsCallbackTime)))) return toned('Needs outcome', 'yellow');
+  if (e.status === 'converted' || e.status === 'answered') return toned(e.outcome ?? 'Answered', outcome?.color);
   if (e.status === 'skipped') return toned('Skipped');
-  if (e.status === 'done' || (e.status === 'in_progress' && e.tries >= maxTries)) return toned(e.outcome ?? 'No answer', colors.get(e.outcome ?? ''));
+  if (e.status === 'done' || (e.status === 'in_progress' && e.tries >= maxTries)) return toned(e.outcome ?? 'No answer', outcome?.color);
   if (e.status === 'in_progress') return toned(`Try ${e.tries}/${maxTries}`);
   return toned('New');
 }
@@ -83,7 +86,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
 }) {
   const entries = useQuery(entriesQuery(campaignId, sort)).data;
   const names = useQuery(productNamesQuery).data ?? {};
-  const colors: Colors = new Map(useQuery(outcomesQuery).data?.map((o) => [o.name, o.color]));
+  const outcomes: Outcomes = new Map(useQuery(outcomesQuery).data?.map((o) => [o.name, o]));
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -122,7 +125,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
         {!entries && <p className="p-3 text-ink-3">Loading your list…</p>}
         {entries && !shown.length && <p className="p-3 text-ink-3">{entries.length ? 'No clients match.' : 'This list is empty. Add a client to start.'}</p>}
         {shown.map((e) => {
-          const [text, tone, row] = label(e, maxTries, e.id === current, colors);
+          const [text, tone, row] = label(e, maxTries, e.id === current, outcomes);
           const muted = !row && group(e, maxTries) === 'done';
           return (
             <div key={e.id} role="option" tabIndex={0} aria-selected={e.id === selected} data-current={e.id === current} data-testid="queue-row"

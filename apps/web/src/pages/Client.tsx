@@ -44,7 +44,7 @@ export function ClientPage() {
   const phone = normalizePhone(useParams({ from: '/app/clients/$phone' }).phone) ?? '';
   const file = useQuery(clientQuery(phone)).data;
   const tld = useQuery(tldQuery(phone)).data;
-  const { callNumber, dialerCampaign } = usePhone();
+  const { callNumber, dialerCampaign, setOutcomeFor } = usePhone();
   const campaign = useQuery(campaignsQuery).data?.find((c) => c.id === dialerCampaign);
   const ready = usePhoneState((s) => s.matches('ready'));
   const known = (tld?.state === 'found' && tld.client.name) || file?.client?.name || '';
@@ -60,7 +60,11 @@ export function ClientPage() {
           <div className="mt-0.5 flex items-center gap-2 text-[14px]"><Icon name="phone" className="size-4" />{formatPhone(phone)}</div>
         </div>
         <button className="btn-primary h-12 rounded-xl px-8 text-[15px]" disabled={!ready || file?.dnc} title={file?.dnc ? 'On the Do Not Call list' : undefined} onClick={() => callNumber(phone)}><Icon name="phone" />Call</button>
-        {!file?.dnc && <><ScheduleCallback client={{ name: known, phone }} className="btn h-12 rounded-xl px-5" /><More phone={phone} name={name} /></>}
+        {!file?.dnc && <>
+          <button className="btn h-12 rounded-xl px-5" onClick={() => setOutcomeFor({ name: known, phone, timezone: null })}><Icon name="check" />Set outcome</button>
+          <ScheduleCallback client={{ name: known, phone }} className="btn h-12 rounded-xl px-5" />
+          <More phone={phone} name={name} />
+        </>}
       </div>
       <ClientDetails key={phone} phone={phone} />
     </div>

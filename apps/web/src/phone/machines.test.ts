@@ -78,6 +78,14 @@ describe('phone machine', () => {
     vi.useRealTimers();
   });
 
+  it('keeps showing the number that was dialed', () => {
+    const phone = ready();
+    phone.send({ type: 'DIAL', number: '5552013344' });
+    phone.send({ type: 'CTM.START', number: '4654546659' });
+    expect(phone.getSnapshot().context.number).toBe('5552013344');
+    expect(partyNumber({ activity: { id: 4654546659 } }, true)).toBe('');
+  });
+
   it('notices a live call it missed the start of', () => {
     const phone = ready();
     phone.send({ type: 'CTM.LIVE', number: '5552013344' });
@@ -101,7 +109,7 @@ describe('finding the number in a CTM event', () => {
 
 const target = (n: number): Target => ({ entryId: `e${n}`, name: `Client ${n}`, phone: `555201000${n}`, tryNo: 1, callback: false, timezone: null });
 
-function dialer(queue: NextResult[], o: { action?: 'next' | 'redial'; tries?: number } = {}) {
+function dialer(queue: NextResult[], o: { action?: 'next' | 'redial'; tries?: number; auto?: boolean } = {}) {
   const dialed: string[] = [];
   const cancelled: string[] = [];
   const picks: unknown[] = [];
@@ -110,7 +118,7 @@ function dialer(queue: NextResult[], o: { action?: 'next' | 'redial'; tries?: nu
     actors: {
       take: fromPromise(async ({ input }) => (picks.push(input), queue.shift() ?? { kind: 'end', resting: 0 })),
       startCall: fromPromise(async ({ input }) => ({ ok: true as const, callId: `call-${input.entryId}`, tryNo: input.tryNo, maxTries: 3 })),
-      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: dialed.length >= (o.tries ?? 3), talkSeconds: input.talkSeconds })),
+      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: dialed.length >= (o.tries ?? 3), talkSeconds: input.talkSeconds, auto: !!o.auto && !input.ask })),
       saveOutcome: fromPromise(async ({ input }) => (saved.push(input), { action: o.action ?? 'next', movedTo: null })),
       release: fromPromise(async () => {}),
     },
@@ -135,6 +143,18 @@ describe('dialer machine', () => {
     expect(dialed).toEqual(['5552010001', '5552010002']);
     expect(picks).toEqual([{ startEntryId: 'e1' }, { afterEntryId: 'e1' }]);
     expect(saved).toEqual([{ callId: 'call-e1', outcome: { outcomeId: 'o', notes: '' } }]);
+  });
+
+  it('moves on without asking when the recording decides, unless the agent pressed Answered', async () => {
+    const { actor, dialed } = dialer([client(1), client(2)], { auto: true });
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 40 });
+    await waitFor(actor, (s) => s.matches('calling') && dialed.length === 2);
+    expect(dialed).toEqual(['5552010001', '5552010002']);
+    actor.send({ type: 'MARK_ANSWERED' });
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 40 });
+    await waitFor(actor, (s) => s.matches('wrapUp'));
   });
 
   it('asks for an outcome only after the last try when nobody answers', async () => {

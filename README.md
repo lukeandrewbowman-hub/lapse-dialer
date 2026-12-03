@@ -49,6 +49,9 @@ stay signed out and talk time comes only from the page's own timer. Saving them 
 `ANTHROPIC_API_KEY` is optional: it lets Haiku match columns when a carrier file has unusual headings. Without
 it, anyone importing picks those columns by hand.
 
+**Automatic outcomes:** add `DEEPGRAM_API_KEY` on the same tab (the CTM keys and `ANTHROPIC_API_KEY` are needed too, and
+CTM must record calls). Calls under 2 minutes then get their outcome from the recording and agents aren't asked.
+
 **Each agent's CTM user ID** (for transfers later) goes in the Users page.
 
 ## Changing the database

@@ -58,7 +58,7 @@ export const dialerMachine = setup({
   actors: {
     take: fromPromise<NextResult, Pick>(async () => ({ kind: 'end', resting: 0 })),
     startCall: fromPromise<StartCallResult, Target>(async () => ({ ok: false, reason: 'hours', message: '' })),
-    endCall: fromPromise<EndCallResult, { callId: string; talkSeconds: number; movedOn: boolean }>(async () => ({ answered: false, lastTry: false, talkSeconds: 0 })),
+    endCall: fromPromise<EndCallResult, { callId: string; talkSeconds: number; movedOn: boolean; ask?: boolean }>(async () => ({ answered: false, lastTry: false, talkSeconds: 0, auto: false })),
     saveOutcome: fromPromise<OutcomeResult, { callId: string; outcome: SavedOutcome }>(async () => ({ action: 'next', movedTo: null })),
     release: fromPromise<void, string>(async () => {}),
   },
@@ -203,8 +203,19 @@ export const dialerMachine = setup({
       entry: assign({ message: '' }),
       invoke: {
         src: 'endCall',
-        input: ({ context, event }) => ({ callId: context.callId!, talkSeconds: (event as { talkSeconds: number }).talkSeconds, movedOn: false }),
+        input: ({ context, event }) => ({ callId: context.callId!, talkSeconds: (event as { talkSeconds: number }).talkSeconds, movedOn: false, ask: context.markedAnswered }),
         onDone: [
+          // The recording decides the outcome, so there is nothing to wait for.
+          {
+            guard: ({ event, context }) => event.output.auto && context.running,
+            target: 'gap',
+            actions: assign(({ context }) => ({ pending: 'next' as const, pick: { afterEntryId: context.after ?? undefined } })),
+          },
+          {
+            guard: ({ event }) => event.output.auto,
+            target: 'paused',
+            actions: assign(({ context }) => ({ pending: 'next' as const, pick: { afterEntryId: context.after ?? undefined }, message: 'Paused. Press Resume to continue.' })),
+          },
           {
             guard: ({ event, context }) => !event.output.answered && !event.output.lastTry && !context.markedAnswered,
             target: 'redialing',
@@ -212,7 +223,7 @@ export const dialerMachine = setup({
           },
           { target: 'wrapUp', actions: assign({ wrap: ({ event }) => ({ ...event.output, measured: event.output.talkSeconds }) }) },
         ],
-        onError: { target: 'wrapUp', actions: assign({ wrap: { answered: false, lastTry: false, talkSeconds: 0, measured: 0 } }) },
+        onError: { target: 'wrapUp', actions: assign({ wrap: { answered: false, lastTry: false, talkSeconds: 0, auto: false, measured: 0 } }) },
       },
     },
     redialing: {
