@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import { ROLES } from '@npd/shared';
+import { ENTRY_STATUSES, ROLES } from '@npd/shared';
 
 const id = () => uuid().primaryKey().defaultRandom();
 const at = () => timestamp({ withTimezone: true });
@@ -10,7 +10,7 @@ const createdAt = () => at().notNull().defaultNow();
 const updatedAt = () => at().notNull().defaultNow().$onUpdate(() => new Date());
 
 export const roleEnum = pgEnum('role', ROLES);
-export const entryStatus = pgEnum('entry_status', ['new', 'in_progress', 'answered', 'callback', 'done', 'converted', 'dnc']);
+export const entryStatus = pgEnum('entry_status', ENTRY_STATUSES);
 export const callDirection = pgEnum('call_direction', ['out', 'in']);
 export const callSource = pgEnum('call_source', ['dialer', 'softphone', 'inbound']);
 export const movesTo = pgEnum('moves_to', ['converted', 'dnc']);

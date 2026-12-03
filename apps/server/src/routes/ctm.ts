@@ -1,0 +1,24 @@
+import type { FastifyInstance } from 'fastify';
+import type { Guard } from '../http';
+import type { Ctm } from '../services/ctm';
+
+export function ctmRoutes(app: FastifyInstance, requireUser: Guard, ctm: Ctm | null) {
+  app.register(async (scope) => {
+    // CTM's phone chooses its own request format. Nothing in the body is used.
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', { parseAs: 'string' }, (_req, _body, done) => done(null, undefined));
+    /** Signs CTM's embedded phone in as the signed-in agent, never as an address sent by the browser. */
+    scope.route({
+      method: ['GET', 'POST'],
+      url: '/api/ctm/phone-access',
+      async handler(req, reply) {
+        const user = await requireUser(req);
+        if (!ctm) return reply.status(400).send({ status: 'error', message: 'The CTM keys are not set on the server yet.' });
+        const [firstName = '', ...rest] = user.name.split(/\s+/);
+        const result = await ctm.phoneAccess({ email: user.email, firstName, lastName: rest.join(' '), sessionId: user.id });
+        if (result.status === 'error') reply.status(400);
+        return result;
+      },
+    });
+  });
+}

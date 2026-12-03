@@ -1,0 +1,49 @@
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { calls } from '../src/db/schema';
+import { startJobs } from '../src/jobs';
+import { loadEnv } from '../src/env';
+import { createCtm, matchCall } from '../src/services/ctm';
+import { testServer } from './helpers';
+
+describe('finding a call in CTM', () => {
+  const since = new Date('2026-12-02T18:00:00Z');
+  it('matches on the number and ignores older calls', () => {
+    const calls = [
+      { id: 1, called_at: '2026-12-02 10:00 AM', unix_time: since.getTime() / 1000 - 3600, tracking_number: '+15552010002', talk_time: 300 },
+      { id: 2, unix_time: since.getTime() / 1000 + 5, receiving_number: '+18885550000', caller_number_bare: '5552010009', talk_time: 3 },
+      { id: 3, unix_time: since.getTime() / 1000 + 5, caller_number: '+1 (555) 201-0002', talk_time: 42 },
+    ];
+    expect(matchCall(calls, '5552010002', since)).toEqual({ ctmCallId: '3', talkSeconds: 42 });
+    expect(matchCall(calls, '5550000000', since)).toBeNull();
+  });
+});
+
+describe('phone sign-in', () => {
+  const sent: unknown[] = [];
+  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null };
+  const { t, env, call, user } = testServer({ ctm: fake });
+
+  it('uses the signed-in agent, never an address from the browser', async () => {
+    const ann = await user('ann@example.com', 'agent', 'Ann Marie Agent');
+    const res = await call('POST', '/api/ctm/phone-access', { cookie: ann.cookie, body: { email: 'boss@example.com' } });
+    expect(res.json()).toMatchObject({ status: 'success' });
+    expect(sent).toEqual([{ email: 'ann@example.com', firstName: 'Ann', lastName: 'Marie Agent', sessionId: ann.id }]);
+  });
+
+  it('fetches talk time from CTM in the background after a call ends', async () => {
+    const ctm = { ...fake, findTalkTime: async () => ({ ctmCallId: 'ctm-77', talkSeconds: 64 }) };
+    const jobs = await startJobs(env.DATABASE_URL, t.database.db, ctm, (e) => { throw e; });
+    try {
+      const [row] = await t.database.db.insert(calls).values({ direction: 'out', source: 'softphone', toNumber: '5552010002' }).returning();
+      await jobs.syncTalkTime(row!.id);
+      await expect.poll(async () => (await t.database.db.select().from(calls).where(eq(calls.id, row!.id)))[0]!.talkSeconds, { timeout: 15_000 }).toBe(64);
+    } finally {
+      await jobs.stop();
+    }
+  }, 20_000);
+
+  it('is off until all three keys are set', () => {
+    expect(createCtm(loadEnv({ NODE_ENV: 'test', CTM_ACCOUNT_ID: '1' }))).toBeNull();
+  });
+});

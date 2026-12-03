@@ -2,16 +2,21 @@ import path from 'node:path';
 import { buildApp } from './app';
 import { createDb } from './db';
 import { loadEnv } from './env';
+import { startJobs } from './jobs';
+import { createCtm } from './services/ctm';
 
 const env = loadEnv();
 const { db, pool } = createDb(env.DATABASE_URL);
 // apps/web/dist, whether this runs from src or dist.
 const webRoot = path.join(import.meta.dirname, '../../web/dist');
-const { app } = await buildApp({ db, env, webRoot, logger: true });
+const ctm = createCtm(env);
+const jobs = await startJobs(env.DATABASE_URL, db, ctm, (error) => console.error(error));
+const { app } = await buildApp({ db, env, webRoot, logger: true, ctm, jobs });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
     await app.close();
+    await jobs.stop();
     await pool.end();
     process.exit(0);
   });

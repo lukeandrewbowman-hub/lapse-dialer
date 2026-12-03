@@ -7,12 +7,31 @@ import { createAuth } from './auth';
 import type { Db } from './db';
 import type { Env } from './env';
 import { createGuard, HttpError } from './http';
+import { noJobs, type Jobs } from './jobs';
+import { campaignRoutes } from './routes/campaigns';
+import { clientRoutes } from './routes/clients';
+import { ctmRoutes } from './routes/ctm';
+import { dialingRoutes } from './routes/dialing';
+import { createCtm, type Ctm } from './services/ctm';
 import { authRoutes } from './routes/auth';
 import { userRoutes } from './routes/users';
 
-export async function buildApp({ db, env, webRoot, logger = false }: { db: Db; env: Env; webRoot?: string; logger?: boolean }) {
+interface Options {
+  db: Db;
+  env: Env;
+  webRoot?: string;
+  logger?: boolean;
+  ctm?: Ctm | null;
+  jobs?: Jobs;
+}
+
+export async function buildApp({ db, env, webRoot, logger = false, ctm = createCtm(env), jobs = noJobs }: Options) {
   const app = Fastify({
-    logger: logger && { redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    logger: logger && {
+      redact: ['req.headers.cookie', 'req.headers.authorization'],
+      // Client phone numbers appear in some addresses and stay out of the logs.
+      serializers: { req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url.replace(/\d{7,}/g, '•••') }) },
+    },
     trustProxy: (_address: string, hop: number) => hop < env.TRUST_PROXY_HOPS,
     bodyLimit: 5 * 1024 * 1024,
   });
@@ -47,6 +66,10 @@ export async function buildApp({ db, env, webRoot, logger = false }: { db: Db; e
   });
   authRoutes(app, kit, requireUser, env);
   userRoutes(app, db, kit, requireUser);
+  campaignRoutes(app, db, requireUser);
+  dialingRoutes(app, db, requireUser, jobs);
+  clientRoutes(app, db, requireUser);
+  ctmRoutes(app, requireUser, ctm);
 
   const serveWeb = webRoot !== undefined && existsSync(webRoot);
   if (serveWeb) await app.register(fastifyStatic, { root: webRoot });

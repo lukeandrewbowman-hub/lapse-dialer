@@ -11,8 +11,10 @@
     "@npd/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
+    "@xstate/react": "^6.1.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "xstate": "^5.33.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

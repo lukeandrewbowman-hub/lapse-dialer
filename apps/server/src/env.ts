@@ -12,6 +12,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     APP_URL: fallback('http://localhost:5173'),
     PORT: z.coerce.number().default(3000),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(local ? 0 : 1),
+    // Phones stay signed out until all three CTM values are set.
+    CTM_ACCOUNT_ID: z.string().optional(),
+    CTM_ACCESS_KEY: z.string().optional(),
+    CTM_SECRET_KEY: z.string().optional(),
   });
   const set = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
   const env = schema.parse({ APP_URL: set.RENDER_EXTERNAL_URL, ...set });

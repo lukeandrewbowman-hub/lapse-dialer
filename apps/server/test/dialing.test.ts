@@ -1,0 +1,202 @@
+import { eq } from 'drizzle-orm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { NextResult, Outcome, QueueEntry, StartCallResult } from '@npd/shared';
+import { calls, campaignEntries, clients } from '../src/db/schema';
+import { syncTalkTime } from '../src/services/calls';
+import type { Ctm } from '../src/services/ctm';
+import { testServer } from './helpers';
+
+const { t, call, user } = testServer();
+let manager: { id: string; cookie: string };
+let ann: { id: string; cookie: string };
+let bob: { id: string; cookie: string };
+let campaignId = '';
+let outcomes: Outcome[] = [];
+const outcome = (name: string) => outcomes.find((o) => o.name === name)!.id;
+
+/** A fixed-offset time zone where it is now about this hour, so the tests pass at any time of day. */
+function zoneAt(hour: number) {
+  const ahead = (hour - new Date().getUTCHours() + 24) % 24;
+  const offset = ahead <= 12 ? ahead : ahead - 24;
+  // Etc/GMT signs are reversed: Etc/GMT-5 is five hours ahead of UTC.
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+}
+const tz = zoneAt(12);
+const nightZone = zoneAt(2);
+
+async function addClient(name: string, phone: string, lapseDate?: string) {
+  const res = await call('POST', '/api/entries', { cookie: manager.cookie, body: { campaignId, name, phone, lapseDate } });
+  expect(res.statusCode).toBe(201);
+  return res.json().id as string;
+}
+const next = async (who: { cookie: string }, body: object = {}) =>
+  (await call('POST', `/api/campaigns/${campaignId}/next`, { cookie: who.cookie, body })).json() as NextResult;
+const dial = async (who: { cookie: string }, entryId: string, timeZone = tz) =>
+  (await call('POST', '/api/calls', { cookie: who.cookie, body: { source: 'dialer', entryId, timeZone } })).json() as Extract<StartCallResult, { ok: true }>;
+const end = (who: { cookie: string }, callId: string, talkSeconds: number) => call('PATCH', `/api/calls/${callId}`, { cookie: who.cookie, body: { talkSeconds } });
+const save = (who: { cookie: string }, callId: string, name: string, extra: object = {}) =>
+  call('POST', `/api/calls/${callId}/outcome`, { cookie: who.cookie, body: { outcomeId: outcome(name), ...extra } });
+const queue = async () => (await call('GET', `/api/campaigns/${campaignId}/entries`, { cookie: manager.cookie })).json() as QueueEntry[];
+
+beforeAll(async () => {
+  manager = await user('mia@example.com', 'manager', 'Mia Manager');
+  ann = await user('ann@example.com', 'agent', 'Ann Agent');
+  bob = await user('bob@example.com', 'agent', 'Bob Agent');
+  outcomes = (await call('GET', '/api/outcomes', { cookie: ann.cookie })).json();
+});
+
+describe('campaigns', () => {
+  it('lets managers, not agents, create them', async () => {
+    expect((await call('POST', '/api/campaigns', { cookie: ann.cookie, body: { name: 'Nope' } })).statusCode).toBe(403);
+    const res = await call('POST', '/api/campaigns', { cookie: manager.cookie, body: { name: 'Aetna Dec' } });
+    expect(res.statusCode).toBe(201);
+    campaignId = res.json().id;
+  });
+
+  it('sorts the most urgent lapse first and refuses duplicates', async () => {
+    await addClient('Late Lapse', '(555) 201-0003', '2026-12-30');
+    await addClient('Soon Lapse', '555-201-0002', '2026-12-05');
+    await addClient('No Date', '5552010001');
+    await addClient('Fourth Person', '5552010004', '2026-12-31');
+    expect((await call('POST', '/api/entries', { cookie: manager.cookie, body: { campaignId, name: 'Dup', phone: '5552010001' } })).statusCode).toBe(409);
+    expect((await queue()).map((e) => e.name)).toEqual(['Soon Lapse', 'Late Lapse', 'Fourth Person', 'No Date']);
+    const list = (await call('GET', '/api/campaigns', { cookie: ann.cookie })).json();
+    expect(list[0]).toMatchObject({ name: 'Aetna Dec', total: 4, toCall: 4 });
+  });
+});
+
+describe('claiming', () => {
+  it('never hands two agents the same client, even when they ask at once', async () => {
+    const [a, b] = await Promise.all([next(ann), next(bob)]);
+    expect(a.kind).toBe('client');
+    expect(b.kind).toBe('client');
+    if (a.kind !== 'client' || b.kind !== 'client') return;
+    expect(a.target.entryId).not.toBe(b.target.entryId);
+    expect((await queue()).filter((e) => e.claimedBy).length).toBe(2);
+  });
+
+  it('tells an agent who already has the client', async () => {
+    const held = await next(ann);
+    if (held.kind !== 'client') throw new Error('expected a client');
+    const res = await next(bob, { startEntryId: held.target.entryId });
+    expect(res).toMatchObject({ kind: 'busy', by: 'Ann Agent' });
+    const blocked = await dial(bob, held.target.entryId);
+    expect(blocked).toMatchObject({ ok: false, reason: 'busy' });
+  });
+
+  it('frees the client when the agent releases it', async () => {
+    const mine = (await t.database.db.select().from(campaignEntries).where(eq(campaignEntries.claimedBy, ann.id)))[0]!;
+    await call('POST', `/api/entries/${mine.id}/release`, { cookie: ann.cookie, body: {} });
+    expect(await next(bob, { startEntryId: mine.id })).toMatchObject({ kind: 'client' });
+    await call('POST', `/api/entries/${mine.id}/release`, { cookie: bob.cookie, body: {} });
+  });
+});
+
+describe('the dial loop', () => {
+  let entryId = '';
+
+  it('counts tries and redials after no answer', async () => {
+    const first = await next(ann, { startEntryId: (await queue())[0]!.id });
+    if (first.kind !== 'client') throw new Error('expected a client');
+    entryId = first.target.entryId;
+    expect(first.target).toMatchObject({ name: 'Soon Lapse', phone: '5552010002', tryNo: 1 });
+    const c1 = await dial(ann, entryId);
+    expect(c1).toMatchObject({ ok: true, tryNo: 1, maxTries: 3 });
+    expect((await end(ann, c1.callId, 4)).json()).toMatchObject({ answered: false, lastTry: false });
+    expect((await save(ann, c1.callId, 'No answer')).json()).toEqual({ action: 'redial', movedTo: null });
+    const c2 = await dial(ann, entryId);
+    expect(c2).toMatchObject({ ok: true, tryNo: 2 });
+    await end(ann, c2.callId, 0);
+    await save(ann, c2.callId, 'Left voicemail');
+    const c3 = await dial(ann, entryId);
+    expect(c3.tryNo).toBe(3);
+    await end(ann, c3.callId, 0);
+    expect((await save(ann, c3.callId, 'No answer')).json().action).toBe('next');
+    expect((await queue()).find((e) => e.id === entryId)).toMatchObject({ status: 'done', tries: 3, dials: 3, claimedBy: null });
+  });
+
+  it('skips finished clients and continues below the last one', async () => {
+    const res = await next(ann, { afterEntryId: entryId });
+    expect(res).toMatchObject({ kind: 'client', target: { name: 'Late Lapse' } });
+  });
+
+  it('refuses dials outside calling hours in the time zone given', async () => {
+    const [entry] = await queue();
+    expect(await dial(ann, entry!.id, nightZone)).toMatchObject({ ok: false, reason: 'hours' });
+  });
+
+  it('brings a callback back to the top once due', async () => {
+    const [, late] = await queue();
+    const c = await dial(ann, late!.id);
+    await end(ann, c.callId, 45);
+    const past = await save(ann, c.callId, 'Callback scheduled', { callbackAt: new Date(Date.now() - 3_600_000).toISOString() });
+    expect(past.statusCode).toBe(400);
+    const soon = new Date(Date.now() + 1000).toISOString();
+    expect((await save(ann, c.callId, 'Callback scheduled', { callbackAt: soon })).json().action).toBe('next');
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(await next(bob, {})).toMatchObject({ kind: 'client', target: { name: 'Late Lapse', callback: true, tryNo: 1 } });
+  });
+
+  it('moves a saved client to converted, and a do-not-call number off every list', async () => {
+    const entries = await queue();
+    const fourth = entries.find((e) => e.name === 'Fourth Person')!;
+    const c = await dial(ann, fourth.id);
+    await end(ann, c.callId, 120);
+    expect((await save(ann, c.callId, 'Payment fixed', { notes: 'Paid by card' })).json()).toEqual({ action: 'next', movedTo: 'converted' });
+
+    const noDate = entries.find((e) => e.name === 'No Date')!;
+    const d = await dial(ann, noDate.id);
+    await end(ann, d.callId, 30);
+    await save(ann, d.callId, 'Do not call');
+    expect(await dial(bob, noDate.id)).toMatchObject({ ok: false, reason: 'dnc' });
+    const soft = await call('POST', '/api/calls', { cookie: bob.cookie, body: { source: 'softphone', phone: '+1 555 201 0001' } });
+    expect(soft.json()).toMatchObject({ ok: false, reason: 'dnc' });
+
+    const after = await queue();
+    expect(after.find((e) => e.name === 'Fourth Person')).toMatchObject({ status: 'converted', outcome: 'Payment fixed' });
+    expect(after.find((e) => e.name === 'No Date')).toMatchObject({ status: 'dnc', dnc: true });
+    const file = (await call('GET', '/api/clients/5552010004', { cookie: bob.cookie })).json();
+    expect(file.notes[0]).toMatchObject({ body: 'Paid by card', by: 'Ann Agent' });
+    expect(file.calls[0]).toMatchObject({ outcome: 'Payment fixed', talkSeconds: 120 });
+  });
+
+  it("keeps each agent's calls to themselves", async () => {
+    const [mine] = (await call('GET', '/api/activity', { cookie: ann.cookie })).json();
+    expect((await call('GET', `/api/calls/${mine.id}`, { cookie: bob.cookie })).statusCode).toBe(404);
+    expect((await save(bob, mine.id, 'Other')).statusCode).toBe(404);
+  });
+
+  it("counts today's stats", async () => {
+    const since = new Date(Date.now() - 3_600_000).toISOString();
+    const stats = (await call('GET', `/api/stats/me?since=${encodeURIComponent(since)}`, { cookie: ann.cookie })).json();
+    expect(stats).toMatchObject({ dials: 6, answered: 3 });
+    expect(stats.talkSeconds).toBe(4 + 45 + 120 + 30);
+  });
+});
+
+describe('talk time from CTM', () => {
+  it("replaces the page's measured time and decides answered from it", async () => {
+    const [entry] = (await queue()).filter((e) => e.name === 'Soon Lapse');
+    await t.database.db.update(campaignEntries).set({ status: 'new', tries: 0 }).where(eq(campaignEntries.id, entry!.id));
+    const c = await dial(ann, entry!.id);
+    await end(ann, c.callId, 2); // the page thought it barely connected
+    const [row] = await t.database.db.select().from(calls).where(eq(calls.id, c.callId));
+    const fake: Ctm = {
+      phoneAccess: async () => ({}),
+      findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }),
+    };
+    expect(await syncTalkTime(t.database.db, fake, row!.id)).toBe(true);
+    expect((await call('GET', `/api/calls/${c.callId}`, { cookie: ann.cookie })).json()).toEqual({ talkSeconds: 95, answered: true, synced: true });
+    expect((await queue()).find((e) => e.id === entry!.id)!.status).toBe('answered');
+    const [client] = await t.database.db.select().from(clients).where(eq(clients.phone, '5552010002'));
+    expect(client).toBeTruthy();
+  });
+});
+
+describe('CTM phone sign-in', () => {
+  it('needs a session and says plainly when CTM is not set up', async () => {
+    expect((await call('POST', '/api/ctm/phone-access', { body: {} })).statusCode).toBe(401);
+    const res = await call('POST', '/api/ctm/phone-access', { cookie: ann.cookie, body: { email: 'boss@example.com' } });
+    expect(res.json()).toMatchObject({ status: 'error' });
+  });
+});

@@ -1,0 +1,139 @@
+import { and, eq, isNull } from 'drizzle-orm';
+import type { z } from 'zod';
+import {
+  afterCall, applyOutcome, nextTryNumber, withinCallingHours,
+  type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type outcomeSchema, type startCallSchema, type StartCallResult,
+} from '@npd/shared';
+import type { Db } from '../db';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
+import { HttpError } from '../http';
+import type { Ctm } from './ctm';
+import { claim, heldByOthers, release, withClaimLock, type Tx } from './queue';
+import { loadSettings } from './settings';
+
+const DNC_MESSAGE = 'That number is on the Do Not Call list.';
+
+export async function startCall(db: Db, userId: string, input: z.output<typeof startCallSchema>): Promise<StartCallResult> {
+  const rules = await loadSettings(db);
+  const blocked = async (tx: Db | Tx, phone: string) => (await tx.select().from(doNotCall).where(eq(doNotCall.phone, phone))).length > 0;
+
+  if (input.source === 'softphone') {
+    if (await blocked(db, input.phone)) return { ok: false, reason: 'dnc', message: DNC_MESSAGE };
+    const [client] = await db.select({ id: clients.id }).from(clients).where(eq(clients.phone, input.phone));
+    const [call] = await db.insert(calls).values({ clientId: client?.id, userId, direction: 'out', toNumber: input.phone, source: 'softphone' }).returning();
+    return { ok: true, callId: call!.id, tryNo: 1, maxTries: 1 };
+  }
+
+  return withClaimLock(db, async (tx) => {
+    const now = new Date();
+    const [row] = await tx
+      .select({ entry: entries, client: clients, maxTries: campaigns.maxTries })
+      .from(entries)
+      .innerJoin(clients, eq(clients.id, entries.clientId))
+      .innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
+      .where(eq(entries.id, input.entryId));
+    if (!row) throw new HttpError(404, 'That client is no longer in the list.');
+    const { entry, client } = row;
+    if (entry.status === 'dnc' || (await blocked(tx, client.phone))) return { ok: false, reason: 'dnc', message: DNC_MESSAGE } as const;
+    const other = (await heldByOthers(tx, userId, now)).get(client.id);
+    if (other) return { ok: false, reason: 'busy', message: `${other} is calling this client.` } as const;
+    // The client's own time zone when we know it; until then, the agent's.
+    if (!withinCallingHours(client.timezone ?? input.timeZone, now, rules.callingHours)) {
+      const { start, end } = rules.callingHours;
+      return { ok: false, reason: 'hours', message: `Outside calling hours (${start}:00–${end}:00).` } as const;
+    }
+    const tryNo = nextTryNumber(entry, rules.streakMinutes, now);
+    await claim(tx, entry.id, userId, rules.claimMinutes, now);
+    await tx.update(entries).set({
+      status: 'in_progress', tries: tryNo, lastDialedAt: now, callbackAt: null,
+      streakStartedAt: tryNo === 1 ? now : entry.streakStartedAt,
+    }).where(eq(entries.id, entry.id));
+    const [call] = await tx.insert(calls).values({ entryId: entry.id, clientId: client.id, userId, direction: 'out', toNumber: client.phone, source: 'dialer', startedAt: now }).returning();
+    return { ok: true, callId: call!.id, tryNo, maxTries: row.maxTries } as const;
+  });
+}
+
+async function ownCall(db: Db, callId: string, userId: string) {
+  const [call] = await db.select().from(calls).where(and(eq(calls.id, callId), eq(calls.userId, userId)));
+  if (!call) throw new HttpError(404, 'No such call.');
+  return call;
+}
+
+/** Sets the queue status that follows from talk time, unless an outcome has already decided it. */
+async function settle(db: Db, call: typeof calls.$inferSelect, talkSeconds: number) {
+  const rules = await loadSettings(db);
+  const none = afterCall(talkSeconds, 1, 1, rules.answeredTalkSeconds);
+  if (!call.entryId || call.outcomeId) return { answered: none.answered, lastTry: false };
+  const [row] = await db.select({ entry: entries, maxTries: campaigns.maxTries }).from(entries)
+    .innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).where(eq(entries.id, call.entryId));
+  if (!row) return { answered: none.answered, lastTry: false };
+  const result = afterCall(talkSeconds, row.entry.tries, row.maxTries, rules.answeredTalkSeconds);
+  // Only the latest dial of a client may move it, and never once someone has decided its outcome.
+  const latest = row.entry.lastDialedAt?.getTime() === call.startedAt.getTime();
+  const undecided = !row.entry.outcomeAt || row.entry.outcomeAt < call.startedAt;
+  if (latest && undecided && ['in_progress', 'answered', 'done'].includes(row.entry.status)) {
+    await db.update(entries).set({ status: result.status }).where(eq(entries.id, row.entry.id));
+  }
+  return { answered: result.answered, lastTry: result.lastTry };
+}
+
+export async function endCall(db: Db, userId: string, callId: string, input: z.output<typeof endCallSchema>): Promise<EndCallResult> {
+  const call = await ownCall(db, callId, userId);
+  const talkSeconds = call.ctmCallId ? (call.talkSeconds ?? 0) : input.talkSeconds;
+  const now = new Date();
+  const rules = await loadSettings(db);
+  await db.update(calls).set({
+    endedAt: call.endedAt ?? now,
+    talkSeconds,
+    answeredAt: talkSeconds >= rules.answeredTalkSeconds ? new Date(now.getTime() - talkSeconds * 1000) : null,
+  }).where(eq(calls.id, callId));
+  const result = await settle(db, call, talkSeconds);
+  if (input.movedOn && call.entryId) await release(db, call.entryId, userId);
+  return { ...result, talkSeconds };
+}
+
+export async function callState(db: Db, userId: string, callId: string): Promise<CallState> {
+  const call = await ownCall(db, callId, userId);
+  const rules = await loadSettings(db);
+  return { talkSeconds: call.talkSeconds, answered: (call.talkSeconds ?? 0) >= rules.answeredTalkSeconds, synced: call.ctmCallId !== null };
+}
+
+/** Replaces the time measured in the page with CTM's own. False means CTM hasn't logged the call yet. */
+export async function syncTalkTime(db: Db, ctm: Ctm, callId: string): Promise<boolean> {
+  const [call] = await db.select().from(calls).where(eq(calls.id, callId));
+  if (!call || call.ctmCallId || !call.toNumber) return true;
+  const found = await ctm.findTalkTime(call.toNumber, call.startedAt);
+  if (!found) return false;
+  const taken = await db.select({ id: calls.id }).from(calls).where(eq(calls.ctmCallId, found.ctmCallId));
+  if (taken.length) return false;
+  await db.update(calls).set({ ctmCallId: found.ctmCallId, talkSeconds: found.talkSeconds }).where(and(eq(calls.id, callId), isNull(calls.ctmCallId)));
+  await settle(db, call, found.talkSeconds);
+  return true;
+}
+
+export async function saveOutcome(db: Db, userId: string, callId: string, input: z.output<typeof outcomeSchema>): Promise<OutcomeResult> {
+  const call = await ownCall(db, callId, userId);
+  const [outcome] = await db.select().from(outcomes).where(and(eq(outcomes.id, input.outcomeId), eq(outcomes.active, true)));
+  if (!outcome) throw new HttpError(400, 'Pick an outcome.');
+  const now = new Date();
+  const callbackAt = outcome.needsCallbackTime && input.callbackAt ? new Date(input.callbackAt) : null;
+  if (outcome.needsCallbackTime && (!callbackAt || callbackAt.getTime() < now.getTime() - 60_000)) {
+    throw new HttpError(400, 'Pick a callback time in the future.');
+  }
+  return db.transaction(async (tx) => {
+    await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || null }).where(eq(calls.id, callId));
+    if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
+    if (outcome.movesTo === 'dnc' && call.toNumber) {
+      await tx.insert(doNotCall).values({ phone: call.toNumber, reason: outcome.name, addedBy: userId }).onConflictDoNothing();
+      await tx.insert(auditLog).values({ userId, action: 'dnc.add', targetType: 'phone', targetId: call.toNumber });
+    }
+    if (!call.entryId) return { action: 'next', movedTo: outcome.movesTo } as const;
+    const [row] = await tx.select({ entry: entries, maxTries: campaigns.maxTries }).from(entries)
+      .innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).where(eq(entries.id, call.entryId)).for('update', { of: entries });
+    if (!row) return { action: 'next', movedTo: outcome.movesTo } as const;
+    const result = applyOutcome(outcome, row.entry.tries, row.maxTries);
+    await tx.update(entries).set({ status: result.status, tries: result.tries, callbackAt, outcomeId: outcome.id, outcomeAt: now }).where(eq(entries.id, row.entry.id));
+    if (result.action === 'next') await release(tx, row.entry.id, userId);
+    return { action: result.action, movedTo: outcome.movesTo };
+  });
+}
