@@ -21,6 +21,12 @@ export type PhoneEvent =
   | { type: 'CTM.END' }
   | { type: 'CTM.FAILED' };
 
+export interface ParkedCall {
+  id: string;
+  name: string;
+  number: string;
+}
+
 type Embed = HTMLElement & Record<string, unknown>;
 
 /** Finds the other party's number in a CTM event, whatever CTM calls the field. */
@@ -134,28 +140,47 @@ export class CtmPhone {
    * "Take off Hold" buttons in CTM's own panel, as the signed-in agent. False when someone may still be on hold.
    */
   async resume(): Promise<boolean> {
-    const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string; sessionId?: string } };
-    if (!this.activityId || !user?.account || !accessToken?.token) {
-      console.error('[ctm] resume: missing', { call: !this.activityId, account: !user?.account, token: !accessToken?.token });
-      return false;
-    }
-    const url = `${CTM_API}/accounts/${user.account}/calls/${this.activityId}`;
-    // CTM's own phone signs requests with the token and the session id together.
-    const Authentication = `ID ${[accessToken.token, accessToken.sessionId].filter(Boolean).join(' ')}`;
-    const request = async (path: string, method = 'GET') => {
-      const response = await fetch(url + path, { method, headers: { Authentication, Accept: 'application/json', 'X-CTM-Client': 'web' }, signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error(`CTM answered ${response.status}`);
-      return response.json() as Promise<{ success?: boolean; participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>;
-    };
     try {
-      const { participants = [] } = await request('/participants.json?v2=1');
-      const held = participants.filter((p) => p.held && !p.moderator);
-      const results = await Promise.all(held.map((p) => request(`/holdwait/${p.sid}`, 'POST')));
-      return participants.length > 0 && results.every((r) => r.success === true);
+      const people = await this.participants();
+      const held = people.filter((p) => p.held && !p.moderator);
+      const results = await Promise.all(held.map((p) => this.request<{ success?: boolean }>(`/${this.activityId}/holdwait/${p.sid}`, 'POST')));
+      return people.length > 0 && results.every((r) => r.success === true);
     } catch (error) {
       console.error('[ctm] resume', error);
       return false;
     }
+  }
+  /** Parks the call, as CTM's own Park button does: the caller waits on hold, any teammate can pick up, and this agent is free. */
+  async park(): Promise<boolean> {
+    try {
+      const me = (await this.participants()).find((p) => p.moderator);
+      return !!me && (await this.request<{ success?: boolean }>(`/${this.activityId}/hold/${me.sid}`, 'POST')).success === true;
+    } catch (error) {
+      console.error('[ctm] park', error);
+      return false;
+    }
+  }
+  /** Calls waiting to be picked up with `answer(id)`. CTM's status for a parked call is "hold". */
+  async parked(): Promise<ParkedCall[]> {
+    const { calls = [] } = await this.request<{ calls?: { id: number; name?: string; caller_number?: string }[] }>('?call_status=hold&per_page=50&exclude_facets=1');
+    return calls.map((c) => ({ id: String(c.id), name: c.name ?? '', number: normalizePhone(c.caller_number ?? '') ?? '' }));
+  }
+  private async participants() {
+    if (!this.activityId) throw new Error('CTM has not said which call this is');
+    return (await this.request<{ participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>(`/${this.activityId}/participants.json?v2=1`)).participants ?? [];
+  }
+  /** CTM's calls API as the signed-in agent. Like CTM's own phone, it signs with the token and the session id together. */
+  private async request<T>(path: string, method = 'GET'): Promise<T> {
+    const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string; sessionId?: string } };
+    if (!user?.account || !accessToken?.token) throw new Error("CTM's phone is not signed in");
+    const Authentication = `ID ${[accessToken.token, accessToken.sessionId].filter(Boolean).join(' ')}`;
+    const response = await fetch(`${CTM_API}/accounts/${user.account}/calls${path}`, {
+      method,
+      headers: { Authentication, Accept: 'application/json', 'X-CTM-Client': 'web' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`CTM answered ${response.status}`);
+    return response.json() as Promise<T>;
   }
   answer = (ringId: string | null) => !!ringId && this.run('answer', ringId);
   transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });

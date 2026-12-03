@@ -65,6 +65,10 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   expect(resumed).toEqual(['client', 'client']);
+  // Park acts on the agent's own line, and CTM then ends the call for them.
+  await page.getByRole('button', { name: 'Park', exact: true }).click();
+  await expect(page.getByText('Call parked')).toBeVisible();
+  expect(resumed.at(-1)).toBe('me');
   await emit(page, 'ctm:end-activity');
 
   // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.
@@ -99,6 +103,19 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('link', { name: 'Back to Aetna December' }).click();
   await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
   await expect(sheet).toBeHidden();
+
+  await expect(page.getByTestId('phone-today')).toContainText('1Inbound');
+
+  // The keypad stays folded until asked for, and a parked call can be picked up.
+  await expect(page.getByRole('button', { name: /5\s*JKL/ })).toBeHidden();
+  await page.getByRole('button', { name: 'Keypad' }).click();
+  await expect(page.getByRole('button', { name: /5\s*JKL/ })).toBeVisible();
+  await page.route(/\/accounts\/1\/calls\?call_status=hold/, (r) => r.fulfill({ headers, json: { calls: [{ id: 552, name: 'Pat Parked', caller_number: '+15552018888' }] } }));
+  await page.getByRole('button', { name: 'Parked' }).click();
+  await expect(page.getByLabel('Parked calls')).toContainText('(555) 201-8888');
+  await page.screenshot({ path: 'test-results/parked.png' });
+  await page.getByLabel('Parked calls').getByRole('button', { name: 'Answer' }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '552']);
 
   // A call from the dial pad, outside the dialer, is logged and the phone goes back to ready.
   await page.getByLabel('Number to call').fill('555 201 7777');

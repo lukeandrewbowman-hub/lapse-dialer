@@ -66,7 +66,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   campaignRef.current = campaignId;
 
   const refresh = useCallback(() => {
-    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks']) void queryClient.invalidateQueries({ queryKey: [key] });
+    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks', 'parked']) void queryClient.invalidateQueries({ queryKey: [key] });
   }, [queryClient]);
 
   const dialer = useMemo(() => {

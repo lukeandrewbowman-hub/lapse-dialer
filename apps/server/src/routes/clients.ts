@@ -140,13 +140,14 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
     const rules = await loadSettings(db);
     const [row] = await db
       .select({
-        dials: sql<number>`count(*)::int`,
-        answered: sql<number>`(count(*) filter (where ${calls.talkSeconds} >= ${rules.answeredTalkSeconds} or ${outcomes.countsAsAnswered}))::int`,
+        dials: sql<number>`(count(*) filter (where ${calls.direction} = 'out'))::int`,
+        answered: sql<number>`(count(*) filter (where ${calls.direction} = 'out' and (${calls.talkSeconds} >= ${rules.answeredTalkSeconds} or ${outcomes.countsAsAnswered})))::int`,
+        inbound: sql<number>`(count(*) filter (where ${calls.direction} = 'in'))::int`,
         talkSeconds: sql<number>`coalesce(sum(${calls.talkSeconds}), 0)::int`,
       })
       .from(calls)
       .leftJoin(outcomes, eq(outcomes.id, calls.outcomeId))
-      .where(and(eq(calls.userId, user.id), eq(calls.direction, 'out'), gte(calls.startedAt, new Date(since))));
+      .where(and(eq(calls.userId, user.id), gte(calls.startedAt, new Date(since))));
     return row!;
   });
 

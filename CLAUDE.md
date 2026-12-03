@@ -74,6 +74,8 @@ and record an outcome.
   on a real call (Dec 3, 2026); the fix still needs a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. CTM sends no
   event when a caller gives up, so ringing times out after 60 s. CTM drops non-direct calls unless the agent's status is `online`.
+- Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
+  `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
   (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.
