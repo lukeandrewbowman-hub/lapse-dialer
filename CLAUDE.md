@@ -70,8 +70,8 @@ and record an outcome.
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
 - `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
-  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. Without the session id it failed
-  on a real call (Dec 3, 2026); the fix still needs a real call.
+  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. It also needs the
+  body `{hold: "off"}`. It failed on real calls twice (Dec 3, 2026); the latest fix still needs a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: CTM's phone does this itself when the team's "Limit Agent Statuses" is on without Offline in the
