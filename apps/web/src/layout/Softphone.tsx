@@ -149,6 +149,17 @@ function DialPad() {
   );
 }
 
+/** Who calls which of our numbers: clients call the 877 one, lead vendors call the others. */
+const lineName = (dialed: string) => (dialed.startsWith('877') ? 'Customer service' : 'Lead vendor');
+
+function Line() {
+  const { ctm } = usePhone();
+  const { direction, ringId } = usePhoneState((s) => s.context);
+  const { data } = useQuery({ queryKey: ['line', ringId], queryFn: () => ctm!.dialedNumber(ringId!), enabled: !!ctm && direction === 'in' && !!ringId, staleTime: Infinity });
+  if (direction !== 'in' || !data) return null;
+  return <span className="rounded-full bg-tint px-3 py-1 text-[12.5px] font-semibold text-navy" data-testid="line">{lineName(data)}</span>;
+}
+
 function OnCall() {
   const { phone, ctm, openDrawer } = usePhone();
   const toast = useToast();
@@ -185,12 +196,13 @@ function OnCall() {
   if (state === 'ringing') {
     return (
       <div className="flex flex-col items-center gap-3 p-5">
+        <Line />
         <div className="grid size-14 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
         <b className="text-[15px]">{name}</b>
         <span className="text-ink-2">{shown && `${shown} · `}Incoming call…</span>
         <div className="grid w-full grid-cols-2 gap-2">
           <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => run(ctm?.hangup(), 'Decline here')}>Decline</button>
-          <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => run(ctm?.answer(c.ringId), 'Press Answer here')}>Answer</button>
+          <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))}>Answer</button>
         </div>
       </div>
     );
@@ -214,10 +226,11 @@ function OnCall() {
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex flex-col items-center gap-1 py-1">
+        <Line />
         <div className="grid size-14 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
         <b className="mt-1 text-[15px]">{name}</b>
         {shown && <span className="font-mono text-ink-2">{shown}</span>}
-        <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : 'Calling…'}</span>
+        <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <button className={`${control} ${c.muted ? on : ''}`} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{c.muted ? 'Unmute' : 'Mute'}</button>
@@ -252,7 +265,7 @@ function OnCall() {
 }
 
 export function Softphone() {
-  const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('dialing') || s.matches('live')));
+  const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   return (
     <section className="card bg-white" aria-label="Phone">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">

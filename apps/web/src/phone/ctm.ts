@@ -15,6 +15,8 @@ export type PhoneEvent =
   /** CTM's microphone and speaker test: needed once per browser every 8 hours, before the phone will start. */
   | { type: 'CTM.CHECK'; needed: boolean }
   | { type: 'CTM.INCOMING'; number: string; ringId: string | null }
+  /** CTM's panel changed. While ringing, that means the call was answered, missed or taken by a teammate: CTM sends nothing else. */
+  | { type: 'CTM.CHANGED' }
   | { type: 'CTM.CONNECTING'; number: string }
   | { type: 'CTM.START'; number: string }
   | { type: 'CTM.LIVE'; number: string }
@@ -87,6 +89,7 @@ export class CtmPhone {
         outbound = false;
         return { type: 'CTM.INCOMING', number: partyNumber(d, false), ringId: ringIdOf(d) };
       },
+      'ctm:resize': () => ({ type: 'CTM.CHANGED' }),
       'ctm:connecting': (d) => ({ type: 'CTM.CONNECTING', number: partyNumber(d, outbound) }),
       'ctm:start': (d) => ({ type: 'CTM.START', number: partyNumber(d, outbound) }),
       'ctm:live-activity': (d) => ({ type: 'CTM.LIVE', number: partyNumber(d, outbound) }),
@@ -164,6 +167,10 @@ export class CtmPhone {
   async parked(): Promise<ParkedCall[]> {
     const { calls = [] } = await this.request<{ calls?: { id: number; name?: string; caller_number?: string }[] }>('?call_status=hold&per_page=50&exclude_facets=1');
     return calls.map((c) => ({ id: String(c.id), name: c.name ?? '', number: normalizePhone(c.caller_number ?? '') ?? '' }));
+  }
+  /** Which of our numbers the caller dialed. */
+  async dialedNumber(callId: string): Promise<string> {
+    return normalizePhone((await this.request<{ tracking_number?: string }>(`/${callId}.json`)).tracking_number) ?? '';
   }
   private async participants() {
     if (!this.activityId) throw new Error('CTM has not said which call this is');

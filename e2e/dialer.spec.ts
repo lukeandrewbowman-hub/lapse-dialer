@@ -91,7 +91,14 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
 
   // An inbound call (here, a self-call) answered in our softphone and hung up leaves nothing stuck.
-  await emit(page, 'ctm:incomingCall', { parameters: { CallSid: 'CA1', From: '+15559998888', To: 'client:agent', Params: 'account_id=1&call_id=4417' } });
+  const ring = { parameters: { CallSid: 'CA1', From: '+15559998888', To: 'client:agent', Params: 'account_id=1&call_id=4417' } };
+  await page.route('**/api/v1/accounts/1/calls/4417.json', (r) => r.fulfill({ headers, json: { tracking_number: '+18775550100' } }));
+  await emit(page, 'ctm:incomingCall', ring);
+  await expect(page.getByTestId('line')).toHaveText('Customer service');
+  await expect(page.getByRole('region', { name: 'Phone' })).toContainText('(555) 999-8888');
+  await emit(page, 'ctm:resize'); // a teammate answered
+  await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeHidden();
+  await emit(page, 'ctm:incomingCall', ring);
   await page.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '4417']);
   await emit(page, 'ctm:start');

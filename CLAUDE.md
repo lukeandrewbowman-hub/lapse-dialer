@@ -72,8 +72,8 @@ and record an outcome.
 - `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
   agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. Without the session id it failed
   on a real call (Dec 3, 2026); the fix still needs a real call.
-- Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. CTM sends no
-  event when a caller gives up, so ringing times out after 60 s. CTM drops non-direct calls unless the agent's status is `online`.
+- Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
+  teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.

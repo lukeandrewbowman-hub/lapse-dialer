@@ -49,7 +49,32 @@ describe('phone machine', () => {
     phone.send({ type: 'CTM.INCOMING', number: '5552015566', ringId: '2' });
     expect(phone.getSnapshot()).toMatchObject({ value: 'ringing', context: { number: '5552015566', ringId: '2' } });
     vi.advanceTimersByTime(60_000);
-    expect(phone.getSnapshot()).toMatchObject({ value: 'ready', context: { number: '', ringId: null } });
+    expect(phone.getSnapshot().value).toBe('ready');
+    vi.advanceTimersByTime(10_000);
+    expect(phone.getSnapshot().context).toMatchObject({ direction: null, number: '', ringId: null });
+    vi.useRealTimers();
+  });
+
+  it('stops ringing at once when a teammate answers, and still knows a call this agent answered in CTM’s panel', () => {
+    const phone = ready();
+    phone.send({ type: 'CTM.CHANGED' });
+    phone.send({ type: 'CTM.INCOMING', number: '5552013344', ringId: '1' });
+    expect(phone.getSnapshot().value).toBe('ringing');
+    phone.send({ type: 'CTM.CHANGED' });
+    expect(phone.getSnapshot().value).toBe('ready');
+    phone.send({ type: 'CTM.LIVE', number: '' });
+    expect(phone.getSnapshot()).toMatchObject({ value: 'live', context: { direction: 'in', number: '5552013344' } });
+  });
+
+  it('gives up on answering when a teammate was faster', () => {
+    vi.useFakeTimers();
+    const phone = ready();
+    phone.send({ type: 'CTM.INCOMING', number: '5552013344', ringId: '1' });
+    phone.send({ type: 'ANSWER' });
+    phone.send({ type: 'CTM.CHANGED' });
+    expect(phone.getSnapshot().value).toBe('answering');
+    vi.advanceTimersByTime(8_000);
+    expect(phone.getSnapshot().value).toBe('ready');
     vi.useRealTimers();
   });
 
