@@ -101,7 +101,7 @@ function Sidebar() {
       <Link to="/" className="flex items-center gap-3.5 px-2.5 pb-6 text-[15.5px] font-semibold tracking-[-0.01em]"><Mark />North Point Dialer</Link>
       <nav className="flex flex-col gap-1">
         <Link to="/" className={nav} activeProps={active} activeOptions={{ exact: true }}><Icon name="home" />Home</Link>
-        <div className={`${nav} relative ${openCampaign ? active.className : ''}`}>
+        <div className={`${nav} relative has-[select:open]:bg-white/10 ${openCampaign ? active.className : ''}`}>
           <Icon name="horn" /><span className="flex-1 truncate">{campaigns.find((c) => c.id === openCampaign)?.name ?? 'Campaigns'}</span><Icon name="down" className="size-4" />
           <select aria-label="Campaign" className="menu-over" value={openCampaign ?? ''}
             onChange={(e) => e.target.value && navigate({ to: '/campaigns/$id', params: { id: e.target.value } })}>

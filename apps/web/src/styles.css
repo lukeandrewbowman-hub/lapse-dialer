@@ -47,7 +47,8 @@ select.field {
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%236f7c90' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
     transition: rotate 0.15s;
   }
-  select:open::picker-icon { rotate: 180deg; }
+  svg:has(+ .menu-over) { transition: rotate 0.15s; }
+  select:open::picker-icon, svg:has(+ .menu-over:open) { rotate: 180deg; }
   ::picker(select) {
     max-height: 340px;
     margin: 6px 0;
