@@ -21,6 +21,14 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Ken Ito'); // most urgent first
   await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
 
+  // CTM's microphone test: its button must be on screen, and the drawer closes by itself afterwards.
+  const check = page.getByText('Check Station to Get Started');
+  await emit(page, 'ctm:stationCheck', { mode: 'on' });
+  await expect(page.getByText('Press the blue button to start the phone')).toBeInViewport();
+  await expect(check).toBeInViewport({ ratio: 1 });
+  await emit(page, 'ctm:stationCheck', { mode: 'off' });
+  await expect(check).not.toBeInViewport();
+
   // Start: dials the client picked in the queue.
   await page.getByTestId('queue-row').first().click();
   await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');

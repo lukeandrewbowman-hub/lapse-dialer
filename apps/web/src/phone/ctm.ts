@@ -11,6 +11,8 @@ export type PhoneEvent =
   | { type: 'CTM.STATUS'; status: string }
   | { type: 'CTM.TOKEN_NEEDED' }
   | { type: 'CTM.DENIED' }
+  /** CTM's microphone and speaker test: needed once per browser every 8 hours, before the phone will start. */
+  | { type: 'CTM.CHECK'; needed: boolean }
   | { type: 'CTM.INCOMING'; number: string; ringId: string | null }
   | { type: 'CTM.CONNECTING'; number: string }
   | { type: 'CTM.START'; number: string }
@@ -54,7 +56,9 @@ export function statusOf(detail: unknown): string {
 
 export const isAway = (status: string) => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(status);
 
-/** CTM's own ids are numbers. */
+/** CTM's docs say `what`, but its script routes by `object`. Without it a transfer goes nowhere. */
+const to = (object: 'agent' | 'receiving_number') => ({ object, what: object });
+/** CTM's ids are numbers, except tracking numbers (`TPN…`). */
 const ctmId = (id: string) => (/^\d{1,15}$/.test(id) ? Number(id) : id);
 
 export class CtmPhone {
@@ -68,6 +72,7 @@ export class CtmPhone {
       'ctm:status': (d) => (statusOf(d) ? { type: 'CTM.STATUS', status: statusOf(d) } : null),
       'ctm:requiresToken': () => ({ type: 'CTM.TOKEN_NEEDED' }),
       'ctm:access_denied': () => ({ type: 'CTM.DENIED' }),
+      'ctm:stationCheck': (d) => ({ type: 'CTM.CHECK', needed: (d as { mode?: string } | null)?.mode !== 'off' }),
       'ctm:incomingCall': (d) => {
         outbound = false;
         return { type: 'CTM.INCOMING', number: partyNumber(d, false), ringId: ringIdOf(d) };
@@ -119,11 +124,11 @@ export class CtmPhone {
   mute = () => this.run('mute');
   hold = () => this.run('hold');
   answer = (ringId: string | null) => this.run('answer', ringId ?? undefined);
-  transfer = (number: string) => this.run('transfer', { what: 'receiving_number', dial: `+1${number}` });
+  transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });
   /** Unconfirmed on the live account. */
-  transferToAgent = (id: string) => this.run('transfer', { what: 'agent', dial: ctmId(id) });
-  addAgent = (id: string) => this.run('add', { what: 'agent', dial: ctmId(id) });
-  add = (number: string) => this.run('add', { what: 'receiving_number', dial: `+1${number}` });
+  transferToAgent = (id: string) => this.run('transfer', { ...to('agent'), dial: ctmId(id) });
+  addAgent = (id: string) => this.run('add', { ...to('agent'), dial: ctmId(id) });
+  add = (number: string) => this.run('add', { ...to('receiving_number'), dial: `+1${number}` });
   setStatus = (status: string) => this.run('setStatus', status);
   signIn = () => this.run('getUserAccess');
 
