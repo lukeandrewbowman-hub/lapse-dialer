@@ -140,8 +140,8 @@ export function ClientDetails({ phone }: { phone: string }) {
         </span>}>
         <div className="grid grid-cols-3 gap-x-4 gap-y-2.5 @3xl:grid-cols-6">
           <Field label="Date of birth" value={t?.dob && `${shortDate(t.dob)} (${ageOf(t.dob)})`} />
-          <Field label="Email" value={t?.email || c?.email} className="col-span-2" />
-          <Field label="Address" value={t?.address || c?.address} className="col-span-2" />
+          <Field label="Email" value={email} className="col-span-2" />
+          <Field label="Address" value={address} className="col-span-2" />
           <Field label="City" value={place?.city} />
           <Field label="State" value={place?.state} />
           <Field label="Zip code" value={place?.zip} />
