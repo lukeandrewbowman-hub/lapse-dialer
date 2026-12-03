@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+*.log
+.DS_Store
+# client data never goes in the repo (it is public)
+*.xlsx
+*.xls
+*.csv

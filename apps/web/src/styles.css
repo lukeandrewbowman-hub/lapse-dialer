@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* North Point design: navy sidebar, blue-grey canvas, white cards. Light theme only. */
+@theme {
+  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --color-navy: #0d4a91;
+  --color-navy-2: #0a3f7e;
+  --color-navy-hi: #1b5ca6;
+  --color-canvas: #e9eff6;
+  --color-pane: #f7f9fc;
+  --color-line: #e1e7ef;
+  --color-ink: #162033;
+  --color-ink-2: #5d6878;
+  --color-ink-3: #8a94a3;
+  --color-tint: #e7edf5;
+  --color-good: #1f9254;
+  --color-bad: #d64545;
+}
+
+:root { color-scheme: light; }
+body { @apply bg-navy text-ink font-sans text-[13px] antialiased; }
+
+@utility card { @apply rounded-[14px] bg-pane shadow-[0_0_0_1px_rgb(22_32_51/0.04),0_1px_2px_rgb(22_32_51/0.04)]; }
+@utility btn { @apply inline-flex h-9 cursor-pointer items-center justify-center rounded-[9px] bg-tint px-3 font-semibold whitespace-nowrap text-navy hover:bg-[#dbe4f0] disabled:cursor-default disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-navy text-white hover:bg-navy-hi; }
+@utility field { @apply h-9 w-full min-w-0 rounded-lg border border-line bg-white px-3 outline-none focus:border-navy; }

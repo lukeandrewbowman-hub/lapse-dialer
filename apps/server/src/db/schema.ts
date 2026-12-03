@@ -1,0 +1,249 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+} from 'drizzle-orm/pg-core';
+import { ROLES } from '@npd/shared';
+
+const id = () => uuid().primaryKey().defaultRandom();
+const at = () => timestamp({ withTimezone: true });
+const createdAt = () => at().notNull().defaultNow();
+const updatedAt = () => at().notNull().defaultNow().$onUpdate(() => new Date());
+
+export const roleEnum = pgEnum('role', ROLES);
+export const entryStatus = pgEnum('entry_status', ['new', 'in_progress', 'answered', 'callback', 'done', 'converted', 'dnc']);
+export const callDirection = pgEnum('call_direction', ['out', 'in']);
+export const callSource = pgEnum('call_source', ['dialer', 'softphone', 'inbound']);
+export const movesTo = pgEnum('moves_to', ['converted', 'dnc']);
+
+/* ───────── logins (columns required by Better Auth) ───────── */
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  emailVerified: boolean().notNull().default(false),
+  image: text(),
+  role: roleEnum().notNull().default('agent'),
+  ctmUserId: text(),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+const userRef = () => uuid().references(() => users.id, { onDelete: 'set null' });
+const ownedByUser = () => uuid().notNull().references(() => users.id, { onDelete: 'cascade' });
+
+export const sessions = pgTable('sessions', {
+  id: id(),
+  userId: ownedByUser(),
+  token: text().notNull().unique(),
+  expiresAt: at().notNull(),
+  ipAddress: text(),
+  userAgent: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index().on(t.userId)]);
+
+export const accounts = pgTable('accounts', {
+  id: id(),
+  userId: ownedByUser(),
+  accountId: text().notNull(),
+  providerId: text().notNull(),
+  accessToken: text(),
+  refreshToken: text(),
+  idToken: text(),
+  accessTokenExpiresAt: at(),
+  refreshTokenExpiresAt: at(),
+  scope: text(),
+  password: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index().on(t.userId)]);
+
+export const verifications = pgTable('verifications', {
+  id: id(),
+  identifier: text().notNull(),
+  value: text().notNull(),
+  expiresAt: at().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index().on(t.identifier)]);
+
+export const rateLimits = pgTable('rate_limits', {
+  id: id(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  lastRequest: bigint({ mode: 'number' }).notNull(),
+});
+
+/* ───────── campaigns and clients ───────── */
+
+export const campaignFolders = pgTable('campaign_folders', {
+  id: id(),
+  name: text().notNull().unique(),
+  sortOrder: integer().notNull().default(0),
+});
+
+export const campaigns = pgTable('campaigns', {
+  id: id(),
+  folderId: uuid().references(() => campaignFolders.id, { onDelete: 'set null' }),
+  name: text().notNull(),
+  carrier: text(),
+  sourceFile: text(),
+  maxTries: integer().notNull().default(3),
+  archivedAt: at(),
+  createdBy: userRef(),
+  createdAt: createdAt(),
+});
+
+export const clients = pgTable('clients', {
+  id: id(),
+  phone: text().notNull().unique(),
+  firstName: text(),
+  lastName: text(),
+  email: text(),
+  address: text(),
+  city: text(),
+  state: text(),
+  zip: text(),
+  county: text(),
+  dob: date(),
+  timezone: text(),
+  createdAt: createdAt(),
+});
+
+export const outcomes = pgTable('outcomes', {
+  id: id(),
+  name: text().notNull().unique(),
+  isFinal: boolean().notNull(),
+  countsAsAnswered: boolean().notNull(),
+  movesTo: movesTo(),
+  needsCallbackTime: boolean().notNull().default(false),
+  sortOrder: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+});
+
+export const campaignEntries = pgTable('campaign_entries', {
+  id: id(),
+  campaignId: uuid().notNull().references(() => campaigns.id, { onDelete: 'cascade' }),
+  clientId: uuid().notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  position: integer().notNull(),
+  status: entryStatus().notNull().default('new'),
+  tries: integer().notNull().default(0),
+  streakStartedAt: at(),
+  lastDialedAt: at(),
+  callbackAt: at(),
+  claimedBy: userRef(),
+  claimedUntil: at(),
+  outcomeId: uuid().references(() => outcomes.id),
+  outcomeAt: at(),
+}, (t) => [
+  uniqueIndex().on(t.campaignId, t.clientId),
+  index().on(t.campaignId, t.status, t.position),
+  index().on(t.callbackAt).where(sql`callback_at is not null`),
+]);
+
+export const entryPolicies = pgTable('entry_policies', {
+  id: id(),
+  entryId: uuid().notNull().references(() => campaignEntries.id, { onDelete: 'cascade' }),
+  productCode: text(),
+  productKind: text(),
+  premiumCents: integer(),
+  lapseDate: date(),
+  lastPayment: date(),
+  lastPaymentAmountCents: integer(),
+  raw: jsonb().notNull().default({}),
+}, (t) => [index().on(t.entryId)]);
+
+export const calls = pgTable('calls', {
+  id: id(),
+  entryId: uuid().references(() => campaignEntries.id, { onDelete: 'set null' }),
+  clientId: uuid().references(() => clients.id, { onDelete: 'set null' }),
+  userId: userRef(),
+  direction: callDirection().notNull(),
+  fromNumber: text(),
+  toNumber: text(),
+  ctmCallId: text().unique(),
+  startedAt: createdAt(),
+  answeredAt: at(),
+  endedAt: at(),
+  talkSeconds: integer(),
+  outcomeId: uuid().references(() => outcomes.id),
+  notes: text(),
+  source: callSource().notNull(),
+}, (t) => [index().on(t.clientId, t.startedAt.desc()), index().on(t.userId, t.startedAt)]);
+
+export const clientNotes = pgTable('client_notes', {
+  id: id(),
+  clientId: uuid().notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  userId: userRef(),
+  body: text().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index().on(t.clientId)]);
+
+export const doNotCall = pgTable('do_not_call', {
+  phone: text().primaryKey(),
+  reason: text(),
+  addedBy: userRef(),
+  addedAt: createdAt(),
+});
+
+export const importJobs = pgTable('import_jobs', {
+  id: id(),
+  campaignId: uuid().references(() => campaigns.id, { onDelete: 'set null' }),
+  userId: userRef(),
+  fileName: text().notNull(),
+  rowsIn: integer().notNull(),
+  rowsKept: integer().notNull(),
+  rowsSkipped: integer().notNull(),
+  mapping: jsonb().notNull(),
+  createdAt: createdAt(),
+});
+
+export const columnMappings = pgTable('column_mappings', {
+  id: id(),
+  signature: text().notNull().unique(),
+  mapping: jsonb().notNull(),
+  carrier: text(),
+  updatedAt: updatedAt(),
+});
+
+export const productNames = pgTable('product_names', {
+  code: text().primaryKey(),
+  displayName: text().notNull(),
+  kind: text(),
+  updatedBy: userRef(),
+});
+
+export const tldCache = pgTable('tld_cache', {
+  phone: text().primaryKey(),
+  payload: jsonb().notNull(),
+  fetchedAt: createdAt(),
+});
+
+export const smsMessages = pgTable('sms_messages', {
+  id: id(),
+  clientId: uuid().references(() => clients.id, { onDelete: 'set null' }),
+  userId: userRef(),
+  fromNumber: text().notNull(),
+  toNumber: text().notNull(),
+  body: text().notNull(),
+  ctmStatus: text(),
+  createdAt: createdAt(),
+});
+
+export const settings = pgTable('settings', {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+});
+
+export const auditLog = pgTable('audit_log', {
+  id: id(),
+  userId: userRef(),
+  action: text().notNull(),
+  targetType: text().notNull(),
+  targetId: text(),
+  detail: jsonb(),
+  at: createdAt(),
+}, (t) => [index().on(t.at)]);
+
