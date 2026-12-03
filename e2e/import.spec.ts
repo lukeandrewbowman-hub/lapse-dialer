@@ -65,7 +65,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await expect.poll(() => ctmCalls(page)).toContainEqual(['transfer', { object: 'agent', what: 'agent', dial: 12 }]);
   await page.getByTitle('Mark answered (A)').click();
   await emit(page, 'ctm:end-activity');
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 
   await page.getByRole('link', { name: 'Home' }).click();
   await page.getByLabel('Look up a client').fill('5553010001');

@@ -113,7 +113,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByTitle('Mark answered (A)').click();
   await emit(page, 'ctm:failed');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
   await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
 
