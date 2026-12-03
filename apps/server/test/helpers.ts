@@ -6,11 +6,12 @@ import { createDb } from '../src/db';
 import { setupDatabase } from '../src/db/setup';
 import { loadEnv } from '../src/env';
 import type { Ctm } from '../src/services/ctm';
+import type { Transcribe } from '../src/services/listener';
 import type { Matcher } from '../src/services/matcher';
 import type { Tld } from '../src/services/tld';
 
 /** A throwaway database and app for one test file. */
-export function testServer(o: { ctm?: Ctm | null; tld?: Tld | null; matcher?: Matcher | null } = {}) {
+export function testServer(o: { ctm?: Ctm | null; tld?: Tld | null; matcher?: Matcher | null; transcribe?: Transcribe } = {}) {
   const base = loadEnv();
   const name = `test_${randomBytes(4).toString('hex')}`;
   const url = new URL(base.DATABASE_URL);
@@ -28,7 +29,7 @@ export function testServer(o: { ctm?: Ctm | null; tld?: Tld | null; matcher?: Ma
     await onServer(`create database ${name}`);
     t.database = createDb(env.DATABASE_URL);
     await setupDatabase(t.database.db);
-    t.server = await buildApp({ db: t.database.db, env, ctm: o.ctm ?? null, tld: o.tld ?? null, matcher: o.matcher ?? null });
+    t.server = await buildApp({ db: t.database.db, env, ctm: o.ctm ?? null, tld: o.tld ?? null, matcher: o.matcher ?? null, transcribe: o.transcribe ?? null });
   });
   afterAll(async () => {
     await t.server?.app.close();

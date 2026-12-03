@@ -52,6 +52,9 @@ it, anyone importing picks those columns by hand.
 **Automatic outcomes:** add `DEEPGRAM_API_KEY` on the same tab (the CTM keys and `ANTHROPIC_API_KEY` are needed too, and
 CTM must record calls). Calls under 2 minutes then get their outcome from the recording and agents aren't asked.
 
+**Voicemail detection:** also turned on by `DEEPGRAM_API_KEY`. Each agent is asked to share the tab with its sound when they start
+dialing. The dialer then hangs up on voicemail greetings and calls again, except on the last try.
+
 **Each agent's CTM user ID** (for transfers later) goes in the Users page.
 
 ## Changing the database

@@ -124,6 +124,8 @@ and record an outcome.
 - Automatic outcomes (Luke, Dec 3), on once `DEEPGRAM_API_KEY` is set: after calls under 2 minutes the dialer moves on without asking; `hearOutcome` sends CTM's
   recording to Deepgram, and Haiku picks the outcome. Unclear ones show "Needs outcome" in the queue. Pressing Answered during the call still asks. Untested on real recordings
   (CTM's `audio` field). Transcripts aren't stored.
+- Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
+  in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
 - A dialed number is never replaced by one found in CTM's events: those include 10-digit ids.
 - New app's outcomes and their colors: `DEFAULT_OUTCOMES` (admins can edit both). Old dialer: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.

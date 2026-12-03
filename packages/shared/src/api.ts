@@ -54,6 +54,8 @@ export const endCallSchema = z.object({
   movedOn: z.boolean().default(false),
   /** The agent pressed Answered, so they want to pick the outcome themselves. */
   ask: z.boolean().default(false),
+  /** The dialer heard a voicemail greeting and hung up. */
+  voicemail: z.boolean().optional(),
 });
 export const outcomeSchema = z.object({
   outcomeId: id,

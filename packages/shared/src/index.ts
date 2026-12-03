@@ -8,4 +8,5 @@ export * from './places';
 export * from './products';
 export * from './notes';
 export * from './import';
+export * from './voicemail';
 export * from './api';

@@ -92,7 +92,7 @@ async function settle(db: Db, call: typeof calls.$inferSelect, talkSeconds: numb
 /** `listens`: short calls get their outcome from the recording, so the agent isn't asked. */
 export async function endCall(db: Db, userId: string, callId: string, input: z.output<typeof endCallSchema>, listens: boolean): Promise<EndCallResult> {
   const call = await ownCall(db, callId, userId);
-  const talkSeconds = call.ctmCallId ? (call.talkSeconds ?? 0) : input.talkSeconds;
+  const talkSeconds = input.voicemail ? 0 : call.ctmCallId ? (call.talkSeconds ?? 0) : input.talkSeconds;
   const now = new Date();
   const rules = await loadSettings(db);
   await db.update(calls).set({
@@ -101,6 +101,10 @@ export async function endCall(db: Db, userId: string, callId: string, input: z.o
     answeredAt: talkSeconds >= rules.answeredTalkSeconds ? new Date(now.getTime() - talkSeconds * 1000) : null,
   }).where(eq(calls.id, callId));
   const result = await settle(db, call, talkSeconds);
+  // With an outcome on the call, CTM's talk time can't turn the greeting into an answered call later.
+  if (input.voicemail && !result.lastTry) {
+    await db.update(calls).set({ outcomeId: sql`(select id from ${outcomes} where ${outcomes.autoSave} limit 1)` }).where(eq(calls.id, callId));
+  }
   const auto = listens && !!call.entryId && !call.outcomeId && !input.ask && !input.movedOn && talkSeconds < ASK_AFTER_SECONDS && (result.answered || result.lastTry);
   if (auto && !result.answered) {
     // Stands unless the recording says otherwise.

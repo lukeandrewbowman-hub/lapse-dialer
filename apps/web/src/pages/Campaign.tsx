@@ -162,7 +162,7 @@ function useTimer(running: boolean) {
 
 export function CampaignPage() {
   const { id } = useParams({ from: '/app/campaigns/$id' });
-  const { useCampaign, dialer, dialerCampaign, setOutcomeFor } = usePhone();
+  const { useCampaign, hearCalls, dialer, dialerCampaign, setOutcomeFor } = usePhone();
   const toast = useToast();
   const campaigns = useQuery(campaignsQuery).data;
   const campaign = campaigns?.find((c) => c.id === id);
@@ -229,7 +229,10 @@ export function CampaignPage() {
     send({ type: 'OUTCOME_SET', entryId, action: 'next' });
     selectNext(entryId);
   }
-  const startHere = () => send({ type: 'START', entryId: selected ?? undefined });
+  async function startHere() {
+    await hearCalls();
+    send({ type: 'START', entryId: selected ?? undefined });
+  }
 
   // Space start/pause, arrows next/back, R redial, A answered.
   useEffect(() => {
@@ -240,7 +243,7 @@ export function CampaignPage() {
         e.preventDefault();
         if (can.pause) send({ type: 'PAUSE' });
         else if (can.resume) send({ type: 'RESUME' });
-        else if (can.start) startHere();
+        else if (can.start) void startHere();
       } else if (e.key === 'ArrowRight' && can.move) send({ type: 'NEXT' });
       else if (e.key === 'ArrowLeft' && can.move) send({ type: 'BACK' });
       else if (e.key.toLowerCase() === 'r' && can.redial) send({ type: 'REDIAL' });

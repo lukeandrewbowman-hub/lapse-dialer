@@ -2,7 +2,7 @@
  * Mounted once for the whole signed-in session: CTM's hidden phone, the phone machine and the dialer machine.
  * Changing pages never touches them, so a call keeps going while the agent moves around.
  */
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@xstate/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -10,9 +10,10 @@ import { createActor, fromPromise, type ActorRefFrom, type SnapshotFrom } from '
 import { ASK_AFTER_SECONDS, type EndCallResult, type NextResult, type OutcomeResult, type StartCallResult, type Target } from '@npd/shared';
 import { api } from '../lib/api';
 import { myTimeZone } from '../lib/format';
-import { clientQuery, tldQuery } from '../lib/queries';
+import { clientQuery, tldQuery, voicemailQuery } from '../lib/queries';
 import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
-import { dialerMachine } from '../phone/dialerMachine';
+import { canScreen, dialerMachine } from '../phone/dialerMachine';
+import { Ear } from '../phone/ear';
 import { phoneMachine } from '../phone/phoneMachine';
 import { useToast } from './toast';
 
@@ -29,6 +30,8 @@ interface PhoneKit {
   dialerCampaign: string | null;
   /** Points the dialer at a campaign. False while it is busy with another one. */
   useCampaign(campaignId: string): boolean;
+  /** Asks to share the tab's sound, so that voicemails can be recognized. Call it from a click. */
+  hearCalls(): Promise<void>;
   /** A call from the dial pad, outside the dialer. Opens that number's file. */
   callNumber(number: string): Promise<void>;
   openDrawer(why?: string): void;
@@ -90,7 +93,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           return api<NextResult>(path, { method: 'POST', body: beforeEntryId ? { beforeEntryId } : { ...rest, timeZone: myTimeZone() } });
         }),
         startCall: fromPromise(({ input }) => api<StartCallResult>('/calls', { method: 'POST', body: { source: 'dialer', entryId: input.entryId, timeZone: myTimeZone() } })),
-        endCall: fromPromise(({ input }) => api<EndCallResult>(`/calls/${input.callId}`, { method: 'PATCH', body: { talkSeconds: input.talkSeconds, movedOn: input.movedOn, ask: input.ask } })),
+        endCall: fromPromise(({ input }) => api<EndCallResult>(`/calls/${input.callId}`, { method: 'PATCH', body: { talkSeconds: input.talkSeconds, movedOn: input.movedOn, ask: input.ask, voicemail: input.voicemail } })),
         saveOutcome: fromPromise(({ input }) => api<OutcomeResult>(`/calls/${input.callId}/outcome`, { method: 'POST', body: input.outcome })),
         release: fromPromise(async ({ input }) => void (await api(`/entries/${input}/release`, { method: 'POST', body: {} }))),
       },
@@ -180,6 +183,22 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     }, 5000);
     return () => clearTimeout(t);
   }, [interrupted, phoneReady, outcomeFor, dialer, navigate]);
+
+  // Voicemails are hung up on before the last try.
+  const ear = useMemo(() => new Ear(), []);
+  useEffect(() => () => ear.close(), [ear]);
+  const detects = useQuery(voicemailQuery).data?.on;
+  const warned = useRef(false);
+  const hearCalls = useCallback(async () => {
+    if (!detects || (await ear.open()) || warned.current) return;
+    warned.current = true;
+    toast('Voicemail detection is off. To turn it on, reload the page and share this tab with its sound.');
+  }, [detects, ear, toast]);
+  const onLine = useSelector(phone, (s) => s.matches('live'));
+  const screening = useSelector(dialer, (s) => (s.matches('calling') && canScreen(s.context) ? s.context.callId : null));
+  useEffect(() => {
+    if (onLine && screening) return ear.listen(() => dialer.send({ type: 'VOICEMAIL' }));
+  }, [onLine, screening, ear, dialer]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {
@@ -297,7 +316,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     [phone, dialer, ctm, toast, openDrawer, navigate],
   );
 
-  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
+  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
 
   return (
     <PhoneContext.Provider value={kit}>
