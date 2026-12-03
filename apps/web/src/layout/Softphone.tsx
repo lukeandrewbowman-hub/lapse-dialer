@@ -107,12 +107,21 @@ function OnCall() {
   const seconds = useSeconds(c.connectedAt);
   const [panel, setPanel] = useState<'' | 'transfer' | 'add'>('');
   const [number, setNumber] = useState('');
+  const [resuming, setResuming] = useState(false);
   const live = state === 'live';
   const known = useQuery(clientQuery(target ? '' : c.number)).data?.client?.name;
   const agents = useQuery(directoryQuery).data?.agents ?? [];
   const name = target?.name ?? known ?? (c.number ? formatPhone(c.number) : 'Unknown caller');
   const shown = target ? formatPhone(target.phone) : known ? formatPhone(c.number) : '';
   const run = (ok: boolean | undefined, why: string) => ok || openDrawer(why);
+  async function hold() {
+    if (!c.held) return void (ctm?.hold() && phone.send({ type: 'TOGGLE_HOLD' }));
+    setResuming(true);
+    const ok = await ctm?.resume();
+    setResuming(false);
+    if (ok) phone.send({ type: 'TOGGLE_HOLD' });
+    else openDrawer('Still on hold: press Take off Hold here');
+  }
 
   if (state === 'ringing') {
     return (
@@ -153,7 +162,7 @@ function OnCall() {
       </div>
       <div className="grid grid-cols-3 gap-2">
         <button className={`${control} ${c.muted ? on : ''}`} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{c.muted ? 'Unmute' : 'Mute'}</button>
-        <button className={`${control} ${c.held ? on : ''}`} disabled={!live} onClick={() => ctm?.hold() && phone.send({ type: 'TOGGLE_HOLD' })}>{c.held ? 'Resume' : 'Hold'}</button>
+        <button className={`${control} ${c.held ? on : ''}`} disabled={!live || resuming} onClick={hold}>{c.held ? 'Resume' : 'Hold'}</button>
         <button className={control} onClick={() => openDrawer('Use the keypad here to press menu options')}>Keypad</button>
         <button className={`${control} ${panel === 'transfer' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')}>Transfer</button>
         <button className={`${control} ${panel === 'add' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')}>Add call</button>

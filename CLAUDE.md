@@ -63,6 +63,8 @@ and record an outcome.
 - **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
+- `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
+  agent's own token (`CtmPhone.resume`).
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
   (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.

@@ -11,6 +11,8 @@
   class FakePhone extends HTMLElement {
     connectedCallback() {
       ctm.el = this;
+      this.user = { account: 1 };
+      this.accessToken = { token: 'fake' };
       this.attachShadow({ mode: 'open' }).innerHTML = '<p style="height:650px">Fake CTM phone</p>';
       // CTM adds this beside its phone; the station check's button is inside it.
       const device = document.createElement('ctm-device-embed');
