@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanRows, guessCarrier, kindOf, maskNumbers, matchColumns, productLabel, readTable, timeZoneFor, toIsoDate } from './index';
+import { cleanRows, guessCarrier, kindOf, maskNumbers, matchColumns, productLabel, readTable, splitQuotes, timeZoneFor, toIsoDate } from './index';
 
 const grid = [
   ['Lapse Pending Report', '', '', '', '', '', '', '', ''],
@@ -62,6 +62,16 @@ describe('names, places and notes', () => {
     expect(productLabel('CHASFSL1', {})).toBe('Cancer');
     expect(productLabel('XYZ', {})).toBe('XYZ');
     expect(kindOf('Dental/Vision')).toBe('Dental');
+  });
+  it("treats a quoted policy as active when the carrier's file has it", () => {
+    const tld = (code: string, premiumCents: number, quoted: boolean) => ({ code, carrier: 'AETNA', premiumCents, faceCents: null, sold: '', quoted, extra: [] });
+    const carrier = (code: string, premiumCents: number) => ({ code, kind: kindOf(code), premiumCents });
+    const r = splitQuotes(
+      [tld('Cancer', 4750, false), tld('Heart', 5175, false), tld('Cancer', 6000, true), tld('Dental', 3000, true), tld('Dental', 4099, true)],
+      [carrier('HOSPLUS', 5175), carrier('Cancer', 4750), carrier('Dental', 4099), carrier('Dental', 4099)], {},
+    );
+    expect(r.active.map((p) => [p.code, p.premiumCents])).toEqual([['Cancer', 4750], ['Heart', 5175], ['Dental', 4099]]);
+    expect(r.quoted.map((p) => [p.code, p.premiumCents])).toEqual([['Cancer', 6000], ['Dental', 3000]]);
   });
   it('knows split states by zip code', () => {
     expect(timeZoneFor('FL', '33101')).toBe('America/New_York');

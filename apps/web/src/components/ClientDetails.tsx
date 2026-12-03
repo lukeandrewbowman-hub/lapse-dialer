@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { formatCents, productLabel, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
+import { formatCents, productLabel, splitQuotes, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { daysUntil, shortDate, timeOrDate } from '../lib/format';
@@ -97,10 +97,10 @@ const standing = (p: ClientFile['policies'][number]) =>
 
 function Policy({ p, names }: { p: TldPolicy; names: Record<string, string> }) {
   const extra = p.extra.filter(([k, v]) => !/^mode$/i.test(k) || !/month/i.test(v)).map(([k, v]) => `${k} ${/^\d{4}-\d\d-\d\d$/.test(v) ? shortDate(v) : v}`);
-  const about = [p.faceCents && `${formatCents(p.faceCents).replace('.00', '')} face`, `sold ${shortDate(p.sold)}`, ...extra].filter(Boolean).join(' · ');
+  const about = [p.faceCents && `${formatCents(p.faceCents).replace('.00', '')} face`, p.sold && `sold ${shortDate(p.sold)}`, ...extra].filter(Boolean).join(' · ');
   return (
     <div data-testid="tld-policy">
-      <PolicyLine name={<ProductName code={p.code} names={names} />} cents={p.premiumCents} about={<><span className="capitalize">{p.carrier.toLowerCase()}</span> · {about}</>} />
+      <PolicyLine name={<ProductName code={p.code} names={names} />} cents={p.premiumCents} about={<><span className="capitalize">{p.carrier.toLowerCase()}</span>{p.carrier && about && ' · '}{about}</>} />
     </div>
   );
 }
@@ -109,6 +109,7 @@ export function ClientDetails({ phone }: { phone: string }) {
   const file = useQuery(clientQuery(phone)).data;
   const tldResult = useQuery(tldQuery(phone));
   const names = useQuery(productNamesQuery).data ?? {};
+  const [showQuoted, setShowQuoted] = useState(false);
   if (!file) return <p className="p-2 text-ink-3">Loading…</p>;
   const c = file.client;
   const tld = tldResult.data?.state === 'found' ? tldResult.data : null;
@@ -120,7 +121,8 @@ export function ClientDetails({ phone }: { phone: string }) {
   const payment = file.policies.find((p) => p.lastPayment);
   const last = file.calls[0];
   const notes = [...file.notes, ...(tld?.notes ?? [])].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
-  const total = tld?.policies.reduce((sum, p) => sum + (p.premiumCents ?? 0), 0) ?? 0;
+  const { active, quoted } = splitQuotes(tld?.policies ?? [], file.policies, names);
+  const total = active.reduce((sum, p) => sum + (p.premiumCents ?? 0), 0);
   return (
     // What they have, what was said, who they are. Notes go underneath when the column is narrow.
     <div className="@container min-h-0 overflow-auto pb-1">
@@ -133,9 +135,15 @@ export function ClientDetails({ phone }: { phone: string }) {
             </Box>
           )}
           {tld && (
-            <Box title="All policies (TLD)" aside={tld.policies.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
-              {!tld.policies.length && <p className="text-ink-3">No sold policies in TLD.</p>}
-              {tld.policies.map((p, i) => <Policy key={i} p={p} names={names} />)}
+            <Box title="All policies (TLD)" aside={active.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
+              {!active.length && <p className="text-ink-3">No sold policies in TLD.</p>}
+              {active.map((p, i) => <Policy key={i} p={p} names={names} />)}
+              {quoted.length > 0 && (
+                <button className="mt-1 cursor-pointer font-semibold text-[#0f56a8]" aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>
+                  {showQuoted ? 'Hide quoted' : `Show ${quoted.length} quoted`}
+                </button>
+              )}
+              {showQuoted && <div className="opacity-65">{quoted.map((p, i) => <Policy key={i} p={p} names={names} />)}</div>}
             </Box>
           )}
         </div>

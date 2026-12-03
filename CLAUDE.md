@@ -51,7 +51,7 @@ and record an outcome.
 - He prefers dense, multi-column layouts that fit the screen evenly. No wasted space.
 - Design: the navy-sidebar / blue-grey canvas / white-card look (light theme only), softphone and
   Recent activity on the right. Keep it.
-- He removed the AI notes summarizer: don't bring it back. Don't show TLD lead numbers. Hide quoted policies.
+- He removed the AI notes summarizer: don't bring it back. Don't show TLD lead numbers. Quoted policies stay behind a click.
 - Keep redeploys to a minimum and tell him plainly when one is needed and why.
 
 ## Hard rules
@@ -103,7 +103,7 @@ and record an outcome.
 - Responses come in several shapes; normalize to an array of rows (see `rowsOf_` in the legacy script).
 - Filters: any column name, plus suffixes such as `_like`, `_like_right` and `_has` (docs: esotech.atlassian.net, "TQL - Total Query Language"). Default limit is 10.
 - Ask for columns with `columns=`; discover them from `/api/egress/{endpoint}/docs`.
-- Quoted policies (no sold date) are hidden. "Total benefit package" = sum of sold monthly premiums.
+- Quoted policies (no sold date) are behind a click, unless the carrier's file has the policy: agents forget to mark them sold, so those count as active (`splitQuotes`). "Total benefit package" = sum of sold monthly premiums.
 - Hide zero-value extras and a "converted" date equal to the sold date. Product codes (e.g. AOBGFSL1) can be renamed.
 
 ## Dialer rules (from the legacy app)

@@ -191,7 +191,10 @@ export interface TldPolicy {
   carrier: string;
   premiumCents: number | null;
   faceCents: number | null;
+  /** Empty when TLD has no sold date. */
   sold: string;
+  /** TLD says this was only quoted. */
+  quoted: boolean;
   extra: [string, string][];
 }
 export interface TldClient {

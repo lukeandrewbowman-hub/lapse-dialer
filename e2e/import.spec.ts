@@ -13,6 +13,7 @@ const tld = {
   policies: [
     { code: 'AOBGFSL1', carrier: 'AETNA', premiumCents: 3100, faceCents: 1_000_000, sold: '2025-01-05', extra: [['Mode', 'Monthly']] },
     { code: 'CHAS2', carrier: 'AETNA', premiumCents: 2250, faceCents: null, sold: '2025-02-01', extra: [] },
+    { code: 'DVH1', carrier: 'AETNA', premiumCents: 4099, faceCents: null, sold: '', quoted: true, extra: [] },
   ],
   notes: [1, 2, 3, 4, 5].map((n) => ({ id: `tld-${n}`, body: n === 1 ? 'New draft account ••••9012' : `Spoke with Ken about payment ${n}`, by: 'Sam', at: `2026-0${9 - n}-01`, masked: n === 1 })),
 };
@@ -38,6 +39,8 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await expect(page.getByTestId('queue-row')).toHaveCount(2);
   await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');
   await expect(page.getByText('$53.50/mo')).toBeVisible();
+  await page.getByRole('button', { name: 'Show 1 quoted' }).click();
+  await expect(page.getByText('$40.99/mo')).toBeVisible();
 
   // An admin's product name shows everywhere.
   await page.getByTestId('tld-policy').first().getByRole('button', { name: 'AOBGFSL1' }).click();
