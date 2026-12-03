@@ -49,6 +49,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   let works = false;
   await page.route('**/api/v1/accounts/1/calls/991/**', (r) => {
     const url = new URL(r.request().url()).pathname;
+    if (r.request().headers().authentication !== 'ID fake session') return r.fulfill({ status: 401, headers, json: {} }); // CTM wants both parts
     if (url.endsWith('participants.json')) return r.fulfill({ headers, json: { participants: [{ sid: 'me', moderator: true }, { sid: 'client', held: true }, { sid: 'other', held: false }] } });
     resumed.push(url.split('/').pop()!);
     return r.fulfill({ headers, json: { success: works } });
@@ -86,9 +87,9 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
 
   // An inbound call (here, a self-call) answered in our softphone and hung up leaves nothing stuck.
-  await emit(page, 'ctm:incomingCall', { id: 'ring-1', caller_number: '+15559998888', tracking_number: '+18885550100' });
+  await emit(page, 'ctm:incomingCall', { parameters: { CallSid: 'CA1', From: '+15559998888', To: 'client:agent', Params: 'account_id=1&call_id=4417' } });
   await page.getByRole('button', { name: 'Answer', exact: true }).click();
-  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', 'ring-1']);
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '4417']);
   await emit(page, 'ctm:start');
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   // Answering opens the caller's file.

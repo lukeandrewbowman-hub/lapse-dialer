@@ -44,10 +44,11 @@ export function partyNumber(detail: unknown, outbound: boolean): string {
   return pick?.digits ?? '';
 }
 
+/** CTM's number for a ringing call, the only id its `answer` takes (a CallSid is refused). It comes inside `Params`, a query string. */
 export function ringIdOf(detail: unknown): string | null {
-  const d = (detail ?? {}) as Record<string, Record<string, unknown> | undefined> & { id?: unknown };
-  const id = d.id ?? d.activity?.id ?? d.call?.id ?? d.parameters?.CallSid ?? d.parameters?.callSid;
-  return id == null ? null : String(id);
+  const p = (detail as { parameters?: { call_id?: unknown; Params?: unknown } } | null)?.parameters;
+  const id = String(p?.call_id ?? new URLSearchParams(String(p?.Params ?? '')).get('call_id') ?? '');
+  return /^\d+$/.test(id) ? id : null;
 }
 
 export function statusOf(detail: unknown): string {
@@ -133,11 +134,16 @@ export class CtmPhone {
    * "Take off Hold" buttons in CTM's own panel, as the signed-in agent. False when someone may still be on hold.
    */
   async resume(): Promise<boolean> {
-    const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string } };
-    if (!this.activityId || !user?.account || !accessToken?.token) return false;
+    const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string; sessionId?: string } };
+    if (!this.activityId || !user?.account || !accessToken?.token) {
+      console.error('[ctm] resume: missing', { call: !this.activityId, account: !user?.account, token: !accessToken?.token });
+      return false;
+    }
     const url = `${CTM_API}/accounts/${user.account}/calls/${this.activityId}`;
+    // CTM's own phone signs requests with the token and the session id together.
+    const Authentication = `ID ${[accessToken.token, accessToken.sessionId].filter(Boolean).join(' ')}`;
     const request = async (path: string, method = 'GET') => {
-      const response = await fetch(url + path, { method, headers: { Authentication: `ID ${accessToken.token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      const response = await fetch(url + path, { method, headers: { Authentication, Accept: 'application/json', 'X-CTM-Client': 'web' }, signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error(`CTM answered ${response.status}`);
       return response.json() as Promise<{ success?: boolean; participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>;
     };
@@ -151,7 +157,7 @@ export class CtmPhone {
       return false;
     }
   }
-  answer = (ringId: string | null) => this.run('answer', ringId ?? undefined);
+  answer = (ringId: string | null) => !!ringId && this.run('answer', ringId);
   transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });
   /** Unconfirmed on the live account. */
   transferToAgent = (id: string) => this.run('transfer', { ...to('agent'), dial: ctmId(id) });

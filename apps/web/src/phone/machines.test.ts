@@ -42,6 +42,17 @@ describe('phone machine', () => {
     expect(phone.getSnapshot()).toMatchObject({ value: 'ready', context: { lastTalkSeconds: 0 } });
   });
 
+  it('shows the next incoming call after a missed one, and stops ringing by itself', () => {
+    vi.useFakeTimers();
+    const phone = ready();
+    phone.send({ type: 'CTM.INCOMING', number: '5552013344', ringId: '1' });
+    phone.send({ type: 'CTM.INCOMING', number: '5552015566', ringId: '2' });
+    expect(phone.getSnapshot()).toMatchObject({ value: 'ringing', context: { number: '5552015566', ringId: '2' } });
+    vi.advanceTimersByTime(60_000);
+    expect(phone.getSnapshot()).toMatchObject({ value: 'ready', context: { number: '', ringId: null } });
+    vi.useRealTimers();
+  });
+
   it('notices a live call it missed the start of', () => {
     const phone = ready();
     phone.send({ type: 'CTM.LIVE', number: '5552013344' });

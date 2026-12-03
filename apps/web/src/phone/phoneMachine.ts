@@ -55,7 +55,10 @@ export const phoneMachine = setup({
       },
     },
     ringing: {
+      // CTM says nothing when a caller gives up before anyone answers.
+      after: { 60_000: { target: 'ready', actions: 'endCall' } },
       on: {
+        'CTM.INCOMING': { target: 'ringing', reenter: true, actions: assign({ number: ({ event }) => event.number, ringId: ({ event }) => event.ringId }) },
         'CTM.START': { target: 'live', actions: 'connect' },
         'CTM.LIVE': { target: 'live', actions: 'connect' },
         'CTM.END': { target: 'ready', actions: 'endCall' },

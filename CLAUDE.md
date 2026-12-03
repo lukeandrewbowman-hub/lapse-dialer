@@ -70,7 +70,10 @@ and record an outcome.
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
 - `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
-  agent's own token (`CtmPhone.resume`).
+  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. Without the session id it failed
+  on a real call (Dec 3, 2026); the fix still needs a real call.
+- Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. CTM sends no
+  event when a caller gives up, so ringing times out after 60 s. CTM drops non-direct calls unless the agent's status is `online`.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
   (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.
