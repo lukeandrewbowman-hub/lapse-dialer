@@ -15,7 +15,7 @@ export function SettingsPage() {
   const [tab, setTab] = useState<Tab>('users');
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <div role="tablist" className="grid w-[520px] grid-cols-4 gap-0.5 rounded-lg bg-[#dde5ef] p-0.5">
+      <div role="tablist" className="grid w-[520px] grid-cols-4 gap-0.5 rounded-lg bg-[#dfe6f0] p-[3px]">
         {(Object.keys(TABS) as Tab[]).map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`h-8 cursor-pointer rounded-md font-medium ${tab === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>{TABS[key]}</button>
         ))}
@@ -64,7 +64,7 @@ function OutcomesTab() {
         <button className="btn-primary">Add</button>
       </form>
       <div className="card overflow-hidden bg-white">
-        <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span /></div>
+        <div className={`${columns} table-head`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span /></div>
         {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
         {list.data?.map((o, i) => (
           <div key={o.id} data-testid="outcome-row" className={`${columns} h-12 border-b border-line last:border-0 ${o.active ? '' : 'opacity-60'}`}>

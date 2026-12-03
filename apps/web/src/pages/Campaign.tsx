@@ -3,6 +3,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatPhone, productLabel, timeIn, withinCallingHours, type OutcomeColor, type QueueEntry, type Sort } from '@npd/shared';
 import { ClientDetails } from '../components/ClientDetails';
+import { Icon } from '../components/Icon';
 import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
@@ -98,11 +99,11 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
   }, [current, selected]);
   const chips: [Filter, string][] = [['all', 'All'], ['todo', 'To call'], ['ans', 'Answered'], ['done', 'Done']];
   return (
-    <aside className="card flex min-h-0 flex-col overflow-hidden bg-pane">
+    <aside className="card flex min-h-0 flex-col overflow-hidden bg-white">
       <div className="border-b border-line px-4 pt-4 pb-2">
         <div className="flex items-center gap-2">
-          <b className="text-[14px]">Call queue</b>
-          <button className="ml-auto cursor-pointer font-semibold text-[#0f56a8]" onClick={() => setAdding(!adding)}>+ Add client</button>
+          <b className="text-[14.5px] font-semibold">Call queue</b>
+          <button className="ml-auto cursor-pointer font-semibold text-accent" onClick={() => setAdding(!adding)}>+ Add client</button>
         </div>
         {adding && <AddClient campaignId={campaignId} onDone={() => setAdding(false)} />}
         <div className="mt-3 flex items-center gap-2">
@@ -111,10 +112,10 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
             <option value="urgent">Urgent first</option><option value="list">List order</option>
           </select>
         </div>
-        <div className="mt-2.5 grid grid-cols-4 gap-0.5 rounded-lg bg-[#eef2f7] p-0.5">
+        <div className="mt-2.5 flex rounded-[10px] bg-canvas p-[3px]">
           {chips.map(([key, text]) => (
-            <button key={key} onClick={() => setFilter(key)} className={`h-[26px] cursor-pointer rounded-md text-[11.5px] font-medium ${filter === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>
-              {text}<span className="ml-1 font-mono text-[10.5px] text-ink-3">{counts[key]}</span>
+            <button key={key} onClick={() => setFilter(key)} className={`h-7 flex-auto cursor-pointer rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap ${filter === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>
+              {text}<span className="ml-0.5 font-mono text-[10.5px] text-ink-3">{counts[key]}</span>
             </button>
           ))}
         </div>
@@ -128,7 +129,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
           return (
             <div key={e.id} role="option" tabIndex={0} aria-selected={e.id === selected} data-current={e.id === current} data-testid="queue-row"
               onClick={() => onSelect(e.id)} onKeyDown={(k) => k.key === 'Enter' && onSelect(e.id)}
-              className={`mb-0.5 cursor-pointer rounded-[10px] px-3 py-2.5 ${row || (e.id === current || e.id === selected ? 'bg-white' : 'hover:bg-white')} ${e.id === current ? 'shadow-[0_0_0_1.5px_#0f56a8]' : e.id === selected ? 'shadow-[0_0_0_1.5px_#9fb3cc]' : ''} ${muted ? 'opacity-60' : ''}`}>
+              className={`mb-0.5 cursor-pointer rounded-[10px] px-3 py-2.5 ${row || (e.id === current || e.id === selected ? 'bg-pane' : 'hover:bg-pane')} ${e.id === current ? 'shadow-[0_0_0_1.5px_var(--color-accent)]' : e.id === selected ? 'shadow-[0_0_0_1.5px_#9fb3cc]' : ''} ${muted ? 'opacity-60' : ''}`}>
               <div className="flex items-center gap-2">
                 <span className="flex-1 truncate font-medium">{e.name}</span>
                 {text !== 'New' && <span className={`rounded-full border px-2 py-px text-[11px] font-semibold whitespace-nowrap ${tone}`}>{text}</span>}
@@ -253,7 +254,7 @@ export function CampaignPage() {
   const asleep = !!focus?.timezone && !!hours && !withinCallingHours(focus.timezone, new Date(), hours);
   const picked = can.resume && selected && selected !== ctx.target?.entryId;
   const [pill, pillTone] = !mine ? ['Ready', '']
-    : calling ? (phoneLive ? ['Live call', 'text-good shadow-[0_0_0_1px_#5bbd85] bg-[#f1faf4]'] : ['Dialing', 'text-[#0f56a8] shadow-[0_0_0_1px_#9cbbe6] bg-[#eef4fd]'])
+    : calling ? (phoneLive ? ['Live call', 'text-good shadow-[0_0_0_1px_#5bbd85] bg-[#f1faf4]'] : ['Dialing', 'text-accent shadow-[0_0_0_1px_#9cbbe6] bg-[#eef4fd]'])
     : state.matches('wrapUp') || state.matches('saving') || state.matches('ending') ? ['Wrap-up', '']
     : state.matches('redialing') ? ['No answer', '']
     : state.matches('paused') ? ['Paused', 'text-bad shadow-[0_0_0_1px_#ec9a9a] bg-[#fdf3f3]']
@@ -262,8 +263,6 @@ export function CampaignPage() {
   const message = !mine
     ? dialingElsewhere ? `You are dialing ${dialingElsewhere.name}. Pause and finish there first.` : ''
     : started ? ctx.message : '';
-  const big = 'flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-4 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50';
-  const primary = `${big} bg-navy text-white hover:bg-navy-hi`;
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[300px_minmax(0,1fr)] gap-4 max-[1400px]:grid-cols-[270px_minmax(0,1fr)] max-[1400px]:gap-3">
@@ -273,7 +272,7 @@ export function CampaignPage() {
         <div className="card bg-white px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
             <div className="min-w-[170px] flex-1">
-              <h2 className="truncate text-[20px] font-semibold" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
+              <h2 className="truncate text-[23px] leading-7 font-semibold tracking-[-0.02em]" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
               <div className="mt-0.5 text-[14px] text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
                 {focus?.timezone && (
                   <span className={`ml-2.5 whitespace-nowrap ${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
@@ -289,11 +288,11 @@ export function CampaignPage() {
               {picked ? <button className="btn" onClick={startHere}>Call selected</button>
                 : can.redial && <button className="btn" title="Redial (R)" onClick={() => send({ type: 'REDIAL' })}>Redial</button>}
               {can.pause ? (
-                <button className={`${big} bg-white text-bad shadow-[inset_0_0_0_1.5px_var(--color-bad)] hover:bg-[#fdf3f3]`} onClick={() => send({ type: 'PAUSE' })}>Pause dialing</button>
+                <button className="btn h-10 px-4 text-bad" onClick={() => send({ type: 'PAUSE' })}><Icon name="pause" className="size-4" />Pause dialing</button>
               ) : state.matches('paused') && mine ? (
-                <button className={primary} disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}>Resume</button>
+                <button className="btn-primary h-10 px-4" disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}><Icon name="play" className="size-4" />Resume</button>
               ) : (
-                <button className={primary} disabled={!can.start} onClick={startHere}>Start dialing</button>
+                <button className="btn-primary h-10 px-4" disabled={!can.start} onClick={startHere}><Icon name="play" className="size-4" />Start dialing</button>
               )}
             </div>
           </div>

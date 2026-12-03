@@ -2,9 +2,9 @@ import type { OutcomeColor } from '@npd/shared';
 
 /** `strong` for the label or a picked outcome, `soft` for what is behind it. */
 export const TONES: Record<OutcomeColor, { strong: string; soft: string }> = {
-  green: { strong: 'border-transparent bg-[#16a34a] text-white', soft: 'bg-[#cdf5da]' },
-  light: { strong: 'border-transparent bg-[#86e5a8] text-[#14532d]', soft: 'bg-[#ebfbf0]' },
-  yellow: { strong: 'border-transparent bg-[#facc15] text-[#422006]', soft: 'bg-[#fef7cd]' },
-  red: { strong: 'border-transparent bg-[#dc2626] text-white', soft: 'bg-[#fde3e3]' },
-  gray: { strong: 'border-transparent bg-[#94a3b8] text-ink', soft: 'bg-[#e2e7ee]' },
+  green: { strong: 'border-transparent bg-[#129a50] text-white', soft: 'bg-[#dcf7e6]' },
+  light: { strong: 'border-transparent bg-[#8fe3ae] text-[#0c4526]', soft: 'bg-[#eefbf3]' },
+  yellow: { strong: 'border-transparent bg-[#f8cb2e] text-[#3d2a00]', soft: 'bg-[#fef8dc]' },
+  red: { strong: 'border-transparent bg-[#d03535] text-white', soft: 'bg-[#fdeaea]' },
+  gray: { strong: 'border-transparent bg-[#9aa8bb] text-ink', soft: 'bg-[#e8edf3]' },
 };

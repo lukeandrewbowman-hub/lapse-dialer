@@ -54,7 +54,7 @@ export function DoNotCallPage() {
           <span className="text-ink-2">{list.data ? `${list.data.total.toLocaleString()} number${list.data.total === 1 ? '' : 's'} nobody can call` : ''}</span>
           {list.data?.rows.length === 200 && <span className="ml-auto text-ink-3">Showing the newest 200. Search to find others.</span>}
         </div>
-        <div className={`${columns} h-9 shrink-0 border-b border-line text-[11.5px] text-ink-3`}><span>Number</span><span>Client</span><span>Reason</span><span>Added by</span><span>Date</span><span /></div>
+        <div className={`${columns} table-head shrink-0`}><span>Number</span><span>Client</span><span>Reason</span><span>Added by</span><span>Date</span><span /></div>
         <div className="min-h-0 overflow-auto">
           {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
           {list.data && !list.data.rows.length && <p className="p-4 text-ink-3">{q ? 'No numbers match.' : 'The list is empty.'}</p>}

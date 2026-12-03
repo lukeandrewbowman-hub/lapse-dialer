@@ -55,7 +55,7 @@ and record an outcome.
 - He wants results, not narration. Short replies, plain words.
 - He prefers dense, multi-column layouts that fit the screen evenly. No wasted space.
 - Design: the navy-sidebar / blue-grey canvas / white-card look (light theme only), softphone and
-  Recent activity on the right. Keep it.
+  Recent activity on the right. Keep it. Colors, buttons and shadows are set once in `apps/web/src/styles.css`; icons are in `components/Icon.tsx`.
 - He removed the AI notes summarizer: don't bring it back. Don't show TLD lead numbers. Quoted policies stay behind a click.
 - Keep redeploys to a minimum and tell him plainly when one is needed and why.
 

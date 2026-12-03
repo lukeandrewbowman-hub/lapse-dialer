@@ -1,14 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { Mark } from '../components/Icon';
 import { api } from '../lib/api';
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center bg-canvas p-4">
-      <div className="card w-full max-w-sm bg-white p-6">
-        <h1 className="mb-4 text-[17px] font-semibold">{title}</h1>
-        {children}
+    <div className="grid min-h-screen place-items-center bg-linear-to-b from-[#0e3a73] to-navy-2 p-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex items-center justify-center gap-3 text-[18px] font-semibold tracking-[-0.01em] text-white"><Mark className="size-10" />North Point</div>
+        <div className="rounded-2xl bg-white p-7 shadow-pop">
+          <h1 className="mb-5 text-[20px] font-semibold tracking-[-0.015em]">{title}</h1>
+          {children}
+        </div>
       </div>
     </div>
   );

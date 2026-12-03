@@ -43,9 +43,9 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
     save.mutate(time.at.toISOString());
   }
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-[rgb(12_32_64/0.35)]">
+    <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]">
       <form role="dialog" aria-label="Schedule callback" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && close()}
-        className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-[0_30px_80px_rgb(12_32_64/0.25)]">
+        className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-pop">
         <div className="text-[16px] font-semibold">Schedule callback</div>
         {client ? <div className="text-ink-2">{[client.name, formatPhone(client.phone)].filter(Boolean).join(' · ')}</div> : (
           <div className="grid grid-cols-2 gap-2">

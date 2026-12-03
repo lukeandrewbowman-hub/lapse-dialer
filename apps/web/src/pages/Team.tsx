@@ -60,7 +60,7 @@ export function TeamPage() {
   const total = sum(data.results.filter((r) => r.day === day));
   const agents = data.agents.map((a) => ({ ...a, t: of(a.id) })).sort((a, b) => b.t.dials - a.t.dials || a.name.localeCompare(b.name));
   const tile = (value: string | number, label: string) => (
-    <div className="card flex flex-col gap-1 bg-white px-4 py-3"><b className="font-mono text-[22px] font-medium">{value}</b><span className="text-ink-2">{label}</span></div>
+    <div className="card flex flex-col gap-1 bg-white px-4 py-3"><b className="font-mono text-[26px] leading-8 font-semibold tracking-[-0.025em]">{value}</b><span className="text-ink-2">{label}</span></div>
   );
   const numbers = (t: Totals) => [t.dials.toLocaleString(), t.answered, contact(t), minutes(t), t.saved].map((v, i) => <span key={i} className="text-right font-mono">{v}</span>);
   return (
@@ -71,7 +71,7 @@ export function TeamPage() {
       </div>
       <Days data={data} day={day} onPick={(d) => setPicked(d === data.today ? null : d)} />
       <div className="card flex min-h-0 flex-col overflow-hidden bg-white">
-        <div className={`${columns} h-9 shrink-0 border-b border-line text-[11.5px] text-ink-3`}>
+        <div className={`${columns} table-head shrink-0`}>
           <span>Agent</span><span>{isToday ? 'Right now' : ''}</span>
           {['Dials', 'Answered', 'Contact', 'Talk min', 'Saved', 'Callbacks'].map((h) => <span key={h} className="text-right">{h}</span>)}
         </div>

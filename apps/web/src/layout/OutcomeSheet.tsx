@@ -120,8 +120,8 @@ export function OutcomeSheet() {
     setPick(id);
   };
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-[rgb(12_32_64/0.35)]" onPointerDown={touch}>
-      <div role="dialog" aria-label={listed ? 'Set outcome' : 'How did the call go?'} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-[0_30px_80px_rgb(12_32_64/0.25)]"
+    <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]" onPointerDown={touch}>
+      <div role="dialog" aria-label={listed ? 'Set outcome' : 'How did the call go?'} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-pop"
         onKeyDown={(e) => {
           if (e.key === 'Escape') return cancel();
           if (e.key === 'Enter' && !e.shiftKey) {

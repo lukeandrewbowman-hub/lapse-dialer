@@ -39,7 +39,7 @@ function NoteItem({ phone, note }: { phone: string; note: Note }) {
       <p className="break-words whitespace-pre-wrap">{full ?? note.body}</p>
       <small className="text-ink-3">
         {[note.at && (note.at.length > 10 ? timeOrDate(note.at) : shortDate(note.at)), note.by].filter(Boolean).join(' · ')}
-        {note.masked && full === null && <button className="ml-2 cursor-pointer font-semibold text-[#0f56a8]" title="This is logged" onClick={reveal}>Show numbers</button>}
+        {note.masked && full === null && <button className="ml-2 cursor-pointer font-semibold text-accent" title="This is logged" onClick={reveal}>Show numbers</button>}
       </small>
     </div>
   );
@@ -68,7 +68,7 @@ function Notes({ phone, notes, loading }: { phone: string; notes: Note[]; loadin
       </form>
       {!notes.length && <p className="text-ink-3">{loading ? 'Loading…' : 'No notes.'}</p>}
       {(all ? notes : notes.slice(0, 4)).map((n) => <NoteItem key={n.id} phone={phone} note={n} />)}
-      {notes.length > 4 && <button className="mt-1.5 cursor-pointer font-semibold text-[#0f56a8]" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${notes.length - 4} more`}</button>}
+      {notes.length > 4 && <button className="mt-1.5 cursor-pointer font-semibold text-accent" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${notes.length - 4} more`}</button>}
     </>
   );
 }
@@ -165,7 +165,7 @@ export function ClientDetails({ phone }: { phone: string }) {
               {active.length ? <Heads columns={listed} names={['Policy', 'Carrier', 'Face', 'Sold', 'Monthly']} /> : <p className="text-ink-3">No sold policies in TLD.</p>}
               {active.map((p, i) => <Policy key={i} p={p} names={names} />)}
               {quoted.length > 0 && (
-                <button className="mt-1 cursor-pointer font-semibold text-[#0f56a8]" aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>
+                <button className="mt-1 cursor-pointer font-semibold text-accent" aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>
                   {showQuoted ? 'Hide quoted' : `Show ${quoted.length} quoted`}
                 </button>
               )}

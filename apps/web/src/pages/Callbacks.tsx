@@ -30,7 +30,7 @@ export function CallbacksPage() {
   return (
     <div className="h-full overflow-auto pb-2">
       <div className="mb-3.5 flex items-center gap-3">
-        <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-[#dde5ef] p-0.5">
+        <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-[#dfe6f0] p-[3px]">
           {([[false, 'Everyone'], [true, 'Mine']] as const).map(([value, text]) => (
             <button key={text} aria-pressed={mine === value} onClick={() => setMine(value)} className={`h-8 cursor-pointer rounded-md px-4 font-medium ${mine === value ? 'bg-white shadow-sm' : 'text-ink-2'}`}>{text}</button>
           ))}

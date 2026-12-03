@@ -26,7 +26,7 @@ export function Lookup() {
     <form onSubmit={submit} className="relative mb-3.5">
       <input className="field h-10 bg-white" placeholder="Look up a client by name or phone number" aria-label="Look up a client" value={text} onChange={(e) => setText(e.target.value)} />
       {q.length >= 2 && found && (
-        <div className="absolute inset-x-0 top-11 z-20 rounded-[10px] bg-white p-1 shadow-[0_0_0_1px_var(--color-line),0_12px_30px_rgb(12_32_64/0.15)]">
+        <div className="absolute inset-x-0 top-11 z-20 rounded-[10px] bg-white p-1 shadow-pop">
           {found.map((c) => (
             <button type="button" key={c.phone} className="flex w-full cursor-pointer gap-3 rounded-md px-3 py-2 text-left hover:bg-canvas" onClick={() => open(c.phone)}>
               <b className="font-medium">{c.name}</b><span className="font-mono text-ink-2">{formatPhone(c.phone)}</span><span className="text-ink-3">{c.state}</span>
