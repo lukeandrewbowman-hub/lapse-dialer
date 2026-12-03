@@ -21,6 +21,7 @@ export type PhoneMachineEvent =
   | PhoneEvent
   | { type: 'DIAL'; number: string }
   | { type: 'ANSWER' }
+  | { type: 'DECLINE' }
   | { type: 'TOGGLE_MUTE' }
   | { type: 'TOGGLE_HOLD' };
 
@@ -62,6 +63,8 @@ export const phoneMachine = setup({
       after: { 60_000: { target: 'ready', actions: 'stopRinging' } },
       on: {
         ANSWER: 'answering',
+        // CTM's phone can't be told to reject a ringing call, so this only closes our popup; teammates can still answer.
+        DECLINE: { target: 'ready', actions: 'endCall' },
         'CTM.CHANGED': { target: 'ready', actions: 'stopRinging' },
         'CTM.INCOMING': { target: 'ringing', reenter: true, actions: assign({ number: ({ event }) => event.number, ringId: ({ event }) => event.ringId }) },
         'CTM.START': { target: 'live', actions: 'connect' },

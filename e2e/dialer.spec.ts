@@ -99,6 +99,9 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await emit(page, 'ctm:resize'); // a teammate answered
   await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeHidden();
   await emit(page, 'ctm:incomingCall', ring);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await expect(page.getByLabel('Number to call')).toBeVisible();
+  await emit(page, 'ctm:incomingCall', ring);
   await page.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '4417']);
   await emit(page, 'ctm:start');

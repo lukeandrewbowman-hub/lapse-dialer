@@ -201,7 +201,7 @@ function OnCall() {
         <b className="text-[15px]">{name}</b>
         <span className="text-ink-2">{shown && `${shown} · `}Incoming call…</span>
         <div className="grid w-full grid-cols-2 gap-2">
-          <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => run(ctm?.hangup(), 'Decline here')}>Decline</button>
+          <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => phone.send({ type: 'DECLINE' })}>Decline</button>
           <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))}>Answer</button>
         </div>
       </div>
