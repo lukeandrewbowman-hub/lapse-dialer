@@ -27,3 +27,10 @@ services:
         fromDatabase: { name: north-point-db, property: connectionString }
       - key: BETTER_AUTH_SECRET
         generateValue: true
+      # Typed into the Render dashboard by hand; never stored in the repo.
+      - key: CTM_ACCOUNT_ID
+        sync: false
+      - key: CTM_ACCESS_KEY
+        sync: false
+      - key: CTM_SECRET_KEY
+        sync: false

@@ -3,25 +3,41 @@ import { createRootRouteWithContext, createRoute, createRouter, redirect, Router
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { hasRole, type Role } from '@npd/shared';
+import { AppLayout } from './layout/AppLayout';
 import { meQuery } from './lib/session';
-import { Home } from './routes/home';
+import { CampaignPage } from './pages/Campaign';
+import { Home } from './pages/Home';
+import { ManageCampaigns } from './pages/ManageCampaigns';
 import { Login } from './routes/login';
 import { Reset } from './routes/reset';
 import { Settings } from './routes/settings';
 import './styles.css';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()();
 
-const signedIn = (role: Role) => async ({ context }: { context: { queryClient: QueryClient } }) => {
-  const me = await context.queryClient.ensureQueryData(meQuery);
-  if (!me) throw redirect({ to: '/login' });
-  if (!hasRole(me.role, role)) throw redirect({ to: '/' });
+/** Every signed-in page shares one layout, so CTM's phone is created once and survives page changes. */
+const app = createRoute({
+  getParentRoute: () => root,
+  id: 'app',
+  component: AppLayout,
+  beforeLoad: async ({ context }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery);
+    if (!me) throw redirect({ to: '/login' });
+    return { me };
+  },
+});
+const needs = (role: Role) => ({ context }: { context: { me: { role: Role } } }) => {
+  if (!hasRole(context.me.role, role)) throw redirect({ to: '/' });
 };
 
 const routeTree = root.addChildren([
-  createRoute({ getParentRoute: () => root, path: '/', component: Home, beforeLoad: signedIn('agent') }),
-  createRoute({ getParentRoute: () => root, path: '/settings', component: Settings, beforeLoad: signedIn('admin') }),
+  app.addChildren([
+    createRoute({ getParentRoute: () => app, path: '/', component: Home }),
+    createRoute({ getParentRoute: () => app, path: '/campaigns/manage', component: ManageCampaigns, beforeLoad: needs('manager') }),
+    createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage }),
+    createRoute({ getParentRoute: () => app, path: '/settings', component: Settings, beforeLoad: needs('admin') }),
+  ]),
   createRoute({ getParentRoute: () => root, path: '/login', component: Login }),
   createRoute({ getParentRoute: () => root, path: '/reset', component: Reset }),
 ]);

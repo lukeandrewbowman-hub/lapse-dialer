@@ -1,0 +1,86 @@
+/**
+ * What CTM's phone is doing, driven only by CTM's events. Every call ends back in `ready`, whoever
+ * placed it, so the app can never get stuck "On a call".
+ */
+import { assign, setup } from 'xstate';
+import { isAway, type PhoneEvent } from './ctm';
+
+export interface PhoneContext {
+  status: string;
+  direction: 'out' | 'in' | null;
+  number: string;
+  ringId: string | null;
+  connectedAt: number | null;
+  muted: boolean;
+  held: boolean;
+  /** Set when the call just ended: seconds connected, as measured here. */
+  lastTalkSeconds: number;
+}
+
+export type PhoneMachineEvent =
+  | PhoneEvent
+  | { type: 'DIAL'; number: string }
+  | { type: 'TOGGLE_MUTE' }
+  | { type: 'TOGGLE_HOLD' };
+
+const talk = (c: PhoneContext, now: number) => (c.connectedAt ? Math.max(0, Math.round((now - c.connectedAt) / 1000)) : 0);
+const fresh = { direction: null, number: '', ringId: null, connectedAt: null, muted: false, held: false } as const;
+
+export const phoneMachine = setup({
+  types: { context: {} as PhoneContext, events: {} as PhoneMachineEvent },
+  actions: {
+    endCall: assign(({ context }) => ({ ...fresh, lastTalkSeconds: talk(context, Date.now()) })),
+    connect: assign({ connectedAt: () => Date.now() }),
+    keepNumber: assign({ number: ({ context, event }) => ('number' in event && event.number ? event.number : context.number) }),
+  },
+}).createMachine({
+  id: 'phone',
+  initial: 'starting',
+  context: { status: '', lastTalkSeconds: 0, ...fresh },
+  on: {
+    'CTM.STATUS': { actions: assign({ status: ({ event }) => event.status }) },
+    'CTM.DENIED': { target: '.denied' },
+  },
+  states: {
+    starting: { on: { 'CTM.READY': 'ready' } },
+    denied: { on: { 'CTM.READY': 'ready' } },
+    ready: {
+      on: {
+        DIAL: { target: 'dialing', actions: assign({ direction: 'out', number: ({ event }) => event.number }) },
+        // A call placed from CTM's own panel.
+        'CTM.CONNECTING': { target: 'dialing', actions: [assign({ direction: 'out' }), 'keepNumber'] },
+        'CTM.INCOMING': { target: 'ringing', actions: assign({ direction: 'in', number: ({ event }) => event.number, ringId: ({ event }) => event.ringId }) },
+        'CTM.START': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'keepNumber', 'connect'] },
+        'CTM.LIVE': { target: 'live', actions: [assign({ direction: ({ context }) => context.direction ?? 'out' }), 'keepNumber', 'connect'] },
+      },
+    },
+    ringing: {
+      on: {
+        'CTM.START': { target: 'live', actions: 'connect' },
+        'CTM.LIVE': { target: 'live', actions: 'connect' },
+        'CTM.END': { target: 'ready', actions: 'endCall' },
+        'CTM.FAILED': { target: 'ready', actions: 'endCall' },
+      },
+    },
+    dialing: {
+      on: {
+        'CTM.CONNECTING': { actions: 'keepNumber' },
+        'CTM.START': { target: 'live', actions: ['keepNumber', 'connect'] },
+        'CTM.LIVE': { target: 'live', actions: ['keepNumber', 'connect'] },
+        'CTM.END': { target: 'ready', actions: 'endCall' },
+        'CTM.FAILED': { target: 'ready', actions: 'endCall' },
+      },
+    },
+    live: {
+      on: {
+        'CTM.LIVE': { actions: 'keepNumber' },
+        TOGGLE_MUTE: { actions: assign({ muted: ({ context }) => !context.muted }) },
+        TOGGLE_HOLD: { actions: assign({ held: ({ context }) => !context.held }) },
+        'CTM.END': { target: 'ready', actions: 'endCall' },
+        'CTM.FAILED': { target: 'ready', actions: 'endCall' },
+      },
+    },
+  },
+});
+
+export const phoneAway = (status: string) => isAway(status);

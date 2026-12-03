@@ -19,9 +19,15 @@ and record an outcome.
   The page calls it over JSONP (`fn`, `k` shared key, `args`, `cb`); large imports use `doPost`.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
-- **New app:** Phase 0 (monorepo, database schema, logins and roles, CI, `render.yaml`) is built; see `README.md`
-  for commands. Next is Phase 1 (core dialer). `legacy/index.html` is a snapshot of the live page for reference;
-  the live copy is the root `index.html`.
+- **New app:** Phase 0 (monorepo, schema, logins, CI, `render.yaml`) is in PR #1. Phase 1 (campaigns, queue with
+  safe claiming, calls and outcomes, CTM adapter, phone and dialer XState machines, softphone, Home) is on branch
+  `phase-1`. Not deployed to Render yet. See `README.md` for commands. `legacy/index.html` is a snapshot of the
+  live page; the live copy is the root `index.html`.
+- Phase 1 choices: claiming uses one Postgres advisory lock (`withClaimLock`) so a client in two campaigns is
+  never dialed twice at once; queue and stats refresh by polling every 15–60 s (no WebSockets yet); the phone and
+  dialer machines live in `PhoneProvider`, mounted once by `AppLayout`, so calls survive page changes. Calling
+  hours use the client's `timezone` when known, else the agent's browser time zone. Talk time: page timer first,
+  replaced by CTM's call log via the pg-boss `sync-talk-time` job when CTM keys are set.
 - Better Auth's admin plugin isn't used: user management is our own `/api/users`, with `users.active`.
   There is no email service: invite and reset links are copied by an admin.
 

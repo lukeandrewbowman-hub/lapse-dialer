@@ -1,0 +1,160 @@
+/**
+ * The only file that touches CTM's <ctm-phone-embed>. It turns CTM's events into typed ones and checks
+ * that each method exists before calling it, because only some of them are in CTM's public docs.
+ */
+import { normalizePhone } from '@npd/shared';
+
+export const CTM_SCRIPT = 'https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js';
+
+export type PhoneEvent =
+  | { type: 'CTM.READY' }
+  | { type: 'CTM.STATUS'; status: string }
+  | { type: 'CTM.TOKEN_NEEDED' }
+  | { type: 'CTM.DENIED' }
+  | { type: 'CTM.INCOMING'; number: string; ringId: string | null }
+  | { type: 'CTM.CONNECTING'; number: string }
+  | { type: 'CTM.START'; number: string }
+  | { type: 'CTM.LIVE'; number: string }
+  | { type: 'CTM.END' }
+  | { type: 'CTM.FAILED' };
+
+type Embed = HTMLElement & Record<string, unknown>;
+
+/** Finds the other party's number in a CTM event, whatever CTM calls the field. */
+export function partyNumber(detail: unknown, outbound: boolean): string {
+  const found: { key: string; digits: string }[] = [];
+  const walk = (value: unknown, key: string, depth: number) => {
+    if (value == null || depth > 5) return;
+    if (typeof value === 'string' || typeof value === 'number') {
+      const digits = normalizePhone(value);
+      if (digits && /^[2-9]/.test(digits)) found.push({ key, digits });
+    } else if (typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) walk(v, k, depth + 1);
+    }
+  };
+  walk(detail, '', 0);
+  const pick = outbound
+    ? found.find((f) => /^(to|called|callee|dialed|destination|remote|customer|contact|phone_number|number)/i.test(f.key) && !/tracking|business|agent|caller_id|from/i.test(f.key)) ??
+      found.find((f) => !/tracking|from|caller|ani|business|agent|did/i.test(f.key)) ?? found[0]
+    : found.find((f) => /caller|from|remote|customer|contact|ani/i.test(f.key)) ??
+      found.find((f) => !/tracking|to$|dnis|did|called|business|agent/i.test(f.key)) ?? found[0];
+  return pick?.digits ?? '';
+}
+
+export function ringIdOf(detail: unknown): string | null {
+  const d = (detail ?? {}) as Record<string, Record<string, unknown> | undefined> & { id?: unknown };
+  const id = d.id ?? d.activity?.id ?? d.call?.id ?? d.parameters?.CallSid ?? d.parameters?.callSid;
+  return id == null ? null : String(id);
+}
+
+export function statusOf(detail: unknown): string {
+  const d = (detail ?? {}) as Record<string, unknown>;
+  return String(d.status ?? d.name ?? d.state ?? '');
+}
+
+export const isAway = (status: string) => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(status);
+
+export class CtmPhone {
+  constructor(private el: Embed) {}
+
+  /** Calls `listener` with each CTM event, already typed. Returns a function that stops listening. */
+  listen(listener: (event: PhoneEvent) => void): () => void {
+    let outbound = true;
+    const map: Record<string, (detail: unknown) => PhoneEvent | null> = {
+      'ctm:ready': () => ({ type: 'CTM.READY' }),
+      'ctm:status': (d) => (statusOf(d) ? { type: 'CTM.STATUS', status: statusOf(d) } : null),
+      'ctm:requiresToken': () => ({ type: 'CTM.TOKEN_NEEDED' }),
+      'ctm:access_denied': () => ({ type: 'CTM.DENIED' }),
+      'ctm:incomingCall': (d) => {
+        outbound = false;
+        return { type: 'CTM.INCOMING', number: partyNumber(d, false), ringId: ringIdOf(d) };
+      },
+      'ctm:connecting': (d) => ({ type: 'CTM.CONNECTING', number: partyNumber(d, outbound) }),
+      'ctm:start': (d) => ({ type: 'CTM.START', number: partyNumber(d, outbound) }),
+      'ctm:live-activity': (d) => ({ type: 'CTM.LIVE', number: partyNumber(d, outbound) }),
+      'ctm:end-activity': () => ((outbound = true), { type: 'CTM.END' }),
+      'ctm:failed': () => ((outbound = true), { type: 'CTM.FAILED' }),
+    };
+    const handlers = Object.entries(map).map(([name, toEvent]) => {
+      const handler = (e: Event) => {
+        const detail = (e as CustomEvent).detail;
+        if (import.meta.env.DEV) console.debug('[ctm]', name, detail); // field names vary; logged while testing
+        const event = toEvent(detail);
+        if (event) listener(event);
+      };
+      this.el.addEventListener(name, handler);
+      return [name, handler] as const;
+    });
+    return () => handlers.forEach(([name, handler]) => this.el.removeEventListener(name, handler));
+  }
+
+  has(method: string) {
+    return typeof this.el[method] === 'function';
+  }
+
+  /** False when CTM's element doesn't offer the method; the caller then opens CTM's own panel. */
+  private run(method: string, ...args: unknown[]): boolean {
+    if (!this.has(method)) return false;
+    (this.el[method] as (...a: unknown[]) => unknown)(...args);
+    return true;
+  }
+
+  call(number: string, callerId?: string) {
+    if (callerId) {
+      try {
+        this.el.dialFrom = callerId; // unconfirmed on the live account; harmless if ignored
+      } catch {
+        /* keep CTM's default number */
+      }
+    }
+    return this.run('call', `+1${number}`);
+  }
+  hangup = () => this.run('hangup');
+  mute = () => this.run('mute');
+  hold = () => this.run('hold');
+  answer = (ringId: string | null) => this.run('answer', ringId ?? undefined);
+  transfer = (number: string) => this.run('transfer', { what: 'receiving_number', dial: `+1${number}` });
+  add = (number: string) => this.run('add', { what: 'receiving_number', dial: `+1${number}` });
+  setStatus = (status: string) => this.run('setStatus', status);
+  signIn = () => this.run('getUserAccess');
+
+  statusList(): string[] {
+    try {
+      const list = (this.el.statusList ?? []) as unknown[];
+      const names = list.map((x) => (typeof x === 'string' ? x : String((x as { name?: string; status?: string })?.name ?? (x as { status?: string })?.status ?? '')));
+      return [...new Map(names.filter(Boolean).map((n) => [n.toLowerCase(), n])).values()];
+    } catch {
+      return [];
+    }
+  }
+
+  /** CTM shows a "launch" button before the phone connects; press it for the agent. */
+  autoLaunch() {
+    const press = () => {
+      const root = this.el.shadowRoot;
+      if (!root) return void setTimeout(press, 200);
+      const tryClick = () => {
+        const button = root.querySelector<HTMLElement>('.launch-open-btn, button[class*="launch"], [data-action*="launch"]');
+        if (button) {
+          button.click();
+          observer.disconnect();
+        }
+      };
+      const observer = new MutationObserver(tryClick);
+      observer.observe(root, { childList: true, subtree: true });
+      tryClick();
+      setTimeout(() => observer.disconnect(), 60_000);
+    };
+    press();
+  }
+}
+
+export function loadCtmScript(): Promise<void> {
+  if (customElements.get('ctm-phone-embed')) return Promise.resolve();
+  if (!document.querySelector(`script[src="${CTM_SCRIPT}"]`)) {
+    const script = document.createElement('script');
+    script.src = CTM_SCRIPT;
+    document.head.appendChild(script);
+  }
+  return customElements.whenDefined('ctm-phone-embed').then(() => undefined);
+}

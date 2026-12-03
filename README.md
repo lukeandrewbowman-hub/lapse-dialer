@@ -19,7 +19,8 @@ pnpm create-admin   # asks for your email and name, prints a set-password link
 pnpm dev            # http://localhost:5173
 ```
 
-The set-password link only works while `pnpm dev` is running.
+The set-password link only works while `pnpm dev` is running. To try the CTM phone locally, put the three
+`CTM_*` values in an untracked `.env` file at the repo root (see `.env.example`).
 
 ## Checks
 
@@ -39,6 +40,12 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e
 After that, every push to `main` deploys once CI passes, and database changes apply automatically.
 
 With a custom domain, set `APP_URL` on the web service to that address.
+
+**CTM keys:** on the web service's Environment tab, fill in `CTM_ACCOUNT_ID`, `CTM_ACCESS_KEY` and
+`CTM_SECRET_KEY` (Render asks for them when the blueprint is first applied). Until they are set, phones
+stay signed out and talk time comes only from the page's own timer. Saving them restarts the service.
+
+**Each agent's CTM user ID** (for transfers later) goes in the Users page.
 
 ## Changing the database
 

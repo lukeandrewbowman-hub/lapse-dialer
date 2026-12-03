@@ -1,57 +1,13 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_OUTCOMES } from '@npd/shared';
-import { buildApp } from '../src/app';
-import { createDb } from '../src/db';
 import { outcomes } from '../src/db/schema';
 import { setupDatabase } from '../src/db/setup';
-import { loadEnv } from '../src/env';
+import { testServer } from './helpers';
 
-// Each run gets its own throwaway database.
-const base = loadEnv();
-const name = `test_${randomBytes(4).toString('hex')}`;
-const url = new URL(base.DATABASE_URL);
-url.pathname = `/${name}`;
-const env = { ...base, DATABASE_URL: url.href };
-
-async function onServer(statement: string) {
-  const client = new pg.Client({ connectionString: base.DATABASE_URL });
-  await client.connect();
-  await client.query(statement);
-  await client.end();
-}
-
-let database: ReturnType<typeof createDb>;
-let server: Awaited<ReturnType<typeof buildApp>>;
-
-beforeAll(async () => {
-  await onServer(`create database ${name}`);
-  database = createDb(env.DATABASE_URL);
-  await setupDatabase(database.db);
-  server = await buildApp({ db: database.db, env });
-});
-afterAll(async () => {
-  await server?.app.close();
-  await database?.pool.end();
-  await onServer(`drop database if exists ${name} with (force)`);
-});
-
-let ip = 0;
-function call(method: 'GET' | 'POST' | 'PATCH', path: string, o: { body?: object; cookie?: string; origin?: string; from?: string } = {}) {
-  return server.app.inject({
-    method, url: path, payload: o.body,
-    remoteAddress: o.from ?? `10.0.0.${++ip}`,
-    headers: { origin: o.origin ?? env.APP_URL, ...(o.cookie && { cookie: o.cookie }) },
-  });
-}
+const { t, call, cookieOf, signIn, setPassword } = testServer();
 const password = () => randomUUID();
-const signIn = (email: string, pass: string, from?: string) =>
-  call('POST', '/api/auth/sign-in/email', { body: { email, password: pass }, from });
-const cookieOf = (res: Awaited<ReturnType<typeof call>>) => res.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
-const setPassword = (link: string, newPassword: string) =>
-  call('POST', '/api/auth/reset-password', { body: { token: new URL(link).hash.slice(1), newPassword } });
 
 describe('logins and roles', () => {
   const adminPass = password();
@@ -62,14 +18,14 @@ describe('logins and roles', () => {
   let adminId = '';
 
   it('seeds outcomes once, even when set up twice', async () => {
-    await setupDatabase(database.db);
-    expect(await database.db.$count(outcomes)).toBe(DEFAULT_OUTCOMES.length);
+    await setupDatabase(t.database.db);
+    expect(await t.database.db.$count(outcomes)).toBe(DEFAULT_OUTCOMES.length);
   });
 
   it('lets the first admin set a password and sign in', async () => {
-    const res = await database.db.execute(sql`insert into users (email, name, role) values ('admin@example.com', 'Ada Admin', 'admin') returning id`);
+    const res = await t.database.db.execute(sql`insert into users (email, name, role) values ('admin@example.com', 'Ada Admin', 'admin') returning id`);
     adminId = res.rows[0]!.id as string;
-    expect((await setPassword(await server.kit.passwordLink('admin@example.com'), adminPass)).statusCode).toBe(200);
+    expect((await setPassword(await t.server.kit.passwordLink('admin@example.com'), adminPass)).statusCode).toBe(200);
     const session = await signIn('admin@example.com', adminPass);
     expect(session.statusCode).toBe(200);
     expect(session.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax' });

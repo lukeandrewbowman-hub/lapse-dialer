@@ -1,0 +1,87 @@
+import { ctmCalls, emit, expect, newAdmin, test } from './fixtures';
+
+test('the dial loop, an inbound call and a call from the dial pad', async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await newAdmin(page, baseURL!, 'lead@example.com', 'Lee Lead');
+
+  // A campaign with three clients.
+  await page.getByRole('link', { name: 'Manage campaigns' }).click();
+  await page.getByLabel('Campaign name').fill('Aetna December');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByRole('link', { name: 'Open' }).click();
+  for (const [name, phone, lapse] of [['Rosa Diaz', '5552010001', '2026-12-20'], ['Ken Ito', '5552010002', '2026-12-08'], ['Ana Lopez', '5552010003', '']]) {
+    await page.getByRole('button', { name: '+ Add client' }).click();
+    await page.getByLabel('Client name').fill(name!);
+    await page.getByLabel('Client phone').fill(phone!);
+    if (lapse) await page.getByLabel('Lapse date').fill(lapse);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByText(name!).first()).toBeVisible();
+  }
+  await expect(page.getByTestId('queue-row')).toHaveCount(3);
+  await expect(page.getByTestId('queue-row').first()).toContainText('Ken Ito'); // most urgent first
+  await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
+
+  // Start: dials the client picked in the queue.
+  await page.getByTestId('queue-row').first().click();
+  await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');
+  await page.getByRole('button', { name: 'Start dialing' }).click();
+  await expect(page.getByTestId('dialer-state')).toHaveText('Dialing');
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010002']);
+  await emit(page, 'ctm:connecting', { to: '+15552010002' });
+  await emit(page, 'ctm:start');
+  await expect(page.getByTestId('dialer-state')).toHaveText('Live call');
+  await expect(page.getByTestId('call-state')).toContainText('Connected');
+  await page.getByRole('button', { name: 'Mute' }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['mute']);
+  await page.screenshot({ path: 'test-results/dialer-live.png' });
+  await emit(page, 'ctm:end-activity');
+
+  // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.
+  const sheet = page.getByRole('dialog', { name: 'How did the call go?' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /No answer/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('countdown')).toContainText('saving that in');
+  await page.screenshot({ path: 'test-results/outcome.png' });
+  await sheet.getByRole('button', { name: /Not interested/ }).click();
+  await expect(page.getByTestId('countdown')).toBeEmpty();
+  await sheet.getByLabel('Notes').fill('Already switched carriers');
+  await sheet.getByRole('button', { name: 'Save & continue' }).click();
+
+  // Moves on to the next client by itself.
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010001']);
+  await emit(page, 'ctm:failed');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
+  await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
+
+  // An inbound call (here, a self-call) answered in our softphone and hung up leaves nothing stuck.
+  await emit(page, 'ctm:incomingCall', { id: 'ring-1', caller_number: '+15559998888', tracking_number: '+18885550100' });
+  await page.getByRole('button', { name: 'Answer', exact: true }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', 'ring-1']);
+  await emit(page, 'ctm:start');
+  await expect(page.getByTestId('call-state')).toContainText('Connected');
+  await page.getByRole('button', { name: 'Hang up' }).click();
+  await expect(page.getByLabel('Number to call')).toBeVisible();
+  await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
+  await expect(sheet).toBeHidden();
+
+  // A call from the dial pad, outside the dialer, is logged and the phone goes back to ready.
+  await page.getByLabel('Number to call').fill('555 201 7777');
+  await page.getByRole('button', { name: 'Call', exact: true }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552017777']);
+  await emit(page, 'ctm:start');
+  await emit(page, 'ctm:end-activity');
+  await expect(page.getByLabel('Number to call')).toBeVisible();
+  await expect(page.getByText('(555) 201-7777').first()).toBeVisible(); // in Recent activity
+
+  // Resume redials the client whose outcome was cancelled; Next hangs up and moves on.
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[1] === '+15552010001').length).toBe(2);
+  await emit(page, 'ctm:start');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['hangup']);
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010003']);
+  await expect(page.getByTestId('client-name')).toHaveText('Ana Lopez');
+  await page.screenshot({ path: 'test-results/dialer.png' });
+});
