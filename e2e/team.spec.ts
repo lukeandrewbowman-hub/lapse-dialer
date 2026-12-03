@@ -45,6 +45,20 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.screenshot({ path: 'test-results/schedule-callback.png' });
   await form.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Bea Boss');
+  // That time is now taken for this agent, so the next one is offered instead.
+  await page.getByRole('button', { name: 'Schedule callback' }).click();
+  await form.getByRole('button', { name: 'Tomorrow 9 AM' }).click();
+  await expect(form.getByLabel('Callback time')).toHaveValue('570');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  // Home has it in the calendar.
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Bea Boss');
+  const calendar = page.getByRole('region', { name: 'My callbacks' });
+  if (new Date(Date.now() + 864e5).getMonth() !== new Date().getMonth()) await calendar.getByRole('button', { name: 'Next month' }).click();
+  await calendar.getByRole('button', { name: /, 1 callback$/ }).first().click();
+  await expect(page.getByTestId('agenda-row')).toContainText('Zoe Later');
+  await page.screenshot({ path: 'test-results/home.png' });
+  await page.getByRole('link', { name: /^Callbacks/ }).first().click();
   // Dealt with: an outcome takes it off the page.
   await page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' }).getByRole('button', { name: 'Set outcome' }).click();
   const sheet = page.getByRole('dialog', { name: 'Set outcome' });
@@ -56,6 +70,25 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(page.getByTestId('client-name')).toContainText('Teamtest3');
   await expect(page.getByText(/[AP]M there/).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/callback-open.png' });
+
+  await page.getByRole('button', { name: 'Set outcome' }).first().click();
+  await sheet.getByRole('button', { name: /Payment scheduled/ }).click();
+  await sheet.getByLabel('Payment date').fill('2030-01-15');
+  await page.screenshot({ path: 'test-results/payment-date.png' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Results from every campaign, per agent.
+  await page.getByRole('link', { name: 'Tracking' }).click();
+  const payment = page.getByTestId('payment-row').filter({ hasText: 'Teamtest3' });
+  await expect(payment.getByLabel(/Payment date/)).toHaveValue('2030-01-15');
+  await page.screenshot({ path: 'test-results/payments.png' });
+  await payment.getByRole('button', { name: 'Payment successful' }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bea Boss, Payment successful: 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Bea Boss, Payment fixed: 1' }).click();
+  await expect(page.getByTestId('tracked-client')).toContainText('Zoe Later');
+  await page.screenshot({ path: 'test-results/tracking.png' });
 
   await page.getByRole('link', { name: 'Do Not Call' }).click();
   await page.getByLabel('Phone numbers').fill('(555) 777-0011\n555.777.0012');
@@ -72,7 +105,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByRole('tab', { name: 'Outcomes' }).click();
   await page.getByLabel('New outcome').fill('Moved away');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByTestId('outcome-row')).toHaveCount(16);
+  await expect(page.getByTestId('outcome-row')).toHaveCount(18);
   await page.screenshot({ path: 'test-results/outcomes.png' });
   await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);

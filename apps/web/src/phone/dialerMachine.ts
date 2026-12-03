@@ -14,6 +14,7 @@ export interface SavedOutcome {
   outcomeId: string;
   notes: string;
   callbackAt?: string;
+  paymentDate?: string;
 }
 
 export interface DialerContext {

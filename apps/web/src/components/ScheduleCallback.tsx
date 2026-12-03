@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { formatPhone, normalizePhone, type FoundClient } from '@npd/shared';
 import { usePhone } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
+import { askForAlerts } from '../lib/alerts';
 import { api } from '../lib/api';
 import { CallbackTime, useCallbackTime } from './CallbackTime';
 import { Icon } from './Icon';
@@ -17,9 +18,9 @@ interface Who {
 function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; close: () => void }) {
   const toast = useToast();
   const { refresh } = usePhone();
-  const time = useCallbackTime();
   const [name, setName] = useState(client?.name ?? '');
   const [phone, setPhone] = useState(client?.phone ?? '');
+  const time = useCallbackTime(normalizePhone(phone) ?? undefined);
   const [notes, setNotes] = useState('');
   const q = name.trim();
   const known = useQuery({
@@ -41,6 +42,7 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
     event.preventDefault();
     if (!normalizePhone(phone)) return toast('Enter a 10-digit number');
     if (!time.at || time.at.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
+    askForAlerts();
     save.mutate(time.at.toISOString());
   }
   return (

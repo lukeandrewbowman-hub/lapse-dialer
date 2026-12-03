@@ -28,6 +28,8 @@ and record an outcome.
   The client page follows Luke's picture (Dec 3): contact information, insurance policies, activity & call history. No "Needs saving" card: he removed it as confusing.
 - Set outcome is on the campaign, client and Callbacks pages; any of them settles a waiting callback. After a call of 2+ minutes outside the dialer the box opens by itself.
 - Callbacks can be scheduled without a call (`services/callbacks.ts`); people in no list go in a campaign named "Callbacks", made when first needed.
+- An agent's callbacks are at least 30 minutes apart (`keepFree`). `Reminders.tsx` pops up 10 minutes ahead and when due. Anything that depends on the time
+  needs `useNow`: pages don't redraw when the data stays the same. The "Callbacks" card on Home counts callbacks from every campaign.
 - A final outcome or callback also goes on the person's places in other open campaigns (`services/sharing.ts`): same phone, or same name with nothing
   contradicting it. Unanswered calls don't carry over, nor do outcomes into lists imported later (a new missed payment).
 - Everyone has `Settings > My settings` (`MySettings.tsx`, saved on `users`); team settings are for admins. Own tries per client: `users.max_tries`. The campaign's number still decides when a client is finished for everyone.
@@ -87,6 +89,8 @@ and record an outcome.
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).
   `PhoneProvider` sets the chosen status again up to 3 times, then tries another away status. Not yet confirmed on the real phone.
+- CTM also reports Offline by itself while dialing (its profile refresh, a missed call, a second session, the station check). Only a status the agent picked
+  (`kept` in `PhoneProvider`) pauses the dialer; three dials in a row that never connect while offline pause it too.
 - Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
@@ -126,6 +130,9 @@ and record an outcome.
   (CTM's `audio` field). Transcripts aren't stored.
 - Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
   in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
+- Tracking page (Luke, Dec 3): final outcomes per agent across all campaigns, from `outcome_log`, written by `decide`. Which outcomes count is `outcomes.tracked` (Settings > Outcomes).
+  An outcome with `needs_payment_date` asks for the day; Tracking lists those payments until someone marks each one successful or failed (`PATCH /api/payments/:id`).
+- `BackToWork` (header) leads back to the dialer's campaign or the client on the phone, from any other page.
 - A dialed number is never replaced by one found in CTM's events: those include 10-digit ids.
 - New app's outcomes and their colors: `DEFAULT_OUTCOMES` (admins can edit both). Old dialer: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.

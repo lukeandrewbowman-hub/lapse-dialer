@@ -1,21 +1,33 @@
-import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import type { callbackSchema } from '@npd/shared';
+import { CALLBACK_LIST, CALLBACK_MINUTES, type callbackSchema } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
 import { HttpError } from '../http';
-import { release, withClaimLock, type Tx } from './queue';
+import { firstAndLast } from './people';
+import { fullName, release, withClaimLock, type Tx } from './queue';
 import { loadSettings } from './settings';
 import { shareOutcome } from './sharing';
 
-/** Holds callbacks for people who aren't in any other list. */
-const OWN_LIST = 'Callbacks';
+/** An agent can only call one person at a time. The same person's earlier callback is being replaced, so it doesn't count. */
+export async function keepFree(tx: Tx, userId: string, at: Date, clientId: string | null) {
+  const [me] = clientId ? await tx.select().from(clients).where(eq(clients.id, clientId)) : [];
+  const name = me && firstAndLast(fullName(me));
+  const near = await tx.select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName }).from(entries)
+    .innerJoin(clients, eq(clients.id, entries.clientId)).innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).leftJoin(doNotCall, eq(doNotCall.phone, clients.phone))
+    .where(and(
+      eq(entries.status, 'callback'), eq(entries.callbackBy, userId), isNull(campaigns.archivedAt), isNull(doNotCall.phone),
+      gt(entries.callbackAt, new Date(at.getTime() - CALLBACK_MINUTES * 60_000)), lt(entries.callbackAt, new Date(at.getTime() + CALLBACK_MINUTES * 60_000)),
+    ));
+  const other = near.find((c) => c.id !== clientId && !(name && firstAndLast(fullName(c)) === name));
+  if (other) throw new HttpError(409, `You already have a callback with ${fullName(other)} around then. Pick another time.`);
+}
 
 async function ownList(tx: Tx, userId: string, maxTries: number) {
-  const [found] = await tx.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.name, OWN_LIST), isNull(campaigns.archivedAt))).limit(1);
+  const [found] = await tx.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.name, CALLBACK_LIST), isNull(campaigns.archivedAt))).limit(1);
   if (found) return found.id;
-  const [made] = await tx.insert(campaigns).values({ name: OWN_LIST, maxTries, createdBy: userId }).returning();
-  await tx.insert(auditLog).values({ userId, action: 'campaign.create', targetType: 'campaign', targetId: made!.id, detail: { name: OWN_LIST } });
+  const [made] = await tx.insert(campaigns).values({ name: CALLBACK_LIST, maxTries, createdBy: userId }).returning();
+  await tx.insert(auditLog).values({ userId, action: 'campaign.create', targetType: 'campaign', targetId: made!.id, detail: { name: CALLBACK_LIST } });
   return made!.id;
 }
 
@@ -33,6 +45,7 @@ export async function scheduleCallback(db: Db, userId: string, input: z.output<t
       .onConflictDoUpdate({ target: clients.phone, set: { firstName: sql`coalesce(clients.first_name, excluded.first_name)`, lastName: sql`coalesce(clients.last_name, excluded.last_name)` } })
       .returning({ id: clients.id });
     const clientId = client!.id;
+    await keepFree(tx, userId, callbackAt, clientId);
     const [entry] = await tx.select({ id: entries.id, campaignId: entries.campaignId, outcomeAt: entries.outcomeAt }).from(entries).innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
       .where(and(eq(entries.clientId, clientId), isNull(campaigns.archivedAt), input.entryId ? eq(entries.id, input.entryId) : notInArray(entries.status, ['converted', 'dnc'])))
       .orderBy(desc(campaigns.createdAt)).limit(1);

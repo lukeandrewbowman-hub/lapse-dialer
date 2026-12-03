@@ -6,6 +6,7 @@ import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone } from '../layout/PhoneProvider';
 import { ago } from '../lib/format';
+import { useNow } from '../lib/now';
 import { callbacksQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
@@ -24,7 +25,7 @@ export function CallbacksPage() {
   const { setOutcomeFor } = usePhone();
   const [mine, setMine] = useState(false);
   const all = (query.data ?? []).filter((c) => !mine || c.userId === me.id);
-  const now = new Date();
+  const now = useNow();
   const isToday = (c: Callback) => new Date(c.at).toDateString() === now.toDateString();
   const due = all.filter((c) => new Date(c.at) <= now);
   const later = all.filter((c) => new Date(c.at) > now);

@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
-import { hourLabel, timeIn, withinCallingHours } from '@npd/shared';
-import { rulesQuery } from '../lib/queries';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CALLBACK_MINUTES, hourLabel, timeIn, withinCallingHours } from '@npd/shared';
+import { callbacksQuery, rulesQuery } from '../lib/queries';
+import { meQuery } from '../lib/session';
 
 const TIMES = Array.from({ length: 26 }, (_, i) => 8 * 60 + i * 30).map((m) => ({
   value: m,
@@ -12,32 +13,53 @@ const roundUp = (d: Date) => Math.min(20 * 60 + 30, Math.max(8 * 60, Math.ceil((
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const inAnHour = () => new Date(Date.now() + 3_600_000);
 
-/** A callback's date and time, starting an hour from now. `at` is null while the date is incomplete. */
-export function useCallbackTime() {
+const timeOn = (day: string, minute: number) => {
+  const at = new Date(`${day}T00:00`);
+  at.setHours(Math.floor(minute / 60), minute % 60);
+  return at;
+};
+
+/**
+ * A callback's date and time, starting an hour from now. `at` is null while the date is incomplete.
+ * `phone` is the client's: their own earlier callback is being replaced, so it doesn't take up a time.
+ */
+export function useCallbackTime(phone?: string) {
+  const me = useSuspenseQuery(meQuery).data;
+  const mine = (useQuery(callbacksQuery).data ?? []).filter((c) => c.userId === me?.id && c.phone !== phone);
+  /** The callback this agent already has around that time. */
+  const taken = (at: Date) => mine.find((c) => Math.abs(new Date(c.at).getTime() - at.getTime()) < CALLBACK_MINUTES * 60_000);
+  const takenRef = useRef(taken);
+  takenRef.current = taken;
   const [day, setDay] = useState(() => dayOf(inAnHour()));
   const [minute, setMinute] = useState(() => roundUp(inAnHour()));
   const set = useCallback((d: Date, m = roundUp(d)) => {
+    const free = TIMES.find((t) => t.value >= m && !takenRef.current(timeOn(dayOf(d), t.value)));
     setDay(dayOf(d));
-    setMinute(m);
+    setMinute(free?.value ?? m);
   }, []);
   const reset = useCallback(() => set(inAnHour()), [set]);
-  const at = day ? new Date(`${day}T00:00`) : null;
-  at?.setHours(Math.floor(minute / 60), minute % 60);
-  return { day, minute, at, setDay, setMinute, set, reset };
+  useEffect(reset, [reset]);
+  const at = day ? timeOn(day, minute) : null;
+  return { day, minute, at, taken, setDay, setMinute, set, reset };
 }
 
 export function CallbackTime({ time, zone }: { time: ReturnType<typeof useCallbackTime>; zone?: string | null }) {
   const hours = useQuery(rulesQuery).data?.callingHours;
   const { at } = time;
   const resting = !!zone && !!at && !!hours && !withinCallingHours(zone, at, hours);
+  const clash = at && time.taken(at);
   return (
     <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2">
       <input type="date" className="field" aria-label="Callback date" required min={dayOf(new Date())} value={time.day} onChange={(e) => time.setDay(e.target.value)} />
       <select className="field" aria-label="Callback time" value={time.minute} onChange={(e) => time.setMinute(Number(e.target.value))}>
-        {TIMES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        {TIMES.map((t) => {
+          const other = time.day && time.taken(timeOn(time.day, t.value));
+          return <option key={t.value} value={t.value} disabled={!!other} className="disabled:text-ink-3">{t.label}{other && ` · ${other.name}`}</option>;
+        })}
       </select>
       <button type="button" className="btn" onClick={time.reset}>In 1 hour</button>
       <button type="button" className="btn" onClick={() => time.set(new Date(Date.now() + 864e5), 9 * 60)}>Tomorrow 9 AM</button>
+      {clash && <p className="col-span-4 text-bad">You already have a callback with {clash.name} at {new Date(clash.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Pick another time.</p>}
       {zone && at && (
         <p className={`col-span-4 ${resting ? 'text-bad' : 'text-ink-2'}`}>
           {timeIn(zone, at)} for the client.{resting && hours ? ` Calls are allowed ${hourLabel(hours.start)}–${hourLabel(hours.end)} their time.` : ''}

@@ -125,6 +125,8 @@ export const outcomes = pgTable('outcomes', {
   needsCallbackTime: boolean().notNull().default(false),
   autoSave: boolean().notNull().default(false),
   color: text().$type<OutcomeColor>(),
+  tracked: boolean().notNull().default(false),
+  needsPaymentDate: boolean().notNull().default(false),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
 });
@@ -184,6 +186,20 @@ export const calls = pgTable('calls', {
   notes: text(),
   source: callSource().notNull(),
 }, (t) => [index().on(t.clientId, t.startedAt.desc()), index().on(t.userId, t.startedAt)]);
+
+/** Every final outcome and who got it, whether or not there was a call. Corrections replace the first try. */
+export const outcomeLog = pgTable('outcome_log', {
+  id: id(),
+  userId: ownedByUser(),
+  clientId: uuid().notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  outcomeId: uuid().notNull().references(() => outcomes.id),
+  callId: uuid().references(() => calls.id, { onDelete: 'set null' }),
+  campaignId: uuid().references(() => campaigns.id, { onDelete: 'set null' }),
+  at: createdAt(),
+  paymentDate: date(),
+  paid: boolean(),
+  paidAt: at(),
+}, (t) => [index().on(t.at)]);
 
 export const clientNotes = pgTable('client_notes', {
   id: id(),

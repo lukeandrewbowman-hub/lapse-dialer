@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry } from '@npd/shared';
+import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry, Tracker } from '@npd/shared';
 import { clients } from '../src/db/schema';
 import { testServer } from './helpers';
 
@@ -73,6 +73,43 @@ describe('dashboard and callbacks', () => {
   });
 });
 
+describe('tracking', () => {
+  it("counts each agent's results, also without a call, and a correction only once", async () => {
+    const paid = await add('Sky Scheduled', '5553010040');
+    await talk(ann, paid, 'Payment scheduled', 60);
+    const set = (id: string, name: string) => call('POST', `/api/entries/${id}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId(name) } });
+    await set(paid, 'Payment fixed');
+    await set(await add('Ria Renewed', '5553010041'), 'Renewal');
+    await call('POST', '/api/clients/5553010042/outcome', { cookie: admin.cookie, body: { outcomeId: outcomeId('Marketplace transfer'), name: 'Max Market' } });
+    const since = (ms: number) => `/api/tracker?since=${encodeURIComponent(new Date(Date.now() - ms).toISOString())}`;
+    const board = await get<Tracker>(since(3_600_000), ann);
+    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Payment scheduled', 'Payment successful', 'Renewal', 'Marketplace transfer']);
+    const said = board.rows.map((r) => [r.client, board.outcomes.find((o) => o.id === r.outcomeId)!.name, board.agents.find((a) => a.id === r.userId)!.name, r.campaign]);
+    expect(said).toEqual([
+      ['Max Market', 'Marketplace transfer', 'Ada Admin', null], ['Ria Renewed', 'Renewal', 'Ann Agent', 'Team test'],
+      ['Sky Scheduled', 'Payment fixed', 'Ann Agent', 'Team test'], ['Pat Paid', 'Payment fixed', 'Ann Agent', 'Team test'],
+    ]);
+    expect((await get<Tracker>(since(-3_600_000))).rows).toEqual([]);
+  });
+
+  it('keeps scheduled payments until someone says they went through', async () => {
+    await talk(ann, await add('Dee Dated', '5553010043'), 'Payment scheduled', 60, { paymentDate: '2030-01-15' });
+    const board = () => get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
+    const { payments: [due], rows } = await board();
+    expect(due).toMatchObject({ client: 'Dee Dated', paymentDate: '2030-01-15', paid: null, userId: ann.id });
+    expect(rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: outcomeId('Payment scheduled') });
+    const check = (body: object) => call('PATCH', `/api/payments/${due!.id}`, { cookie: admin.cookie, body });
+    await check({ date: '2030-01-20' });
+    expect((await board()).payments[0]!.paymentDate).toBe('2030-01-20');
+    expect((await check({ paid: true })).statusCode).toBe(200);
+    const after = await board();
+    expect(after.payments).toEqual([]);
+    expect(after.rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: 'paid', userId: ann.id });
+    await check({ paid: null });
+    expect((await board()).payments).toHaveLength(1);
+  });
+});
+
 describe('Do Not Call list', () => {
   it('takes many numbers, keeps callbacks off, and only an admin removes one', async () => {
     const res = await call('POST', '/api/dnc', { cookie: ann.cookie, body: { phones: ['(555) 301-0005', '5553010005', '+1 555 301 0099'], reason: 'Asked by email' } });
@@ -96,16 +133,22 @@ describe('Do Not Call list', () => {
 
 describe('callbacks without a call', () => {
   const at = new Date(Date.now() + 7_200_000).toISOString();
+  const after = new Date(Date.now() + 9_000_000).toISOString();
   const schedule = (body: object) => call('POST', '/api/callbacks', { cookie: ann.cookie, body: { callbackAt: at, ...body } });
   it('go on the list someone is in, or on a list of their own', async () => {
     expect((await schedule({ phone: '(555) 301-0004', notes: 'Second draft' })).json()).toMatchObject({ campaignId });
-    expect((await schedule({ name: 'Walk In', phone: '5553010020' })).statusCode).toBe(200);
-    expect((await schedule({ name: 'Walk In', phone: '5553010020', notes: 'New time' })).statusCode).toBe(200);
+    // An agent's callbacks can't overlap; a teammate's don't matter, and someone's own callback can be moved.
+    const taken = await schedule({ name: 'Walk In', phone: '5553010020' });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().message).toContain('Nora None');
+    expect((await schedule({ name: 'Walk In', phone: '5553010020', callbackAt: after })).statusCode).toBe(200);
+    expect((await schedule({ name: 'Walk In', phone: '5553010020', callbackAt: after, notes: 'New time' })).statusCode).toBe(200);
+    expect((await call('POST', `/api/entries/${await add('Overlap Person', '5553010044')}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId('Callback scheduled'), callbackAt: after } })).statusCode).toBe(409);
     const rows = await get<Callback[]>('/api/callbacks');
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'Nora None', campaign: 'Team test', at, by: 'Ann Agent', notes: 'Second draft' }),
-      expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at, by: 'Ann Agent', notes: 'New time' }),
+      expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at: after, by: 'Ann Agent', notes: 'New time' }),
     ]));
   });
   it('need a future time and a number we may call', async () => {

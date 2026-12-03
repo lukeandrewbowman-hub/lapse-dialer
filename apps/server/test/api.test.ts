@@ -29,6 +29,8 @@ describe('logins and roles', () => {
     await db.execute(sql`update outcomes set color = null`);
     const steps = readFileSync(new URL('../src/db/migrations/0005_callbacks_and_outcomes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
     for (const step of steps.slice(4)) await db.execute(sql.raw(step));
+    const later = readFileSync(new URL('../src/db/migrations/0008_outcome_log.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
+    for (const step of later.filter((s) => /SELECT|UPDATE "outcomes"/.test(s))) await db.execute(sql.raw(step));
     const rows = await db.select().from(outcomes).orderBy(outcomes.sortOrder);
     expect(rows).toMatchObject([...DEFAULT_OUTCOMES]);
   });
