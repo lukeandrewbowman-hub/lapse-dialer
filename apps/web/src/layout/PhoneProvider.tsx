@@ -7,16 +7,18 @@ import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@xstate/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createActor, fromPromise, type ActorRefFrom, type SnapshotFrom } from 'xstate';
-import type { EndCallResult, NextResult, OutcomeResult, StartCallResult } from '@npd/shared';
+import type { EndCallResult, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
 import { api } from '../lib/api';
 import { myTimeZone } from '../lib/format';
-import { CtmPhone, isAway, loadCtmScript } from '../phone/ctm';
+import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
 import { dialerMachine } from '../phone/dialerMachine';
 import { phoneMachine } from '../phone/phoneMachine';
 import { useToast } from './toast';
 
 type PhoneActor = ActorRefFrom<typeof phoneMachine>;
 type DialerActor = ActorRefFrom<typeof dialerMachine>;
+
+export type Listed = Pick<Target, 'entryId' | 'name' | 'phone' | 'timezone'> & { onSaved(action: OutcomeResult['action']): void };
 
 interface PhoneKit {
   phone: PhoneActor;
@@ -31,6 +33,13 @@ interface PhoneKit {
   /** The CTM number this agent calls from; empty for their CTM default. Remembered on this computer. */
   callerId: string;
   setCallerId(id: string): void;
+  /** Changes the agent's CTM status, and keeps it when CTM changes it back. */
+  setStatus(status: string): void;
+  /** The client whose outcome is being set without a call. */
+  outcomeFor: Listed | null;
+  setOutcomeFor(client: Listed | null): void;
+  /** Reloads the queue, stats and activity. */
+  refresh(): void;
 }
 
 const PhoneContext = createContext<PhoneKit | null>(null);
@@ -53,6 +62,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   const openDrawer = useCallback((why = '') => setDrawer({ open: true, why }), []);
   const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
+  const [outcomeFor, setOutcomeFor] = useState<Listed | null>(null);
   const [callerId, setCallerId] = useState(() => localStorage.getItem('npd.callerId') ?? '');
   useEffect(() => localStorage.setItem('npd.callerId', callerId), [callerId]);
   const callerIdRef = useRef(callerId);
@@ -88,12 +98,15 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           if (!ctmRef.current?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
         },
         hangup: () => void ctmRef.current?.hangup(),
+        cancelDial: () => void (phone.getSnapshot().matches('dialing') && ctmRef.current?.hangup()),
       },
     });
     return createActor(logic).start();
     // A new dialer for each campaign.
   }, [campaignId, phone, openDrawer]);
   useEffect(() => () => void dialer.stop(), [dialer]);
+  const dialerRef = useRef(dialer);
+  dialerRef.current = dialer;
 
   const useCampaign = useCallback(
     (id: string) => {
@@ -150,6 +163,46 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     return () => sub.unsubscribe();
   }, [dialer, refresh]);
 
+  // CTM's phone can go back online by itself: when the agent is also signed in to CTM somewhere else, or when the
+  // team's settings don't allow Offline. So the status picked in the softphone is set again until it sticks.
+  const kept = useRef({ status: '', at: 0, tries: 0, waiting: false });
+  const setStatus = useCallback((status: string) => {
+    kept.current = { status: isOnline(status) ? '' : status, at: Date.now(), tries: 0, waiting: false };
+    ctmRef.current?.setStatus(status);
+  }, []);
+  const drawerOpen = useRef(false);
+  drawerOpen.current = drawer.open;
+  /** True when CTM's change to online was not the agent's doing and is being undone. */
+  const undoOnline = useCallback(() => {
+    const k = kept.current;
+    if (!k.status) return false;
+    const since = Date.now() - k.at;
+    if (drawerOpen.current && since > 5000) {
+      k.status = ''; // they picked Ready in CTM's own panel
+      return false;
+    }
+    if (k.waiting) return true;
+    if (since > 30_000) k.tries = 0;
+    k.at = Date.now();
+    if (++k.tries <= 3) {
+      k.waiting = true;
+      setTimeout(() => {
+        k.waiting = false;
+        if (kept.current === k && k.status) ctmRef.current?.setStatus(k.status);
+      }, 1200);
+      return true;
+    }
+    const other = /offline/i.test(k.status) && ctmRef.current?.statusList().find((s) => !isOnline(s) && !/offline/i.test(s));
+    if (other) {
+      setStatus(other);
+      toast(`CTM doesn't allow Offline for your team, so you are on ${other}`);
+      return true;
+    }
+    k.status = '';
+    toast('CTM keeps putting you back online. Close any other CTM phone you have open.');
+    return false;
+  }, [setStatus, toast]);
+
   // Start CTM's phone and listen to it.
   useEffect(() => {
     let stop = () => {};
@@ -164,7 +217,13 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       const adapter = new CtmPhone(element.current as HTMLElement & Record<string, unknown>);
       stop = adapter.listen((event) => {
         // When the agent is Away or Offline, signing the phone in again would flip them back online.
-        if (event.type === 'CTM.TOKEN_NEEDED' && !isAway(phone.getSnapshot().context.status)) adapter.signIn();
+        if (event.type === 'CTM.TOKEN_NEEDED' && !kept.current.status && !isAway(phone.getSnapshot().context.status)) adapter.signIn();
+        if (event.type === 'CTM.STATUS') {
+          if (isOnline(event.status) && undoOnline()) return;
+          // Picked in CTM's own panel: keep that too.
+          const wasOnline = isOnline(phone.getSnapshot().context.status);
+          if (drawerOpen.current && isAway(event.status) && (wasOnline || kept.current.status)) kept.current = { status: event.status, at: Date.now(), tries: kept.current.tries, waiting: false };
+        }
         if (event.type === 'CTM.CHECK' && event.needed) askForCheck();
         if (event.type === 'CTM.READY' || (event.type === 'CTM.CHECK' && !event.needed)) {
           setChecking(false);
@@ -173,6 +232,9 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         if (event.type === 'CTM.INCOMING' && !adapter.has('answer')) openDrawer('Press Answer here');
         if (event.type === 'CTM.START' && phone.getSnapshot().context.direction === 'in') setDrawer((d) => ({ ...d, open: false }));
         phone.send(event);
+        // Paused before CTM had started the call, when there was nothing to hang up yet.
+        const d = dialerRef.current.getSnapshot();
+        if (event.type === 'CTM.CONNECTING' && d.matches('calling') && !d.context.running && phone.getSnapshot().matches('dialing')) adapter.hangup();
       });
       setCtm(adapter);
       // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
@@ -186,7 +248,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       clearTimeout(late);
       stop();
     };
-  }, [phone, openDrawer]);
+  }, [phone, openDrawer, undoOnline]);
 
   const callNumber = useCallback(
     async (number: string) => {
@@ -205,7 +267,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     [phone, dialer, ctm, toast, openDrawer],
   );
 
-  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer, callerId, setCallerId };
+  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
 
   return (
     <PhoneContext.Provider value={kit}>

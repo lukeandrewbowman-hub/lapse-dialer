@@ -29,6 +29,13 @@
       "when": 1796277308559,
       "tag": "0003_wild_hellfire_club",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796314220438,
+      "tag": "0004_monthly_premiums",
+      "breakpoints": true
     }
   ]
 }

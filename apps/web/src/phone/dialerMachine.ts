@@ -44,7 +44,9 @@ export type DialerEvent =
   | { type: 'CALL_ENDED'; talkSeconds: number }
   | { type: 'INBOUND' }
   | { type: 'SAVE'; outcome: SavedOutcome }
-  | { type: 'CANCEL_OUTCOME' };
+  | { type: 'CANCEL_OUTCOME' }
+  /** An outcome was set from the list, without a call. */
+  | { type: 'OUTCOME_SET'; entryId: string; action: 'next' | 'redial' };
 
 const blank: DialerContext = {
   target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, pending: null,
@@ -65,13 +67,16 @@ export const dialerMachine = setup({
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     dial: (_args, _params: { number: string }) => {},
     hangup: () => {},
+    /** Hangs up only if nobody has picked up yet. */
+    cancelDial: () => {},
     changed: () => {},
   },
   guards: {
     running: ({ context }) => context.running,
+    stopped: ({ context }) => !context.running,
     redialPending: ({ context }) => context.pending === 'redial' && !!context.target,
   },
-  delays: { gap: 500 },
+  delays: { gap: 500, redial: 3000 },
 }).createMachine({
   id: 'dialer',
   initial: 'idle',
@@ -79,6 +84,8 @@ export const dialerMachine = setup({
   on: {
     // Nothing the dialer didn't place can move it, but an inbound call stops it dialing anyone new.
     INBOUND: { guard: 'running', actions: assign({ running: false, notice: 'Incoming call: dialing paused. Press Resume when you are done.' }) },
+    // Pressed between calls: whatever is under way checks this before it dials.
+    PAUSE: { actions: assign({ running: false }) },
   },
   states: {
     idle: {
@@ -94,7 +101,7 @@ export const dialerMachine = setup({
         onDone: [
           {
             guard: ({ event }) => event.output.kind === 'client',
-            target: 'placing',
+            target: 'picked',
             actions: assign(({ event, context }) => {
               const target = (event.output as Extract<NextResult, { kind: 'client' }>).target;
               return { target, after: target.callback ? context.after : target.entryId, notice: target.callback ? `Callback: ${target.name}` : '' };
@@ -122,12 +129,23 @@ export const dialerMachine = setup({
         onError: { target: 'paused', actions: assign({ running: false, message: ({ event }) => `Error: ${(event.error as Error).message}` }) },
       },
     },
+    picked: {
+      always: [
+        { guard: 'running', target: 'placing' },
+        { target: 'releasing', actions: assign({ pending: 'redial', message: 'Paused. Press Resume to continue.' }) },
+      ],
+    },
     placing: {
       entry: assign({ markedAnswered: false, wrap: null, callId: null, message: '' }),
       invoke: {
         src: 'startCall',
         input: ({ context }) => context.target!,
         onDone: [
+          {
+            guard: ({ event, context }) => event.output.ok && !context.running,
+            target: 'cancelling',
+            actions: assign({ callId: ({ event }) => (event.output as { callId: string }).callId }),
+          },
           {
             guard: ({ event }) => event.output.ok,
             target: 'calling',
@@ -152,9 +170,14 @@ export const dialerMachine = setup({
         onError: { target: 'paused', actions: assign({ running: false, pending: 'redial', message: ({ event }) => `Error: ${(event.error as Error).message}` }) },
       },
     },
+    cancelling: {
+      // Paused just before the phone dialed.
+      invoke: { src: 'endCall', input: ({ context }) => ({ callId: context.callId!, talkSeconds: 0, movedOn: true }), onDone: 'paused', onError: 'paused' },
+      exit: assign({ pending: 'redial', message: 'Paused. Press Resume to continue.' }),
+    },
     calling: {
       on: {
-        PAUSE: { actions: assign({ running: false, message: 'Paused: finish this call; nothing new will be dialed.' }) },
+        PAUSE: { actions: [assign({ running: false, message: 'Paused: finish this call; nothing new will be dialed.' }), 'cancelDial'] },
         RESUME: { actions: assign({ running: true, message: 'Resumed: continues when this call ends.' }) },
         MARK_ANSWERED: { actions: assign({ markedAnswered: true }) },
         CALL_ENDED: { target: 'ending' },
@@ -181,9 +204,23 @@ export const dialerMachine = setup({
       invoke: {
         src: 'endCall',
         input: ({ context, event }) => ({ callId: context.callId!, talkSeconds: (event as { talkSeconds: number }).talkSeconds, movedOn: false }),
-        onDone: { target: 'wrapUp', actions: assign({ wrap: ({ event }) => ({ ...event.output, measured: event.output.talkSeconds }) }) },
+        onDone: [
+          {
+            guard: ({ event, context }) => !event.output.answered && !event.output.lastTry && !context.markedAnswered,
+            target: 'redialing',
+            actions: assign({ pending: 'redial', wrap: ({ event }) => ({ ...event.output, measured: event.output.talkSeconds }) }),
+          },
+          { target: 'wrapUp', actions: assign({ wrap: ({ event }) => ({ ...event.output, measured: event.output.talkSeconds }) }) },
+        ],
         onError: { target: 'wrapUp', actions: assign({ wrap: { answered: false, lastTry: false, talkSeconds: 0, measured: 0 } }) },
       },
+    },
+    redialing: {
+      // Nobody answered and tries are left, so there is nothing to ask. The wait is for an agent whose short call was a real one.
+      entry: assign({ message: 'No answer, calling again. Someone picked up? Press Answered.' }),
+      always: { guard: 'stopped', target: 'releasing', actions: assign({ message: 'Paused. Press Resume to continue.' }) },
+      on: { MARK_ANSWERED: { target: 'wrapUp', actions: assign({ markedAnswered: true, pending: null, message: '' }) } },
+      after: { redial: { target: 'placing', actions: assign({ pending: null }) } },
     },
     wrapUp: {
       // The dialer never moves on until an outcome is saved or the agent cancels.
@@ -194,10 +231,10 @@ export const dialerMachine = setup({
           actions: assign(({ context }) => ({
             running: false,
             pending: context.wrap?.lastTry ? 'next' : 'redial',
+            pick: { afterEntryId: context.after ?? undefined },
             message: 'No outcome saved. Press Resume to continue.',
           })),
         },
-        PAUSE: { actions: assign({ running: false }) },
       },
     },
     releasing: {
@@ -223,7 +260,7 @@ export const dialerMachine = setup({
     },
     gap: {
       entry: assign({ message: ({ context }) => (context.pending === 'redial' ? 'Calling again…' : 'Next client…') }),
-      on: { PAUSE: { target: 'paused', actions: assign({ running: false }) } },
+      always: { guard: 'stopped', target: 'paused' },
       after: {
         gap: [
           { guard: 'redialPending', target: 'placing', actions: assign({ pending: null }) },
@@ -239,6 +276,11 @@ export const dialerMachine = setup({
           { target: 'picking', actions: assign({ running: true, pending: null, notice: '' }) },
         ],
         START: { target: 'picking', actions: assign({ running: true, pending: null, pick: ({ event }) => (event.entryId ? { startEntryId: event.entryId } : {}) }) },
+        OUTCOME_SET: {
+          // Resume must not call someone who has just been dealt with.
+          guard: ({ context, event }) => event.action === 'next' && event.entryId === context.target?.entryId,
+          actions: assign({ pending: 'next', pick: ({ event }) => ({ afterEntryId: event.entryId }), message: 'Saved. Press Resume to continue.' }),
+        },
         REDIAL: { guard: ({ context }) => !!context.target, target: 'placing', actions: assign({ running: true, pending: null }) },
         NEXT: { target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { afterEntryId: context.target?.entryId ?? context.after ?? undefined } })) },
         BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { beforeEntryId: (context.target?.entryId ?? context.after)! } })) },

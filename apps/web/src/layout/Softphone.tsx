@@ -20,7 +20,7 @@ function useSeconds(since: number | null) {
 }
 
 function StatusMenu() {
-  const { ctm, openDrawer } = usePhone();
+  const { ctm, openDrawer, setStatus } = usePhone();
   const status = usePhoneState((s) => s.context.status);
   const [open, setOpen] = useState(false);
   const toast = useToast();
@@ -40,7 +40,7 @@ function StatusMenu() {
           {list.map((s) => (
             <button key={s} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left capitalize hover:bg-canvas"
               onClick={() => {
-                ctm?.setStatus(s);
+                setStatus(s);
                 toast(`Status: ${s}`);
                 setOpen(false);
               }}>

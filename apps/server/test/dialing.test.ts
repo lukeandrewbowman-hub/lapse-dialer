@@ -174,6 +174,19 @@ describe('the dial loop', () => {
   });
 });
 
+describe('an outcome without a call', () => {
+  const set = (entryId: string, name: string) => call('POST', `/api/entries/${entryId}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcome(name), notes: 'Forgot to save this' } });
+  it('updates the client without counting a dial', async () => {
+    const id = await addClient('Fifth Person', '5552010005');
+    expect((await set(id, 'Not interested')).json()).toEqual({ action: 'next', movedTo: null });
+    expect((await queue()).find((e) => e.id === id)).toMatchObject({ outcome: 'Not interested', dials: 0 });
+    expect((await call('GET', '/api/clients/5552010005', { cookie: ann.cookie })).json().notes).toMatchObject([{ body: 'Forgot to save this' }]);
+  });
+  it('leaves Do Not Call clients alone', async () => {
+    expect((await set((await queue()).find((e) => e.name === 'No Date')!.id, 'Will pay')).statusCode).toBe(409);
+  });
+});
+
 describe('talk time from CTM', () => {
   it("replaces the page's measured time and decides answered from it", async () => {
     const [entry] = (await queue()).filter((e) => e.name === 'Soon Lapse');

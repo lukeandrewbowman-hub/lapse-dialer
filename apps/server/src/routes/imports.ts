@@ -89,6 +89,7 @@ export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, m
           productCode: r.product, productKind: kindOf(r.product), premiumCents: toCents(r.premium),
           // A policy paid to a date lapses when its grace period runs out.
           lapseDate: r.lapseDate ?? (r.paidTo && addDays(r.paidTo, rules.graceDays)),
+          paidTo: r.lapseDate ? null : r.paidTo,
           lastPayment: r.lastPayment, paymentStatus: r.paymentStatus, raw: r.raw,
         })));
       }

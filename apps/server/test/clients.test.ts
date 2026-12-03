@@ -59,7 +59,7 @@ describe('carrier file import', () => {
     campaignId = res.json().campaignId;
     const queue = (await call('GET', `/api/campaigns/${campaignId}/entries?sort=list`, { cookie: agent.cookie })).json() as QueueEntry[];
     // Paid to Nov 15 plus a 31-day grace period; a name we already had is kept.
-    expect(queue.map((e) => [e.name, e.lapseDate])).toEqual([['Rosa Diaz', '2026-12-16'], ['Kenji Ito', '2026-12-08']]);
+    expect(queue.map((e) => [e.name, e.lapseDate, e.paidTo])).toEqual([['Rosa Diaz', '2026-12-16', '2026-11-15'], ['Kenji Ito', '2026-12-08', null]]);
     expect(queue[0]!.kinds.sort()).toEqual(['Cancer', 'Dental']);
     const [ken] = await t.database.db.select().from(clients).where(eq(clients.phone, '5552010002'));
     expect(ken!.timezone).toBe('America/Chicago');

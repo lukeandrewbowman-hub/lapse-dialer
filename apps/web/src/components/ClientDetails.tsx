@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { formatCents, formatPhone, productLabel, type Note, type TldPolicy } from '@npd/shared';
+import { formatCents, productLabel, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { daysUntil, shortDate, timeOrDate } from '../lib/format';
@@ -8,13 +8,20 @@ import { clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
 const Box = ({ title, aside, children, className = '' }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`card min-w-0 bg-pane px-4 py-3.5 ${className}`}>
-    <div className="mb-2.5 flex items-baseline justify-between gap-3 border-b border-line pb-2.5"><h3 className="text-[13px] font-semibold">{title}</h3>{aside}</div>
+  <section className={`card min-w-0 bg-white px-5 py-4 ${className}`}>
+    <div className="mb-2 flex items-baseline justify-between gap-3"><h3 className="text-[14px] font-semibold">{title}</h3>{aside}</div>
     {children}
   </section>
 );
 const Row = ({ k, children }: { k: string; children: ReactNode }) => (
-  <div className="flex justify-between gap-3 border-b border-[#e9eef5] py-1.5 last:border-0"><span className="shrink-0 text-ink-2">{k}</span><b className="min-w-0 text-right font-medium break-words">{children}</b></div>
+  <div className="py-1.5"><small className="block text-[11.5px] text-ink-3">{k}</small><span className="break-words">{children}</span></div>
+);
+/** One policy: its name and monthly price, with the details small underneath. */
+const PolicyLine = ({ name, cents, about }: { name: ReactNode; cents: number | null; about: ReactNode }) => (
+  <div className="border-t border-line py-2">
+    <div className="flex items-baseline justify-between gap-3">{name}{!!cents && <b className="font-semibold whitespace-nowrap">{formatCents(cents)}/mo</b>}</div>
+    <div className="text-[12px] text-ink-2">{about}</div>
+  </div>
 );
 
 function NoteItem({ phone, note }: { phone: string; note: Note }) {
@@ -84,17 +91,16 @@ function ProductName({ code, names }: { code: string; names: Record<string, stri
   return <button className="cursor-pointer truncate text-left font-bold hover:underline" title={`${code}: click to rename`} onClick={() => setEditing(true)}>{label}</button>;
 }
 
+/** The carrier gives a lapse date only once a policy has lapsed or is set to. Until then we know what it is paid to. */
+const standing = (p: ClientFile['policies'][number]) =>
+  p.paymentStatus ? p.paymentStatus : p.paidTo ? `Paid to ${shortDate(p.paidTo)}` : p.lapseDate ? `${daysUntil(p.lapseDate) < 0 ? 'Lapsed' : 'Lapses'} ${shortDate(p.lapseDate)}` : '';
+
 function Policy({ p, names }: { p: TldPolicy; names: Record<string, string> }) {
-  const fact = (label: string, value: string) => <div><small className="block text-[11px] text-ink-3">{label}</small><b className="font-mono font-medium">{value}</b></div>;
+  const extra = p.extra.filter(([k, v]) => !/^mode$/i.test(k) || !/month/i.test(v)).map(([k, v]) => `${k} ${/^\d{4}-\d\d-\d\d$/.test(v) ? shortDate(v) : v}`);
+  const about = [p.faceCents && `${formatCents(p.faceCents).replace('.00', '')} face`, `sold ${shortDate(p.sold)}`, ...extra].filter(Boolean).join(' · ');
   return (
-    <div className="min-w-0 rounded-[10px] bg-white px-3.5 py-3 shadow-[0_0_0_1px_var(--color-line)]" data-testid="tld-policy">
-      <div className="mb-2 flex items-baseline justify-between gap-2"><ProductName code={p.code} names={names} /><span className="truncate text-ink-2 capitalize">{p.carrier.toLowerCase()}</span></div>
-      <div className="grid grid-cols-3 gap-2">
-        {fact('Premium', p.premiumCents ? `${formatCents(p.premiumCents)}/mo` : '—')}
-        {fact('Face amount', p.faceCents ? formatCents(p.faceCents).replace('.00', '') : '—')}
-        {fact('Sold', shortDate(p.sold))}
-      </div>
-      {p.extra.length > 0 && <div className="mt-2 flex flex-wrap gap-x-3 text-[12px] text-ink-2">{p.extra.map(([k, v]) => <span key={k}>{k}: <b className="font-medium text-ink">{/^\d{4}-\d\d-\d\d$/.test(v) ? shortDate(v) : v}</b></span>)}</div>}
+    <div data-testid="tld-policy">
+      <PolicyLine name={<ProductName code={p.code} names={names} />} cents={p.premiumCents} about={<><span className="capitalize">{p.carrier.toLowerCase()}</span> · {about}</>} />
     </div>
   );
 }
@@ -111,46 +117,40 @@ export function ClientDetails({ phone }: { phone: string }) {
   const place = t?.city || t?.state ? [t.city, t.state, t.zip] : [c?.city, c?.state, c?.zip];
   const email = t?.email || c?.email;
   const address = t?.address || c?.address;
-  const payment = file.policies.find((p) => p.lastPayment || p.paymentStatus);
+  const payment = file.policies.find((p) => p.lastPayment);
   const last = file.calls[0];
   const notes = [...file.notes, ...(tld?.notes ?? [])].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
   const total = tld?.policies.reduce((sum, p) => sum + (p.premiumCents ?? 0), 0) ?? 0;
   return (
-    // Two columns with Notes full width when the column is narrow; three side by side when there is room.
+    // What they have, what was said, who they are. Notes go underneath when the column is narrow.
     <div className="@container min-h-0 overflow-auto pb-1">
-      <div className="grid grid-cols-2 content-start gap-3.5 @3xl:grid-cols-3">
-        <Box title="At risk">
-          {!file.policies.length && <p className="text-ink-3">No lapsing policies on file.</p>}
-          {file.policies.map((p) => (
-            <Row key={p.id} k={productLabel(p.code, names, p.kind)}>
-              {p.lapseDate ? `${daysUntil(p.lapseDate) < 0 ? 'Lapsed' : 'Lapses'} ${shortDate(p.lapseDate)}` : ''}
-              {p.premiumCents != null && <span className="ml-2 inline-block font-mono text-ink-2">{formatCents(p.premiumCents)}</span>}
-            </Row>
-          ))}
-          {payment && <Row k="Last payment">{[payment.paymentStatus, payment.lastPayment && shortDate(payment.lastPayment)].filter(Boolean).join(' · ')}</Row>}
-        </Box>
+      <div className="grid grid-cols-2 items-start gap-3.5 @3xl:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-3.5">
+          {file.policies.length > 0 && (
+            <Box title="Needs saving">
+              {file.policies.map((p) => <PolicyLine key={p.id} name={<b className="truncate">{productLabel(p.code, names, p.kind)}</b>} cents={p.premiumCents} about={standing(p)} />)}
+              {payment?.lastPayment && <p className="border-t border-line pt-2 text-[12px] text-ink-2">Last payment {shortDate(payment.lastPayment)}</p>}
+            </Box>
+          )}
+          {tld && (
+            <Box title="All policies (TLD)" aside={tld.policies.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
+              {!tld.policies.length && <p className="text-ink-3">No sold policies in TLD.</p>}
+              {tld.policies.map((p, i) => <Policy key={i} p={p} names={names} />)}
+            </Box>
+          )}
+        </div>
+        <Box title="Notes" className="order-last col-span-2 @3xl:order-none @3xl:col-span-1"><Notes phone={phone} notes={notes} loading={tldResult.isPending} /></Box>
         <Box title="Client">
+          {file.dnc && <p className="py-1 font-semibold text-bad">Do not call</p>}
           {t?.name && t.name !== c?.name && <Row k="Name in TLD">{t.name}</Row>}
-          <Row k="Phone"><span className="font-mono whitespace-nowrap">{formatPhone(file.phone)}</span></Row>
-          {email && <Row k="Email">{email}</Row>}
-          {address && <Row k="Address">{address}</Row>}
-          {place.some(Boolean) && <Row k={place[0] ? 'City' : 'State'}>{place.filter(Boolean).join(', ')}</Row>}
-          {t?.county && <Row k="County">{t.county}</Row>}
+          {(address || place.some(Boolean)) && <Row k="Address">{address && <>{address}<br /></>}{place.filter(Boolean).join(', ')}{t?.county && <><br />{t.county.replace(/ county$/i, '')} County</>}</Row>}
           {t?.dob && <Row k="Born">{shortDate(t.dob)}</Row>}
+          {email && <Row k="Email">{email}</Row>}
           {last && <Row k="Last call">{[timeOrDate(last.at), last.outcome ?? (last.talkSeconds ? null : 'Not connected'), last.by].filter(Boolean).join(' · ')}</Row>}
-          {file.dnc && <Row k="Do not call"><span className="text-bad">Yes</span></Row>}
           {tldResult.isPending && <p className="pt-1.5 text-ink-3">Looking up TLD…</p>}
           {tldResult.data?.state === 'missing' && <p className="pt-1.5 text-ink-3">This number isn't in TLD.</p>}
           {tldResult.error && <p className="pt-1.5 text-ink-3">{tldResult.error.message}</p>}
         </Box>
-        <Box title="Notes" className="col-span-2 @3xl:col-span-1"><Notes phone={phone} notes={notes} loading={tldResult.isPending} /></Box>
-        {tld && (
-          <Box title="Policies in TLD" className="col-span-full"
-            aside={tld.policies.length > 0 && <span className="text-ink-2">Total benefit package <b className="font-mono text-ink">{formatCents(total)}/mo</b></span>}>
-            {!tld.policies.length && <p className="text-ink-3">No sold policies in TLD.</p>}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-3">{tld.policies.map((p, i) => <Policy key={i} p={p} names={names} />)}</div>
-          </Box>
-        )}
       </div>
     </div>
   );

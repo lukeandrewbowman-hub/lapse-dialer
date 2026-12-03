@@ -64,7 +64,8 @@ export function statusOf(detail: unknown): string {
   return String(d.status ?? d.name ?? d.state ?? '');
 }
 
-export const isAway = (status: string) => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(status);
+export const isAway = (status: string) => /offline|not.?ready|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(status);
+export const isOnline = (status: string) => /^(online|ready)$/i.test(status.trim());
 
 /** CTM's docs say `what`, but its script routes by `object`. Without it a transfer goes nowhere. */
 const to = (object: 'agent' | 'receiving_number') => ({ object, what: object });

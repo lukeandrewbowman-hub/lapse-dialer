@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { hasRole } from '@npd/shared';
 import { api } from '../lib/api';
@@ -77,7 +77,8 @@ function useDueCallbacks(me: string) {
 function Sidebar() {
   const me = useSuspenseQuery(meQuery).data!;
   const campaigns = useQuery(campaignsQuery).data ?? [];
-  const { dialerCampaign, openDrawer } = usePhone();
+  const { openDrawer } = usePhone();
+  const { id: openCampaign } = useParams({ strict: false });
   const due = useDueCallbacks(me.id);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ function Sidebar() {
       <Link to="/" className="px-2 pb-5 text-[15px] font-semibold">North Point Dialer</Link>
       <nav className="flex flex-col gap-1">
         <Link to="/" className={nav} activeProps={active} activeOptions={{ exact: true }}>Home</Link>
-        <select aria-label="Campaign" className={`${nav} cursor-pointer appearance-none bg-transparent outline-none`} value={dialerCampaign ?? ''}
+        <select aria-label="Campaign" className={`${nav} cursor-pointer appearance-none bg-transparent outline-none`} value={openCampaign ?? ''}
           onChange={(e) => e.target.value && navigate({ to: '/campaigns/$id', params: { id: e.target.value } })}>
           <option value="" className="text-ink">Campaigns…</option>
           {campaigns.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id} className="text-ink">{c.name}</option>)}

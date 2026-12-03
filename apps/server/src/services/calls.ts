@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   afterCall, applyOutcome, hourLabel, nextTryNumber, timeIn, withinCallingHours,
@@ -119,8 +119,22 @@ export async function syncTalkTime(db: Db, ctm: Ctm, callId: string): Promise<bo
   return true;
 }
 
-export async function saveOutcome(db: Db, userId: string, callId: string, input: z.output<typeof outcomeSchema>): Promise<OutcomeResult> {
-  const call = await ownCall(db, callId, userId);
+type Outcome = z.output<typeof outcomeSchema>;
+type Called = Pick<typeof calls.$inferSelect, 'entryId' | 'clientId' | 'direction' | 'fromNumber' | 'toNumber' | 'notes'> & { id: string | null };
+
+export const saveOutcome = async (db: Db, userId: string, callId: string, input: Outcome) => decide(db, userId, await ownCall(db, callId, userId), input);
+
+/** An outcome set from the list, without calling. It also goes on this agent's last call to the client, if there was one. */
+export async function setOutcome(db: Db, userId: string, entryId: string, input: Outcome): Promise<OutcomeResult> {
+  const [row] = await db.select({ clientId: clients.id, phone: clients.phone, dnc: doNotCall.phone }).from(entries)
+    .innerJoin(clients, eq(clients.id, entries.clientId)).leftJoin(doNotCall, eq(doNotCall.phone, clients.phone)).where(eq(entries.id, entryId));
+  if (!row) throw new HttpError(404, 'That client is no longer in the list.');
+  if (row.dnc) throw new HttpError(409, DNC_MESSAGE);
+  const [last] = await db.select().from(calls).where(and(eq(calls.entryId, entryId), eq(calls.userId, userId))).orderBy(desc(calls.startedAt)).limit(1);
+  return decide(db, userId, last ?? { id: null, entryId, clientId: row.clientId, direction: 'out', fromNumber: null, toNumber: row.phone, notes: null }, input);
+}
+
+async function decide(db: Db, userId: string, call: Called, input: Outcome): Promise<OutcomeResult> {
   const [outcome] = await db.select().from(outcomes).where(and(eq(outcomes.id, input.outcomeId), eq(outcomes.active, true)));
   if (!outcome) throw new HttpError(400, 'Pick an outcome.');
   const now = new Date();
@@ -129,7 +143,7 @@ export async function saveOutcome(db: Db, userId: string, callId: string, input:
     throw new HttpError(400, 'Pick a callback time in the future.');
   }
   return db.transaction(async (tx) => {
-    await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || null }).where(eq(calls.id, callId));
+    if (call.id) await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || call.notes }).where(eq(calls.id, call.id));
     if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
     const number = call.direction === 'in' ? call.fromNumber : call.toNumber;
     if (outcome.movesTo === 'dnc' && number) {

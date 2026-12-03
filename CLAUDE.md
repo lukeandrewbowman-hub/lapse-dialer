@@ -23,6 +23,8 @@ and record an outcome.
   Merging doesn't update the live app: in Render, use Manual Deploy > Deploy latest commit. Merge and deploy in batches.
   Next: real-call tests (caller ID, hold and Resume, transfer to a teammate), then Phase 4 (moving agents off the old dialer).
   See `README.md` for commands. `legacy/index.html` is a snapshot of the live page; the live copy is the root `index.html`.
+- Aetna's policySummary: monthly price = yearly premium / 12 (its modal premium is quarterly). `entry_policies.paid_to` is set when the lapse date is
+  only our estimate; then show "past due", never "Lapsed". Client page: show only buttons that do something now; keep it uncluttered (Luke, Dec 3).
 - The old dialer probably has the same transfer and Resume bugs. Don't change it unless Luke asks.
 - **Nothing is copied from Google Sheets**, the Do Not Call list included (Luke's decision). Don't build an import script.
 - Phase 3 choices: the dialer skips clients outside calling hours where they live, and admins can only shorten the legal
@@ -77,8 +79,8 @@ and record an outcome.
   body `{hold: "off"}`. It failed on real calls twice (Dec 3, 2026); the latest fix still needs a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
-- Offline flipping back to Online: CTM's phone does this itself when the team's "Limit Agent Statuses" is on without Offline in the
-  list (likely cause of Luke's Dec 3 report; not confirmed in his CTM settings). Our code can't override it.
+- Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).
+  `PhoneProvider` sets the chosen status again up to 3 times, then tries another away status. Not yet confirmed on the real phone.
 - Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
@@ -109,7 +111,8 @@ and record an outcome.
 - Up to 3 tries per client (configurable 1–5). Dials more than 15 minutes apart start a new attempt count.
 - 20+ seconds of talk = answered. Calling hours 8 am–9 pm (rebuild: in the client's time zone).
 - A client is claimed for 20 minutes by the agent dialing them.
-- Always ask for an outcome after a call; auto-save after 30 seconds. Final outcomes never redial.
+- New app (Luke, Dec 3): ask for an outcome only when someone answered or on the last try; otherwise count the try and redial after 3 seconds.
+  Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
 - Outcomes: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.
 

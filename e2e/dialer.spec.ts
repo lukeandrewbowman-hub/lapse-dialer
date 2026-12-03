@@ -21,6 +21,23 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Ken Ito'); // most urgent first
   await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
 
+  // The sidebar opens a campaign from any page, also the one that was open last.
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Campaign' }).selectOption({ label: 'Aetna December' });
+  await expect(page.getByTestId('queue-row')).toHaveCount(3);
+
+  // When CTM puts an agent who is away back online, they are set away again.
+  await page.getByRole('button', { name: 'online', exact: true }).click();
+  await page.getByRole('button', { name: 'Away', exact: true }).click();
+  await emit(page, 'ctm:status', { status: 'away' });
+  await emit(page, 'ctm:status', { status: 'online' });
+  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'Away').length).toBe(2);
+  await expect(page.getByTestId('phone-status')).toContainText('Phone: away');
+  await page.getByRole('button', { name: 'away', exact: true }).click();
+  await page.getByRole('button', { name: 'Online', exact: true }).click();
+  await emit(page, 'ctm:status', { status: 'online' });
+  await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
+
   // CTM's microphone test: its button must be on screen, and the drawer closes by itself afterwards.
   const check = page.getByText('Check Station to Get Started');
   await emit(page, 'ctm:stationCheck', { mode: 'on' });
@@ -73,8 +90,15 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   expect(resumed.at(-1)).toBe('me');
   await emit(page, 'ctm:end-activity');
 
-  // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.
+  // Nobody stayed on the line: it dials again by itself, and asks only after the last try.
   const sheet = page.getByRole('dialog', { name: 'How did the call go?' });
+  for (const dials of [2, 3]) {
+    await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[1] === '+15552010002').length, { timeout: 10_000 }).toBe(dials);
+    await expect(sheet).toBeHidden();
+    await emit(page, 'ctm:failed');
+  }
+
+  // "No answer" is suggested and counts down; picking another outcome stops the timer.
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('button', { name: /No answer/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('countdown')).toContainText('saving that in');
@@ -86,11 +110,20 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
 
   // Moves on to the next client by itself.
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010001']);
+  await page.getByTitle('Mark answered (A)').click();
   await emit(page, 'ctm:failed');
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
   await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
+
+  // An outcome can be set without calling.
+  await page.getByTestId('queue-row').first().click();
+  await page.getByRole('button', { name: 'Set outcome' }).click();
+  const listed = page.getByRole('dialog', { name: 'Set outcome' });
+  await listed.getByRole('button', { name: /Will pay/ }).click();
+  await listed.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('queue-row').first()).toContainText('Will pay');
 
   // An inbound call (here, a self-call) answered in our softphone and hung up leaves nothing stuck.
   const ring = { parameters: { CallSid: 'CA1', From: '+15559998888', To: 'client:agent', Params: 'account_id=1&call_id=4417' } };

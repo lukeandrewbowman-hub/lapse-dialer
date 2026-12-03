@@ -42,6 +42,13 @@ describe('carrier files', () => {
     expect(r.noPhone).toMatchObject([{ firstName: 'Rosa', lastName: 'Diaz', state: 'FL', paidTo: '2026-12-20', premium: '42.10', paymentStatus: 'Missed payment' }]);
     expect(r.noPhone).toHaveLength(1);
   });
+  it("takes a twelfth of Aetna's yearly premium and never guesses a lapse date", () => {
+    const summary = readTable([
+      ['POLICYNUMBER', 'STATUSDISPLAYTEXT', 'PRODUCT', 'PAIDTODATE', 'TERMDATE', 'ISSUEDPREMIUM', 'CURRENTANNUALPREMIUM', 'CURRENTMODALPREMIUM', 'INSUREDNAME', 'STATE', 'PHONE1'],
+      ['CLI1', 'Active - Premium paying', 'HOSPLUS', '2026-10-25', '', '1035.0', '1035.0', '258.75', 'ROSA DIAZ', 'TX', '5552010001'],
+    ])!;
+    expect(cleanRows(summary, matchColumns(summary), '2026-12-02').rows).toMatchObject([{ premium: '86.25', paidTo: '2026-10-25', lapseDate: null }]);
+  });
   it('is not fooled by files with no usable header', () => expect(readTable([['a', 'b'], [1, 2]])).toBeNull());
   it('reads the dates carriers write', () => {
     expect(['12/2/26', '20261202', '2026-12-02T00:00:00', 'Dec 2, 2026', '13/45/2026', 'n/a', ''].map(toIsoDate)).toEqual(['2026-12-02', '2026-12-02', '2026-12-02', '2026-12-02', null, null, null]);

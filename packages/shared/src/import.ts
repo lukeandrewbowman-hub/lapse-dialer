@@ -1,4 +1,5 @@
 /** Reading carrier files: finding the header row, matching columns and cleaning rows. Runs in the page; the server only receives clean rows. */
+import { toCents } from './money';
 import { normalizePhone } from './phone';
 import { stateCode } from './places';
 
@@ -22,7 +23,8 @@ export const IMPORT_FIELDS = {
   paidTo: { about: 'date premiums are paid up to', match: /paid[ _-]*(to|thru|through|up)|\bptd\b|paid[ _]*date|due[ _]*date|next[ _]*due/i },
   lapse: { about: 'lapse, cancel or termination date', match: /lapse|grace[ _]*(end|exp)|cancel|terminat|term[ _]*date/i, not: /reason|status|code|type/i },
   missed: { about: 'only on a commission statement: the premium amount that turns negative when a client missed a payment (not the commission itself)', match: /(commissionable|negative)[ _]*premium/i },
-  premium: { about: 'premium per payment (modal or monthly)', match: /premium|modal|bill(ed|ing)?[ _]*amount|amount[ _]*due|monthly|^amount$/i, not: /annual|total|ytd|year|face|benefit|coverage/i },
+  annual: { about: 'current premium for a whole year', match: /(annual|yearly).*premium|premium.*(annual|yearly)/i, not: /commission/i },
+  premium: { about: 'premium per payment (modal or monthly)', match: /premium|modal|bill(ed|ing)?[ _]*amount|amount[ _]*due|monthly|^amount$/i, not: /annual|issued|total|ytd|year|face|benefit|coverage/i },
   payStatus: { about: 'payment, billing or draft status, or decline reason', match: /pay(ment)?[ _]*status|bill(ing)?[ _]*status|draft[ _]*status|declin|\bnsf\b|return(ed)?[ _]*reason|reject/i },
   payDate: { about: 'date of the last payment or failed draft', match: /last[ _]*(pay|draft|bill|prem)|payment[ _]*date|draft[ _]*date|return(ed)?[ _]*date|paid[ _]*on/i },
   address: { about: 'client street address', match: /address|street/i, not: /e-?mail|agent|producer|agency|city|state|zip|2$/i },
@@ -94,7 +96,7 @@ export function matchColumns({ heads, body }: Table): Mapping {
     if (key === 'phone' || key === 'alt') return half(normalizePhone);
     if (DATES.includes(key)) return half(toIsoDate);
     if (key === 'missed') return body.some((r) => isNegative(r[column]));
-    if (key === 'premium') return half((v) => /\d/.test(text(v)) && !/[a-z]/i.test(text(v)));
+    if (key === 'premium' || key === 'annual') return half((v) => /\d/.test(text(v)) && !/[a-z]/i.test(text(v)));
     return true;
   };
   for (const key of IMPORT_FIELD_KEYS) {
@@ -164,6 +166,8 @@ export function cleanRows({ heads, body }: Table, mapping: Mapping, today: strin
       continue;
     }
     const dob = toIsoDate(get('dob'));
+    // Aetna bills by the quarter, so a twelfth of the year is the only sure monthly price.
+    const annual = toCents(get('annual'));
     (phone ? rows : noPhone).push({
       phone, firstName, lastName, paidTo,
       email: get('email') || null,
@@ -175,7 +179,7 @@ export function cleanRows({ heads, body }: Table, mapping: Mapping, today: strin
       dob: dob && dob > today ? `${+dob.slice(0, 4) - 100}${dob.slice(4)}` : dob,
       product: get('product') || null,
       lapseDate: toIsoDate(get('lapse')),
-      premium: (missed ? get('missed').replace(/[-()]/g, '') : get('premium')) || null,
+      premium: (missed ? get('missed').replace(/[-()]/g, '') : annual ? (annual / 1200).toFixed(2) : get('premium')) || null,
       paymentStatus: get('payStatus') || (missed ? 'Missed payment' : null),
       lastPayment: toIsoDate(get('payDate')),
       raw: Object.fromEntries(heads.map((h, i) => [h.slice(0, 300), text(r[i]).slice(0, 2000)] as const).filter(([h, v]) => v && !isSensitive(h))),
