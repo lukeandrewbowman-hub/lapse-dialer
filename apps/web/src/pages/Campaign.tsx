@@ -207,7 +207,7 @@ export function CampaignPage() {
     // Mid-call, Next and Back hang up and move on.
     move: mine && started && ((phoneReady && state.matches('paused')) || state.matches('calling')),
     redial: mine && phoneReady && state.matches('paused') && !!ctx.target,
-    answered: calling && !ctx.markedAnswered,
+    answered: (calling && !ctx.markedAnswered) || (mine && state.matches('redialing')),
   };
   const send = dialer.send.bind(dialer);
   const startHere = () => send({ type: 'START', entryId: selected ?? undefined });
@@ -238,6 +238,7 @@ export function CampaignPage() {
   const [pill, pillTone] = !mine ? ['Ready', '']
     : calling ? (phoneLive ? ['Live call', 'text-good shadow-[0_0_0_1px_#5bbd85] bg-[#f1faf4]'] : ['Dialing', 'text-[#0f56a8] shadow-[0_0_0_1px_#9cbbe6] bg-[#eef4fd]'])
     : state.matches('wrapUp') || state.matches('saving') || state.matches('ending') ? ['Wrap-up', '']
+    : state.matches('redialing') ? ['No answer', '']
     : state.matches('paused') ? ['Paused', 'text-bad shadow-[0_0_0_1px_#ec9a9a] bg-[#fdf3f3]']
     : state.matches('finished') ? ['List complete', '']
     : state.matches('idle') ? ['Ready', ''] : ['Working…', ''];

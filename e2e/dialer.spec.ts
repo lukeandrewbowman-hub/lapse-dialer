@@ -73,8 +73,15 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   expect(resumed.at(-1)).toBe('me');
   await emit(page, 'ctm:end-activity');
 
-  // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.
+  // Nobody stayed on the line: it dials again by itself, and asks only after the last try.
   const sheet = page.getByRole('dialog', { name: 'How did the call go?' });
+  for (const dials of [2, 3]) {
+    await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[1] === '+15552010002').length, { timeout: 10_000 }).toBe(dials);
+    await expect(sheet).toBeHidden();
+    await emit(page, 'ctm:failed');
+  }
+
+  // "No answer" is suggested and counts down; picking another outcome stops the timer.
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('button', { name: /No answer/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('countdown')).toContainText('saving that in');
@@ -86,6 +93,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
 
   // Moves on to the next client by itself.
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010001']);
+  await page.getByTitle('Mark answered (A)').click();
   await emit(page, 'ctm:failed');
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Cancel' }).click();

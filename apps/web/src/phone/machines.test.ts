@@ -101,28 +101,29 @@ describe('finding the number in a CTM event', () => {
 
 const target = (n: number): Target => ({ entryId: `e${n}`, name: `Client ${n}`, phone: `555201000${n}`, tryNo: 1, callback: false, timezone: null });
 
-function dialer(queue: NextResult[], o: { action?: 'next' | 'redial' } = {}) {
+function dialer(queue: NextResult[], o: { action?: 'next' | 'redial'; tries?: number } = {}) {
   const dialed: string[] = [];
+  const cancelled: string[] = [];
   const picks: unknown[] = [];
   const saved: unknown[] = [];
   const machine = dialerMachine.provide({
     actors: {
       take: fromPromise(async ({ input }) => (picks.push(input), queue.shift() ?? { kind: 'end', resting: 0 })),
       startCall: fromPromise(async ({ input }) => ({ ok: true as const, callId: `call-${input.entryId}`, tryNo: input.tryNo, maxTries: 3 })),
-      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: false, talkSeconds: input.talkSeconds })),
+      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: dialed.length >= (o.tries ?? 3), talkSeconds: input.talkSeconds })),
       saveOutcome: fromPromise(async ({ input }) => (saved.push(input), { action: o.action ?? 'next', movedTo: null })),
       release: fromPromise(async () => {}),
     },
-    actions: { dial: (_, params) => void dialed.push(params.number) },
-    delays: { gap: 0 },
+    actions: { dial: (_, params) => void dialed.push(params.number), cancelDial: () => void cancelled.push(dialed.at(-1)!) },
+    delays: { gap: 0, redial: 20 },
   });
-  return { actor: createActor(machine).start(), dialed, picks, saved };
+  return { actor: createActor(machine).start(), dialed, cancelled, picks, saved };
 }
 const client = (n: number): NextResult => ({ kind: 'client', target: target(n) });
 
 describe('dialer machine', () => {
   it('dials, waits for the outcome, then moves to the next client', async () => {
-    const { actor, dialed, picks, saved } = dialer([client(1), client(2)]);
+    const { actor, dialed, picks, saved } = dialer([client(1), client(2)], { tries: 1 });
     actor.send({ type: 'START', entryId: 'e1' });
     await waitFor(actor, (s) => s.matches('calling'));
     expect(dialed).toEqual(['5552010001']);
@@ -136,11 +137,64 @@ describe('dialer machine', () => {
     expect(saved).toEqual([{ callId: 'call-e1', outcome: { outcomeId: 'o', notes: '' } }]);
   });
 
+  it('asks for an outcome only after the last try when nobody answers', async () => {
+    const { actor, dialed, saved } = dialer([client(1)], { tries: 2 });
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 4 });
+    await waitFor(actor, (s) => s.matches('calling') && dialed.length === 2);
+    expect(dialed).toEqual(['5552010001', '5552010001']);
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('wrapUp'));
+    expect(saved).toEqual([]);
+  });
+
+  it('lets the agent say a short call was answered', async () => {
+    const { actor, dialed } = dialer([client(1)]);
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 8 });
+    await waitFor(actor, (s) => s.matches('redialing'));
+    actor.send({ type: 'MARK_ANSWERED' });
+    expect(actor.getSnapshot().value).toBe('wrapUp');
+    expect(dialed).toHaveLength(1);
+  });
+
+  it('never dials after Pause, however late it is pressed', async () => {
+    const { actor, dialed, cancelled } = dialer([client(1)]);
+    const paused = () => waitFor(actor, (s) => s.matches('paused'));
+    actor.send({ type: 'START' });
+    expect(actor.getSnapshot().value).toBe('picking');
+    actor.send({ type: 'PAUSE' });
+    await paused();
+    actor.send({ type: 'RESUME' }); // back to the same client
+    expect(actor.getSnapshot().value).toBe('placing');
+    actor.send({ type: 'PAUSE' });
+    await paused();
+    expect(dialed).toEqual([]);
+
+    actor.send({ type: 'RESUME' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('redialing'));
+    actor.send({ type: 'PAUSE' });
+    await paused();
+    expect(dialed).toHaveLength(1);
+
+    actor.send({ type: 'RESUME' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'PAUSE' }); // still ringing: the page hangs up
+    expect(cancelled).toEqual(['5552010001']);
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await paused();
+    expect(dialed).toEqual(['5552010001', '5552010001']);
+  });
+
   it('redials the same client when the outcome says so', async () => {
     const { actor, dialed } = dialer([client(1)], { action: 'redial' });
     actor.send({ type: 'START' });
     await waitFor(actor, (s) => s.matches('calling'));
-    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 30 });
     await waitFor(actor, (s) => s.matches('wrapUp'));
     actor.send({ type: 'SAVE', outcome: { outcomeId: 'o', notes: '' } });
     await waitFor(actor, () => dialed.length === 2);
@@ -151,7 +205,7 @@ describe('dialer machine', () => {
     const { actor, dialed } = dialer([client(1), client(2)]);
     actor.send({ type: 'START' });
     await waitFor(actor, (s) => s.matches('calling'));
-    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 30 });
     await waitFor(actor, (s) => s.matches('wrapUp'));
     actor.send({ type: 'CANCEL_OUTCOME' });
     await waitFor(actor, (s) => s.matches('paused'));

@@ -109,7 +109,8 @@ and record an outcome.
 - Up to 3 tries per client (configurable 1–5). Dials more than 15 minutes apart start a new attempt count.
 - 20+ seconds of talk = answered. Calling hours 8 am–9 pm (rebuild: in the client's time zone).
 - A client is claimed for 20 minutes by the agent dialing them.
-- Always ask for an outcome after a call; auto-save after 30 seconds. Final outcomes never redial.
+- New app (Luke, Dec 3): ask for an outcome only when someone answered or on the last try; otherwise count the try and redial after 3 seconds.
+  Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
 - Outcomes: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.
 

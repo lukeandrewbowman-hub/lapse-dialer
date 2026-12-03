@@ -88,12 +88,15 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           if (!ctmRef.current?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
         },
         hangup: () => void ctmRef.current?.hangup(),
+        cancelDial: () => void (phone.getSnapshot().matches('dialing') && ctmRef.current?.hangup()),
       },
     });
     return createActor(logic).start();
     // A new dialer for each campaign.
   }, [campaignId, phone, openDrawer]);
   useEffect(() => () => void dialer.stop(), [dialer]);
+  const dialerRef = useRef(dialer);
+  dialerRef.current = dialer;
 
   const useCampaign = useCallback(
     (id: string) => {
@@ -173,6 +176,9 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         if (event.type === 'CTM.INCOMING' && !adapter.has('answer')) openDrawer('Press Answer here');
         if (event.type === 'CTM.START' && phone.getSnapshot().context.direction === 'in') setDrawer((d) => ({ ...d, open: false }));
         phone.send(event);
+        // Paused before CTM had started the call, when there was nothing to hang up yet.
+        const d = dialerRef.current.getSnapshot();
+        if (event.type === 'CTM.CONNECTING' && d.matches('calling') && !d.context.running && phone.getSnapshot().matches('dialing')) adapter.hangup();
       });
       setCtm(adapter);
       // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
