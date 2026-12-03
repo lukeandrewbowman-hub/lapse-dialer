@@ -30,7 +30,6 @@ export const IMPORT_FIELDS = {
   state: { about: 'client state', match: /^(st|state|province|res(ident)?[ _]*state|.*[ _]state)$/i, not: /status|statement|agent|agency/i },
   zip: { about: 'client zip code', match: /\bzip|postal/i, not: /agent|agency/i },
   dob: { about: 'client date of birth', match: /birth|\bdob\b/i, not: /agent|beneficiar/i },
-  policyNumber: { about: 'policy number', match: /policy[ _]*(number|num\b|no\b|#)/i, not: /agent|group/i },
 } as const satisfies Record<string, Field>;
 
 export type ImportField = keyof typeof IMPORT_FIELDS;
@@ -131,7 +130,6 @@ export interface ImportRow {
   premium: string | null;
   paymentStatus: string | null;
   lastPayment: string | null;
-  policyNumber: string | null;
   /** Every original column, by its header. */
   raw: Record<string, string>;
 }
@@ -180,7 +178,6 @@ export function cleanRows({ heads, body }: Table, mapping: Mapping, today: strin
       premium: (missed ? get('missed').replace(/[-()]/g, '') : get('premium')) || null,
       paymentStatus: get('payStatus') || (missed ? 'Missed payment' : null),
       lastPayment: toIsoDate(get('payDate')),
-      policyNumber: get('policyNumber') || null,
       raw: Object.fromEntries(heads.map((h, i) => [h.slice(0, 300), text(r[i]).slice(0, 2000)] as const).filter(([h, v]) => v && !isSensitive(h))),
     });
   }

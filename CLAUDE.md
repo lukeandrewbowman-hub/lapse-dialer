@@ -33,8 +33,8 @@ and record an outcome.
   is logged; carrier files are read in the browser and only clean rows are sent; Haiku sees headings and a few sample
   rows, and only when the rules can't place a column.
 - Import asks nothing (Luke's choice, Dec 3): drop a file, get a campaign. No column picking. A commission statement keeps only rows with a
-  negative commissionable premium (missed payments). Missing phone numbers come from TLD by policy number, then last name; Haiku settles unclear
-  names and leaves out anyone it isn't sure of. The TLD searches (`holder`, `people` in `tld.ts`) follow TLD's docs but are untested with real keys.
+  negative commissionable premium (missed payments). Missing phone numbers come from TLD by name (TLD has no policy numbers); Haiku settles unclear
+  names and leaves out anyone it isn't sure of. The TLD name search (`people` in `tld.ts`) follows TLD's docs but is untested with real keys.
 - Phase 1 choices: claiming uses one Postgres advisory lock (`withClaimLock`) so a client in two campaigns is
   never dialed twice at once; queue and stats refresh by polling every 15–60 s (no WebSockets yet); the phone and
   dialer machines live in `PhoneProvider`, mounted once by `AppLayout`, so calls survive page changes. Calling

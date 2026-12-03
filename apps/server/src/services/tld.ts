@@ -24,10 +24,8 @@ export interface Person {
 }
 export interface Tld {
   lookup(phone: string): Promise<TldAnswer>;
-  /** Whoever holds this policy. */
-  holder(policyNumber: string): Promise<Person | null>;
-  /** Clients with this last name, or every lead with it when none of them bought anything. */
-  people(lastName: string): Promise<Person[]>;
+  /** Clients with this last name, plus leads with the whole name when no client has it. */
+  people(firstName: string, lastName: string): Promise<Person[]>;
 }
 class TldRefused extends Error {}
 
@@ -144,15 +142,6 @@ export function createTld(env: Env): Tld | null {
     return [];
   }
 
-  /** Policies with their owner, whose columns start with "lead_" here. Empty if TLD dislikes a column, as the leads can still be searched. */
-  const policiesWhere = (where: Record<string, string>) =>
-    get('policies', { ...where, limit: '500', columns: 'lead_first_name,lead_last_name,lead_phone,lead_state,policy_number,product,carrier,date_sold' })
-      .then(rowsOf)
-      .catch((error): Row[] => {
-        if (error instanceof TldRefused) throw error;
-        return [];
-      });
-
   return {
     async lookup(phone) {
       const hasPhone = (row: Row) => Object.entries(row).some(([k, v]) => /phone|cell/i.test(k) && normalizePhone(v) === phone);
@@ -170,16 +159,21 @@ export function createTld(env: Env): Tld | null {
       ]);
       return { leads, policies: policies.flat(), notes };
     },
-    async holder(number) {
-      const rows = await policiesWhere({ policy_number: number });
-      return peopleIn(rows.filter((p) => String(p.policy_number ?? '').trim().toLowerCase() === number.toLowerCase()))[0] ?? null;
-    },
-    async people(lastName) {
-      const named = (v: unknown) => String(v ?? '').toLowerCase().includes(lastName.toLowerCase());
-      const clients = peopleIn((await policiesWhere({ lead_last_name_like: lastName, date_sold_has: '1' })).filter((p) => named(p.lead_last_name)));
-      if (clients.length) return clients;
-      const leads = rowsOf(await get('leads', { last_name_like: lastName, limit: '500', columns: 'first_name,last_name,phone,state' }));
-      return peopleIn(leads.filter((l) => named(l.last_name)));
+    async people(firstName, lastName) {
+      const has = (v: unknown, part: string) => String(v ?? '').toLowerCase().includes(part.toLowerCase());
+      // On a policy, the client's own columns start with "lead_". If TLD dislikes one, the leads can still be searched.
+      const columns = 'lead_first_name,lead_last_name,lead_phone,lead_state,product,carrier,date_sold';
+      const policies = await get('policies', { lead_last_name_like: lastName, date_sold_has: '1', limit: '500', columns })
+        .then(rowsOf)
+        .catch((error): Row[] => {
+          if (error instanceof TldRefused) throw error;
+          return [];
+        });
+      const clients = policies.filter((p) => has(p.lead_last_name, lastName));
+      if (peopleIn(clients).some((p) => has(p.name, firstName))) return peopleIn(clients);
+      // TLD often keeps the middle initial with the first name, so that only has to start the same.
+      const leads = rowsOf(await get('leads', { first_name_like_right: firstName, last_name_like: lastName, limit: '500', columns: 'first_name,last_name,phone,state' }));
+      return peopleIn([...clients, ...leads.filter((l) => has(l.first_name, firstName) && has(l.last_name, lastName))]);
     },
   };
 }

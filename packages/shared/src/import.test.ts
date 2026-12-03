@@ -16,12 +16,12 @@ describe('carrier files', () => {
   it('finds the header row and matches columns, preferring the client cell phone', () => {
     const m = matchColumns(table);
     expect(Object.fromEntries(Object.entries(m).map(([k, i]) => [k, table.heads[i]]))).toEqual({
-      name: 'Insured Name', phone: 'Cell Phone', alt: 'Home Phone', product: 'Plan Description', paidTo: 'Paid To Date', premium: 'Modal Premium', state: 'State', policyNumber: 'Policy Number',
+      name: 'Insured Name', phone: 'Cell Phone', alt: 'Home Phone', product: 'Plan Description', paidTo: 'Paid To Date', premium: 'Modal Premium', state: 'State',
     });
   });
   it('keeps callable, unpaid policies, most urgent first, without bank details', () => {
     const r = cleanRows(table, matchColumns(table), '2026-12-02');
-    expect(r).toMatchObject({ noPhone: [{ firstName: 'No', lastName: 'Phone', policyNumber: 'A3' }], paidUp: 1, missed: false });
+    expect(r).toMatchObject({ noPhone: [{ firstName: 'No', lastName: 'Phone' }], paidUp: 1, missed: false });
     expect(r.rows.map((x) => [x.firstName, x.lastName, x.phone, x.paidTo, x.state])).toEqual([
       ['Ken', 'Ito', '5552010002', '2026-11-04', 'TX'],
       ['Rosa', 'Diaz', '5552010001', '2026-11-15', 'FL'],
@@ -39,7 +39,7 @@ describe('carrier files', () => {
     ])!;
     const r = cleanRows(statement, matchColumns(statement), '2026-12-02');
     expect(r).toMatchObject({ missed: true, rows: [] });
-    expect(r.noPhone).toMatchObject([{ firstName: 'Rosa', lastName: 'Diaz', state: 'FL', policyNumber: 'CLI0000002', paidTo: '2026-12-20', premium: '42.10', paymentStatus: 'Missed payment' }]);
+    expect(r.noPhone).toMatchObject([{ firstName: 'Rosa', lastName: 'Diaz', state: 'FL', paidTo: '2026-12-20', premium: '42.10', paymentStatus: 'Missed payment' }]);
     expect(r.noPhone).toHaveLength(1);
   });
   it('is not fooled by files with no usable header', () => expect(readTable([['a', 'b'], [1, 2]])).toBeNull());

@@ -41,7 +41,7 @@ async function findPhones(rows: ImportRow[], say: (step: string) => void) {
   for (let i = 0; i < rows.length; i += 5) {
     say(`Finding phone numbers in TLD: ${i} of ${rows.length}…`);
     const part = rows.slice(i, i + 5);
-    const people = part.map((r) => ({ name: nameOf(r), state: r.state, product: r.product, policyNumber: r.policyNumber }));
+    const people = part.map((r) => ({ name: nameOf(r), state: r.state, product: r.product }));
     const answer = await api<FindPhonesResult>('/import/phones', { method: 'POST', body: { people } satisfies FindPhonesBody });
     if (answer.off) return { off: true, found, missing: rows.map(nameOf) };
     part.forEach((r, n) => {

@@ -25,7 +25,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
 
   await page.getByRole('link', { name: 'Import a file' }).first().click();
   await page.route('**/api/import/phones', (r) => {
-    expect(r.request().postDataJSON().people).toMatchObject([{ name: 'No Phone', state: 'TX', policyNumber: 'A3' }]);
+    expect(r.request().postDataJSON().people).toMatchObject([{ name: 'No Phone', state: 'TX' }]);
     return r.fulfill({ json: { off: false, phones: [null] } });
   });
   await page.getByLabel('Carrier file').setInputFiles({ name: 'aetna_lapse.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });

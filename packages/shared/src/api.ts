@@ -78,7 +78,7 @@ export const importSchema = z.object({
 });
 /** Clients whose file has no phone number, to look up in TLD. */
 export const findPhonesSchema = z.object({
-  people: z.array(z.object({ name: z.string().trim().min(1).max(600), state: z.string().length(2).nullable(), product: short, policyNumber: short })).min(1).max(5),
+  people: z.array(z.object({ name: z.string().trim().min(1).max(600), state: z.string().length(2).nullable(), product: short })).min(1).max(5),
 });
 export const matchSchema = z.object({
   fileName: z.string().max(300),

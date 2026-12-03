@@ -13,10 +13,9 @@ function firstAndLast(name: string) {
 
 /** A client's phone number from TLD, or null unless we're sure it's them. Claude settles the unclear ones. */
 export async function findPhone(tld: Tld, matcher: Matcher | null, wanted: Wanted): Promise<string | null> {
-  const holder = wanted.policyNumber ? await tld.holder(wanted.policyNumber) : null;
-  if (holder) return holder.phone;
-  const lastName = wanted.name.trim().split(/\s+/).filter((w) => !SUFFIX.test(w)).at(-1) ?? '';
-  const people = lastName.length > 1 ? await tld.people(lastName) : [];
+  const words = wanted.name.trim().split(/\s+/).filter((w) => !SUFFIX.test(w));
+  const lastName = words.at(-1) ?? '';
+  const people = words.length > 1 && lastName.length > 1 ? await tld.people(words[0]!, lastName) : [];
   const key = firstAndLast(wanted.name);
   const inState = (p: Person) => !wanted.state || !p.state || p.state === wanted.state;
   const same = people.filter((p) => key && firstAndLast(p.name) === key && inState(p));

@@ -8,8 +8,7 @@ import { testServer } from './helpers';
 const lookups: string[] = [];
 const smith = (n: number, first: string, state = 'FL') => ({ lead_first_name: first, lead_last_name: 'Smith / FE', lead_phone: `555301000${n}`, lead_state: state, product: 'Dental', date_sold: '2026-01-05' });
 const tld = {
-  holder: async (number: string) => (number === 'CLI2' ? peopleIn([smith(1, 'Maria')])[0]! : null),
-  people: async (lastName: string) => (lastName === 'Smith' ? peopleIn([smith(2, 'Mary A'), smith(3, 'John Q'), smith(4, 'John', 'TX'), smith(5, 'William')]) : []),
+  people: async (_firstName: string, lastName: string) => (lastName === 'Smith' ? peopleIn([smith(2, 'Mary A'), smith(3, 'John Q'), smith(4, 'John', 'TX'), smith(5, 'William')]) : []),
   lookup: async (phone: string) => {
     lookups.push(phone);
     if (phone !== '5552010001') return { leads: [], policies: [], notes: [] };
@@ -67,11 +66,11 @@ describe('carrier file import', () => {
     expect((await call('GET', '/api/folders', { cookie: agent.cookie })).json()).toMatchObject([{ name: 'Aetna' }]);
   });
 
-  it('finds missing phone numbers in TLD by policy number or name, and leaves out anyone unsure', async () => {
-    const who = (name: string, state: string | null = 'FL', policyNumber: string | null = null) => ({ name, state, policyNumber, product: null });
+  it('finds missing phone numbers in TLD by name, and leaves out anyone unsure', async () => {
+    const who = (name: string, state = 'FL') => ({ name, state, product: null });
     const find = async (people: object[]) => (await call('POST', '/api/import/phones', { cookie: manager.cookie, body: { people } })).json();
-    expect(await find([who('Mary Jones', 'FL', 'CLI2'), who('Mary Smith'), who('John Smith Jr', 'TX'), who('Bill Smith'), who('Zoe Smith')]))
-      .toEqual({ off: false, phones: ['5553010001', '5553010002', '5553010004', '5553010005', null] });
+    expect(await find([who('Mary Smith'), who('John Smith Jr', 'TX'), who('Bill Smith'), who('Zoe Smith')]))
+      .toEqual({ off: false, phones: ['5553010002', '5553010004', '5553010005', null] });
     expect(await find([who('Ann Nobody')])).toEqual({ off: false, phones: [null] });
     expect((await call('POST', '/api/import/phones', { cookie: agent.cookie, body: { people: [who('Mary Smith')] } })).statusCode).toBe(403);
   });
