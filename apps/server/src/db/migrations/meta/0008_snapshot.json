@@ -1350,6 +1350,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "payment_date": {
+          "name": "payment_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid": {
+          "name": "paid",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1500,6 +1518,13 @@
         },
         "tracked": {
           "name": "tracked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "needs_payment_date": {
+          "name": "needs_payment_date",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

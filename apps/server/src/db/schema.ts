@@ -126,6 +126,7 @@ export const outcomes = pgTable('outcomes', {
   autoSave: boolean().notNull().default(false),
   color: text().$type<OutcomeColor>(),
   tracked: boolean().notNull().default(false),
+  needsPaymentDate: boolean().notNull().default(false),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
 });
@@ -195,6 +196,9 @@ export const outcomeLog = pgTable('outcome_log', {
   callId: uuid().references(() => calls.id, { onDelete: 'set null' }),
   campaignId: uuid().references(() => campaigns.id, { onDelete: 'set null' }),
   at: createdAt(),
+  paymentDate: date(),
+  paid: boolean(),
+  paidAt: at(),
 }, (t) => [index().on(t.at)]);
 
 export const clientNotes = pgTable('client_notes', {

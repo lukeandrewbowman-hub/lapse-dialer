@@ -57,8 +57,21 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(page.getByText(/[AP]M there/).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/callback-open.png' });
 
+  await page.getByRole('button', { name: 'Set outcome' }).first().click();
+  await sheet.getByRole('button', { name: /Payment scheduled/ }).click();
+  await sheet.getByLabel('Payment date').fill('2030-01-15');
+  await page.screenshot({ path: 'test-results/payment-date.png' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+
   // Results from every campaign, per agent.
   await page.getByRole('link', { name: 'Tracking' }).click();
+  const payment = page.getByTestId('payment-row').filter({ hasText: 'Teamtest3' });
+  await expect(payment.getByLabel(/Payment date/)).toHaveValue('2030-01-15');
+  await page.screenshot({ path: 'test-results/payments.png' });
+  await payment.getByRole('button', { name: 'Payment successful' }).click();
+  await expect(payment).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bea Boss, Payment successful: 1' })).toBeVisible();
   await page.getByRole('button', { name: 'Bea Boss, Payment fixed: 1' }).click();
   await expect(page.getByTestId('tracked-client')).toContainText('Zoe Later');
   await page.screenshot({ path: 'test-results/tracking.png' });

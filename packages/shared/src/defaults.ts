@@ -7,6 +7,8 @@ export interface OutcomeDefault {
   countsAsAnswered: boolean;
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
+  /** The agent says which day the payment is for, and someone checks on the Tracking page that it went through. */
+  needsPaymentDate: boolean;
   /** Saved by itself when the agent doesn't answer the question. Exactly one outcome has this. */
   autoSave: boolean;
   color: OutcomeColor | null;
@@ -20,6 +22,7 @@ const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault 
   countsAsAnswered: true,
   movesTo: null,
   needsCallbackTime: false,
+  needsPaymentDate: false,
   autoSave: false,
   color: null,
   tracked: false,
@@ -30,7 +33,7 @@ const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault 
 export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
   outcome('Payment fixed', { movesTo: 'converted', color: 'green', tracked: true }),
   outcome('Already paid', { color: 'green' }),
-  outcome('Payment scheduled', { color: 'light', tracked: true }),
+  outcome('Payment scheduled', { needsPaymentDate: true, color: 'light', tracked: true }),
   outcome('Will pay', { color: 'light' }),
   outcome('Callback scheduled', { needsCallbackTime: true, color: 'yellow' }),
   outcome('Not interested', { color: 'red' }),
@@ -72,19 +75,21 @@ export interface Settings {
 
 /** What an outcome does, in the words an admin picks from. */
 export const OUTCOME_KINDS = {
-  done: { label: 'Answered, finished', isFinal: true, countsAsAnswered: true, movesTo: null, needsCallbackTime: false },
-  saved: { label: 'Saved the policy', isFinal: true, countsAsAnswered: true, movesTo: 'converted', needsCallbackTime: false },
-  callback: { label: 'Call back later', isFinal: true, countsAsAnswered: true, movesTo: null, needsCallbackTime: true },
-  retry: { label: 'Not reached, try again', isFinal: false, countsAsAnswered: false, movesTo: null, needsCallbackTime: false },
-  dnc: { label: 'Never call again', isFinal: true, countsAsAnswered: true, movesTo: 'dnc', needsCallbackTime: false },
+  done: { label: 'Answered, finished', isFinal: true, countsAsAnswered: true, movesTo: null, needsCallbackTime: false, needsPaymentDate: false },
+  saved: { label: 'Saved the policy', isFinal: true, countsAsAnswered: true, movesTo: 'converted', needsCallbackTime: false, needsPaymentDate: false },
+  payment: { label: 'Payment scheduled', isFinal: true, countsAsAnswered: true, movesTo: null, needsCallbackTime: false, needsPaymentDate: true },
+  callback: { label: 'Call back later', isFinal: true, countsAsAnswered: true, movesTo: null, needsCallbackTime: true, needsPaymentDate: false },
+  retry: { label: 'Not reached, try again', isFinal: false, countsAsAnswered: false, movesTo: null, needsCallbackTime: false, needsPaymentDate: false },
+  dnc: { label: 'Never call again', isFinal: true, countsAsAnswered: true, movesTo: 'dnc', needsCallbackTime: false, needsPaymentDate: false },
 } as const;
 export type OutcomeKind = keyof typeof OUTCOME_KINDS;
 
-export function outcomeKind(o: Pick<OutcomeDefault, 'isFinal' | 'movesTo' | 'needsCallbackTime'>): OutcomeKind {
+export function outcomeKind(o: Pick<OutcomeDefault, 'isFinal' | 'movesTo' | 'needsCallbackTime' | 'needsPaymentDate'>): OutcomeKind {
+  if (o.needsPaymentDate) return 'payment';
   if (o.needsCallbackTime) return 'callback';
   if (o.movesTo) return o.movesTo === 'dnc' ? 'dnc' : 'saved';
   return o.isFinal ? 'done' : 'retry';
 }
 
 /** A new outcome's color, until an admin picks another. */
-export const kindColor = (kind: OutcomeKind): OutcomeColor | null => ({ saved: 'green', callback: 'yellow', dnc: 'red', done: null, retry: null } as const)[kind];
+export const kindColor = (kind: OutcomeKind): OutcomeColor | null => ({ saved: 'green', payment: 'light', callback: 'yellow', dnc: 'red', done: null, retry: null } as const)[kind];

@@ -61,6 +61,7 @@ export const outcomeSchema = z.object({
   outcomeId: id,
   notes: z.string().trim().max(5000).default(''),
   callbackAt: z.iso.datetime({ offset: true }).optional(),
+  paymentDate: z.iso.date().optional(),
 });
 
 /** For anyone, in a list or not. The name is kept when they are new to us. */
@@ -130,11 +131,32 @@ export const addDncSchema = z.object({
 export const dashboardQuery = z.object({ timeZone });
 export const trackerQuery = z.object({ since: z.iso.datetime({ offset: true }), until: z.iso.datetime({ offset: true }).optional() });
 
+/** A scheduled payment's day, or whether it went through. Null puts it back with those to check. */
+export const paymentSchema = z.object({ date: z.iso.date(), paid: z.boolean().nullable() }).partial().strict();
+
+interface Tracked {
+  id: string;
+  at: string;
+  userId: string;
+  outcomeId: string;
+  client: string;
+  phone: string;
+  campaign: string | null;
+  paymentDate: string | null;
+  /** Whether a scheduled payment went through, once someone has checked. */
+  paid: boolean | null;
+}
+
+export const PAID = 'paid';
+
 /** Everyone's tracked outcomes, from every campaign and from calls outside them. Newest first. */
 export interface Tracker {
   outcomes: Pick<Outcome, 'id' | 'name' | 'color'>[];
   agents: { id: string; name: string }[];
-  rows: { id: string; at: string; userId: string; outcomeId: string; client: string; phone: string; campaign: string | null }[];
+  /** Payments that went through have the outcome `PAID`, and count on the day someone marked them. */
+  rows: Tracked[];
+  /** Scheduled payments nobody has checked yet, from any time, soonest first. */
+  payments: Tracked[];
 }
 
 /** Today's day is `today`; each agent and day with calls has one result. */
@@ -243,6 +265,7 @@ export interface Outcome {
   countsAsAnswered: boolean;
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
+  needsPaymentDate: boolean;
   autoSave: boolean;
   color: OutcomeColor | null;
   active: boolean;

@@ -32,6 +32,7 @@ export function OutcomeSheet() {
 
   const [pick, setPick] = useState('');
   const [notes, setNotes] = useState('');
+  const [paymentDate, setPaymentDate] = useState('');
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
@@ -44,6 +45,7 @@ export function OutcomeSheet() {
     if (!open || !callId) return;
     setPick(answered || listed ? '' : (noAnswer?.id ?? ''));
     setNotes('');
+    setPaymentDate('');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
     resetTime();
@@ -94,7 +96,8 @@ export function OutcomeSheet() {
       if (!time.at || time.at.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
       callbackAt = time.at.toISOString();
     }
-    const outcome = { outcomeId: chosen.id, notes, callbackAt };
+    if (chosen.needsPaymentDate && !paymentDate) return toast('Pick the payment date');
+    const outcome = { outcomeId: chosen.id, notes, callbackAt, paymentDate: chosen.needsPaymentDate ? paymentDate : undefined };
     if (listed) void saveListed(listed, outcome);
     else dialer.send({ type: 'SAVE', outcome });
   }
@@ -150,6 +153,11 @@ export function OutcomeSheet() {
             ))}
           </div>
           {chosen?.needsCallbackTime && <CallbackTime time={time} zone={target.timezone} />}
+          {chosen?.needsPaymentDate && (
+            <label className="flex items-center gap-3 font-medium">Payment date
+              <input type="date" className="field w-44" value={paymentDate} onChange={(e) => { touch(); setPaymentDate(e.target.value); }} />
+            </label>
+          )}
           <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
             value={notes} onChange={(e) => { touch(); setNotes(e.target.value); }} />
           {notice && !listed && <p className="text-bad">{notice}</p>}

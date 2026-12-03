@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
+import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, PAID, paymentSchema, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomeLog, outcomes, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
@@ -59,22 +59,40 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   app.get('/api/tracker', async (req): Promise<Tracker> => {
     await requireUser(req);
     const { since, until } = trackerQuery.parse(req.query);
-    const [tracked, people, rows] = await Promise.all([
-      db.select({ id: outcomes.id, name: outcomes.name, color: outcomes.color }).from(outcomes).where(eq(outcomes.tracked, true)).orderBy(asc(outcomes.sortOrder)),
-      db.select({ id: users.id, name: users.name, active: users.active }).from(users).orderBy(asc(users.name)),
+    const when = sql`case when ${outcomeLog.paid} then ${outcomeLog.paidAt} else ${outcomeLog.at} end`;
+    const log = (where: SQL | undefined, order: SQL) =>
       db.select({ log: outcomeLog, firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone, campaign: campaigns.name })
         .from(outcomeLog).innerJoin(clients, eq(clients.id, outcomeLog.clientId)).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
-        .leftJoin(campaigns, eq(campaigns.id, outcomeLog.campaignId))
-        .where(and(eq(outcomes.tracked, true), gte(outcomeLog.at, new Date(since)), until ? lt(outcomeLog.at, new Date(until)) : undefined))
-        .orderBy(desc(outcomeLog.at)),
+        .leftJoin(campaigns, eq(campaigns.id, outcomeLog.campaignId)).where(where).orderBy(order, desc(outcomeLog.at));
+    const [tracked, people, rows, payments] = await Promise.all([
+      db.select({ id: outcomes.id, name: outcomes.name, color: outcomes.color, dated: outcomes.needsPaymentDate }).from(outcomes).where(eq(outcomes.tracked, true)).orderBy(asc(outcomes.sortOrder)),
+      db.select({ id: users.id, name: users.name, active: users.active }).from(users).orderBy(asc(users.name)),
+      log(and(eq(outcomes.tracked, true), sql`${when} >= ${since}::timestamptz`, until ? sql`${when} < ${until}::timestamptz` : undefined), desc(when)),
+      log(and(eq(outcomes.needsPaymentDate, true), isNull(outcomeLog.paid)), asc(outcomeLog.paymentDate)),
     ]);
+    const columns: Tracker['outcomes'] = tracked.map(({ id, name, color }) => ({ id, name, color }));
+    const scheduled = tracked.findIndex((o) => o.dated);
+    if (scheduled >= 0) columns.splice(scheduled + 1, 0, { id: PAID, name: 'Payment successful', color: 'green' });
+    const row = (r: (typeof rows)[number]): Tracker['rows'][number] => ({
+      id: r.log.id, at: ((r.log.paid && r.log.paidAt) || r.log.at).toISOString(), userId: r.log.userId, outcomeId: r.log.paid ? PAID : r.log.outcomeId,
+      client: fullName(r), phone: r.phone, campaign: r.campaign, paymentDate: r.log.paymentDate, paid: r.log.paid,
+    });
     return {
-      outcomes: tracked,
-      agents: people.filter((p) => p.active || rows.some((r) => r.log.userId === p.id)).map(({ id, name }) => ({ id, name })),
-      rows: rows.map((r) => ({
-        id: r.log.id, at: r.log.at.toISOString(), userId: r.log.userId, outcomeId: r.log.outcomeId, client: fullName(r), phone: r.phone, campaign: r.campaign,
-      })),
+      outcomes: columns,
+      agents: people.filter((p) => p.active || [...rows, ...payments].some((r) => r.log.userId === p.id)).map(({ id, name }) => ({ id, name })),
+      rows: rows.map(row),
+      payments: payments.map(row),
     };
+  });
+
+  app.patch('/api/payments/:id', async (req) => {
+    await requireUser(req);
+    const { id } = z.object({ id: z.uuid() }).parse(req.params);
+    const { date, paid } = paymentSchema.parse(req.body);
+    const set = { ...(date && { paymentDate: date }), ...(paid !== undefined && { paid, paidAt: paid === null ? null : new Date() }) };
+    const [row] = Object.keys(set).length ? await db.update(outcomeLog).set(set).where(eq(outcomeLog.id, id)).returning({ id: outcomeLog.id }) : [];
+    if (!row) throw new HttpError(404, 'That payment is no longer listed.');
+    return { ok: true };
   });
 
   /** Every callback still waiting, soonest first. */

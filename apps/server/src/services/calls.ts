@@ -220,7 +220,10 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
         call.id ? eq(outcomeLog.callId, call.id) : isNull(outcomeLog.callId),
       ));
       const [place] = call.entryId ? await tx.select({ campaignId: entries.campaignId }).from(entries).where(eq(entries.id, call.entryId)) : [];
-      if (outcome.isFinal) await tx.insert(outcomeLog).values({ userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId, at: now });
+      if (outcome.isFinal) await tx.insert(outcomeLog).values({
+        userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId, at: now,
+        paymentDate: outcome.needsPaymentDate ? input.paymentDate : null,
+      });
     }
     const number = call.direction === 'in' ? call.fromNumber : call.toNumber;
     if (outcome.movesTo === 'dnc' && number) {

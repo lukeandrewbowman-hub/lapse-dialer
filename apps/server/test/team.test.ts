@@ -83,13 +83,30 @@ describe('tracking', () => {
     await call('POST', '/api/clients/5553010042/outcome', { cookie: admin.cookie, body: { outcomeId: outcomeId('Marketplace transfer'), name: 'Max Market' } });
     const since = (ms: number) => `/api/tracker?since=${encodeURIComponent(new Date(Date.now() - ms).toISOString())}`;
     const board = await get<Tracker>(since(3_600_000), ann);
-    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Payment scheduled', 'Renewal', 'Marketplace transfer']);
+    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Payment scheduled', 'Payment successful', 'Renewal', 'Marketplace transfer']);
     const said = board.rows.map((r) => [r.client, board.outcomes.find((o) => o.id === r.outcomeId)!.name, board.agents.find((a) => a.id === r.userId)!.name, r.campaign]);
     expect(said).toEqual([
       ['Max Market', 'Marketplace transfer', 'Ada Admin', null], ['Ria Renewed', 'Renewal', 'Ann Agent', 'Team test'],
       ['Sky Scheduled', 'Payment fixed', 'Ann Agent', 'Team test'], ['Pat Paid', 'Payment fixed', 'Ann Agent', 'Team test'],
     ]);
     expect((await get<Tracker>(since(-3_600_000))).rows).toEqual([]);
+  });
+
+  it('keeps scheduled payments until someone says they went through', async () => {
+    await talk(ann, await add('Dee Dated', '5553010043'), 'Payment scheduled', 60, { paymentDate: '2030-01-15' });
+    const board = () => get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
+    const { payments: [due], rows } = await board();
+    expect(due).toMatchObject({ client: 'Dee Dated', paymentDate: '2030-01-15', paid: null, userId: ann.id });
+    expect(rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: outcomeId('Payment scheduled') });
+    const check = (body: object) => call('PATCH', `/api/payments/${due!.id}`, { cookie: admin.cookie, body });
+    await check({ date: '2030-01-20' });
+    expect((await board()).payments[0]!.paymentDate).toBe('2030-01-20');
+    expect((await check({ paid: true })).statusCode).toBe(200);
+    const after = await board();
+    expect(after.payments).toEqual([]);
+    expect(after.rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: 'paid', userId: ann.id });
+    await check({ paid: null });
+    expect((await board()).payments).toHaveLength(1);
   });
 });
 
