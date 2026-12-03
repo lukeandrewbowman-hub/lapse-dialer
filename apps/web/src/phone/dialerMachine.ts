@@ -24,6 +24,8 @@ export interface DialerContext {
   after: string | null;
   pick: Pick;
   running: boolean;
+  /** Stopped by an incoming call, not by the agent: the page resumes once that call is over. */
+  interrupted: boolean;
   pending: 'redial' | 'next' | null;
   markedAnswered: boolean;
   wrap: (EndCallResult & { measured: number }) | null;
@@ -49,7 +51,7 @@ export type DialerEvent =
   | { type: 'OUTCOME_SET'; entryId: string; action: 'next' | 'redial' };
 
 const blank: DialerContext = {
-  target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, pending: null,
+  target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, interrupted: false, pending: null,
   markedAnswered: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '', resting: 0,
 };
 
@@ -70,6 +72,11 @@ export const dialerMachine = setup({
     /** Hangs up only if nobody has picked up yet. */
     cancelDial: () => {},
     changed: () => {},
+    // A callback is called out of turn, so the list continues from where it was.
+    toNext: assign(({ context }) => ({ running: true, pending: null, pick: { afterEntryId: context.after ?? context.target?.entryId } })),
+    toPrevious: assign(({ context }) => ({ running: true, pending: null, pick: { beforeEntryId: context.target?.entryId ?? context.after ?? undefined } })),
+    /** Dialing again, so an earlier incoming call no longer matters. */
+    carryOn: assign({ interrupted: ({ context }) => context.interrupted && !context.running }),
   },
   guards: {
     running: ({ context }) => context.running,
@@ -83,9 +90,9 @@ export const dialerMachine = setup({
   context: blank,
   on: {
     // Nothing the dialer didn't place can move it, but an inbound call stops it dialing anyone new.
-    INBOUND: { guard: 'running', actions: assign({ running: false, notice: 'Incoming call: dialing paused. Press Resume when you are done.' }) },
+    INBOUND: { guard: 'running', actions: assign({ running: false, interrupted: true }) },
     // Pressed between calls: whatever is under way checks this before it dials.
-    PAUSE: { actions: assign({ running: false }) },
+    PAUSE: { actions: assign({ running: false, interrupted: false }) },
   },
   states: {
     idle: {
@@ -94,7 +101,7 @@ export const dialerMachine = setup({
       },
     },
     picking: {
-      entry: assign({ message: 'Finding the next client…', target: null }),
+      entry: ['carryOn', assign({ message: 'Finding the next client…', target: null })],
       invoke: {
         src: 'take',
         input: ({ context }) => context.pick,
@@ -121,8 +128,9 @@ export const dialerMachine = setup({
           },
           {
             guard: ({ context }) => !!context.pick.beforeEntryId,
-            target: 'paused',
-            actions: assign({ running: false, notice: 'Already at the top of the list.', pending: null }),
+            target: 'picking',
+            reenter: true,
+            actions: assign({ pick: ({ context }) => ({ afterEntryId: context.pick.beforeEntryId }), notice: 'Nobody above to call, so moving to the next client.' }),
           },
           { target: 'finished', actions: assign({ resting: ({ event }) => (event.output.kind === 'end' ? event.output.resting : 0) }) },
         ],
@@ -136,7 +144,7 @@ export const dialerMachine = setup({
       ],
     },
     placing: {
-      entry: assign({ markedAnswered: false, wrap: null, callId: null, message: '' }),
+      entry: ['carryOn', assign({ markedAnswered: false, wrap: null, callId: null, message: '' })],
       invoke: {
         src: 'startCall',
         input: ({ context }) => context.target!,
@@ -158,11 +166,6 @@ export const dialerMachine = setup({
             ],
           },
           {
-            guard: ({ event }) => !event.output.ok && event.output.reason === 'hours',
-            target: 'paused',
-            actions: assign({ running: false, pending: 'redial', message: ({ event }) => (event.output as { message: string }).message }),
-          },
-          {
             target: 'picking',
             actions: assign(({ event, context }) => ({ pick: { afterEntryId: context.target!.entryId }, notice: (event.output as { message: string }).message })),
           },
@@ -182,8 +185,8 @@ export const dialerMachine = setup({
         MARK_ANSWERED: { actions: assign({ markedAnswered: true }) },
         CALL_ENDED: { target: 'ending' },
         // Moving on mid-call hangs up; the call is still saved.
-        NEXT: { target: 'movingOn', actions: [assign({ running: true, pick: ({ context }) => ({ afterEntryId: context.target!.entryId }) }), 'hangup'] },
-        BACK: { target: 'movingOn', actions: [assign({ running: true, pick: ({ context }) => ({ beforeEntryId: context.target!.entryId }) }), 'hangup'] },
+        NEXT: { target: 'movingOn', actions: ['toNext', 'hangup'] },
+        BACK: { target: 'movingOn', actions: ['toPrevious', 'hangup'] },
       },
     },
     movingOn: {
@@ -230,23 +233,32 @@ export const dialerMachine = setup({
       // Nobody answered and tries are left, so there is nothing to ask. The wait is for an agent whose short call was a real one.
       entry: assign({ message: 'No answer, calling again. Someone picked up? Press Answered.' }),
       always: { guard: 'stopped', target: 'releasing', actions: assign({ message: 'Paused. Press Resume to continue.' }) },
-      on: { MARK_ANSWERED: { target: 'wrapUp', actions: assign({ markedAnswered: true, pending: null, message: '' }) } },
+      on: {
+        MARK_ANSWERED: { target: 'wrapUp', actions: assign({ markedAnswered: true, pending: null, message: '' }) },
+        NEXT: { target: 'skipping', actions: 'toNext' },
+        BACK: { target: 'skipping', actions: 'toPrevious' },
+      },
       after: { redial: { target: 'placing', actions: assign({ pending: null }) } },
     },
     wrapUp: {
-      // The dialer never moves on until an outcome is saved or the agent cancels.
+      // The dialer never moves on until an outcome is saved or the agent skips it.
       on: {
         SAVE: { target: 'saving' },
-        CANCEL_OUTCOME: {
-          target: 'releasing',
-          actions: assign(({ context }) => ({
-            running: false,
-            pending: context.wrap?.lastTry ? 'next' : 'redial',
-            pick: { afterEntryId: context.after ?? undefined },
-            message: 'No outcome saved. Press Resume to continue.',
-          })),
-        },
+        CANCEL_OUTCOME: [
+          { guard: 'running', target: 'skipping', actions: 'toNext' },
+          {
+            target: 'releasing',
+            actions: assign(({ context }) => ({
+              pending: context.interrupted || context.wrap?.lastTry ? 'next' : 'redial',
+              pick: { afterEntryId: context.after ?? undefined },
+              message: 'No outcome saved. Press Resume to continue.',
+            })),
+          },
+        ],
       },
+    },
+    skipping: {
+      invoke: { src: 'release', input: ({ context }) => context.target!.entryId, onDone: 'picking', onError: 'picking' },
     },
     releasing: {
       invoke: { src: 'release', input: ({ context }) => context.target!.entryId, onDone: 'paused', onError: 'paused' },
@@ -293,13 +305,13 @@ export const dialerMachine = setup({
           actions: assign({ pending: 'next', pick: ({ event }) => ({ afterEntryId: event.entryId }), message: 'Saved. Press Resume to continue.' }),
         },
         REDIAL: { guard: ({ context }) => !!context.target, target: 'placing', actions: assign({ running: true, pending: null }) },
-        NEXT: { target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { afterEntryId: context.target?.entryId ?? context.after ?? undefined } })) },
-        BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { beforeEntryId: (context.target?.entryId ?? context.after)! } })) },
+        NEXT: { target: 'picking', actions: 'toNext' },
+        BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: 'toPrevious' },
       },
     },
     finished: {
       entry: assign({
-        running: false, target: null,
+        running: false, interrupted: false, target: null,
         message: ({ context: { resting: n } }) => n ? `Done for now: ${n} client${n > 1 ? 's are' : ' is'} outside calling hours. Try again later.` : 'You reached the end of this list.',
       }),
       on: { START: { target: 'picking', actions: assign({ running: true, pick: ({ event }) => (event.entryId ? { startEntryId: event.entryId } : {}) }) } },

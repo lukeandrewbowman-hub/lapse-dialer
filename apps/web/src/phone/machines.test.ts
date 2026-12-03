@@ -221,10 +221,55 @@ describe('dialer machine', () => {
     expect(dialed).toEqual(['5552010001', '5552010001']);
   });
 
-  it('pauses without dialing anyone new when the agent cancels the outcome', async () => {
+  it('keeps dialing when the agent skips the outcome, or presses Next between tries', async () => {
+    const { actor, dialed } = dialer([client(1), client(2), client(3)]);
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 30 });
+    await waitFor(actor, (s) => s.matches('wrapUp'));
+    actor.send({ type: 'CANCEL_OUTCOME' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('redialing'));
+    actor.send({ type: 'NEXT' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    expect(dialed).toEqual(['5552010001', '5552010002', '5552010003']);
+  });
+
+  it('keeps dialing when Back finds nobody above', async () => {
+    const { actor, dialed, picks } = dialer([client(1), { kind: 'end', resting: 0 }, client(2)]);
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'BACK' });
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('calling'));
+    expect(picks.slice(1)).toEqual([{ beforeEntryId: 'e1' }, { afterEntryId: 'e1' }]);
+    expect(dialed).toEqual(['5552010001', '5552010002']);
+  });
+
+  it('remembers that an incoming call stopped it, until the agent pauses or it dials again', async () => {
+    const { actor } = dialer([client(1)]);
+    const interrupted = () => actor.getSnapshot().context.interrupted;
+    actor.send({ type: 'START' });
+    actor.send({ type: 'INBOUND' });
+    await waitFor(actor, (s) => s.matches('paused'));
+    expect(interrupted()).toBe(true);
+    actor.send({ type: 'RESUME' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    expect(interrupted()).toBe(false);
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('redialing'));
+    actor.send({ type: 'INBOUND' });
+    await waitFor(actor, (s) => s.matches('paused'));
+    actor.send({ type: 'PAUSE' });
+    expect(interrupted()).toBe(false);
+  });
+
+  it('stays paused when the agent paused, then cancels the outcome', async () => {
     const { actor, dialed } = dialer([client(1), client(2)]);
     actor.send({ type: 'START' });
     await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'PAUSE' });
     actor.send({ type: 'CALL_ENDED', talkSeconds: 30 });
     await waitFor(actor, (s) => s.matches('wrapUp'));
     actor.send({ type: 'CANCEL_OUTCOME' });

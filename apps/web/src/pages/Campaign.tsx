@@ -209,9 +209,9 @@ export function CampaignPage() {
   const can = {
     start: mine && phoneReady && !!entries?.length && (state.matches('idle') || state.matches('finished')),
     resume: mine && phoneReady && state.matches('paused'),
-    pause: mine && ctx.running && busy,
+    pause: mine && (ctx.interrupted || (ctx.running && busy)),
     // Mid-call, Next and Back hang up and move on.
-    move: mine && started && ((phoneReady && state.matches('paused')) || state.matches('calling')),
+    move: mine && started && ((phoneReady && state.matches('paused')) || state.matches('calling') || state.matches('redialing')),
     redial: mine && phoneReady && state.matches('paused') && !!ctx.target,
     answered: (calling && !ctx.markedAnswered) || (mine && state.matches('redialing')),
   };
@@ -263,7 +263,7 @@ export function CampaignPage() {
     : state.matches('idle') ? ['Ready', ''] : ['Working…', ''];
   const message = !mine
     ? dialingElsewhere ? `You are dialing ${dialingElsewhere.name}. Pause and finish there first.` : ''
-    : started ? ctx.message : '';
+    : ctx.interrupted ? 'Incoming call: dialing continues when it ends.' : started ? ctx.message : '';
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[300px_minmax(0,1fr)] gap-4 max-[1400px]:grid-cols-[270px_minmax(0,1fr)] max-[1400px]:gap-3">
@@ -286,7 +286,7 @@ export function CampaignPage() {
               {!busy && chosen && !chosen.dnc && <ScheduleCallback client={{ ...chosen, entryId: chosen.id }} onSaved={() => calledBack(chosen.id)} />}
               {!busy && chosen && !chosen.dnc && <button className="btn" title="Without calling" onClick={() => setOutcome(chosen)}>Set outcome</button>}
               {can.answered && <button className="btn" title="Mark answered (A)" onClick={() => send({ type: 'MARK_ANSWERED' })}>Answered</button>}
-              {calling && can.move && <button className="btn" title="Hang up and call the next client (→)" onClick={() => send({ type: 'NEXT' })}>Next</button>}
+              {busy && can.move && <button className="btn" title="Hang up and call the next client (→)" onClick={() => send({ type: 'NEXT' })}>Next</button>}
               {picked ? <button className="btn" onClick={startHere}>Call selected</button>
                 : can.redial && <button className="btn" title="Redial (R)" onClick={() => send({ type: 'REDIAL' })}>Redial</button>}
               {can.pause ? (

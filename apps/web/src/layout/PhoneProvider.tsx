@@ -122,6 +122,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
 
   // Phone events drive the dialer: a call ending, an inbound ring, the agent stepping away.
   const otherCall = useRef<Promise<string | null> | null>(null);
+  const tookCall = useRef(false);
   useEffect(() => {
     let previous = phone.getSnapshot();
     const sub = phone.subscribe((snap) => {
@@ -129,12 +130,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       previous = snap;
       if (snap.value === was.value && snap.context.status === was.context.status) return;
       if (snap.matches('ringing') && !was.matches('ringing')) {
+        tookCall.current = false;
         dialer.send({ type: 'INBOUND' });
         toast('Incoming call');
       }
       // Answered: log the call and open the caller's file.
       if (snap.matches('live') && !was.matches('live') && snap.context.direction === 'in' && snap.context.number) {
         const number = snap.context.number;
+        tookCall.current = true;
         otherCall.current = api<StartCallResult>('/calls', { method: 'POST', body: { source: 'inbound', phone: number } })
           .then((r) => (r.ok ? r.callId : null))
           .catch(() => null);
@@ -154,13 +157,29 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         otherCall.current = null;
         refresh();
       }
-      if (snap.context.status !== was.context.status && isAway(snap.context.status) && dialer.getSnapshot().context.running) {
+      // Only the agent's own choice, or a phone that can't dial. CTM also sets statuses such as Busy by itself.
+      const stepped = isAway(snap.context.status) && (!!kept.current.status || /offline|not.?ready/i.test(snap.context.status));
+      const { running, interrupted } = dialer.getSnapshot().context;
+      if (snap.context.status !== was.context.status && stepped && (running || interrupted)) {
         dialer.send({ type: 'PAUSE' });
         toast(`You set yourself ${snap.context.status.toLowerCase()}: dialing paused`);
       }
     });
     return () => sub.unsubscribe();
   }, [phone, dialer, toast, refresh, navigate, queryClient]);
+
+  // An incoming call only interrupts the dialer: once it is over, and its outcome box is closed, dialing continues.
+  const phoneReady = useSelector(phone, (s) => s.matches('ready'));
+  const interrupted = useSelector(dialer, (s) => s.matches('paused') && s.context.interrupted);
+  useEffect(() => {
+    if (!interrupted || !phoneReady || outcomeFor) return;
+    const t = setTimeout(() => {
+      // Answering opened the caller's file.
+      if (tookCall.current && campaignRef.current) void navigate({ to: '/campaigns/$id', params: { id: campaignRef.current } });
+      dialer.send({ type: 'RESUME' });
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [interrupted, phoneReady, outcomeFor, dialer, navigate]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {
@@ -241,8 +260,9 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         if (event.type === 'CTM.INCOMING' && !adapter.has('answer')) openDrawer('Press Answer here');
         if (event.type === 'CTM.START' && phone.getSnapshot().context.direction === 'in') setDrawer((d) => ({ ...d, open: false }));
         phone.send(event);
-        // Paused before CTM had started the call, when there was nothing to hang up yet.
+        // Paused or moved on before CTM had started the call, when there was nothing to hang up yet.
         const d = dialerRef.current.getSnapshot();
+        if ((event.type === 'CTM.CONNECTING' || event.type === 'CTM.START') && d.matches('movingOn')) adapter.hangup();
         if (event.type === 'CTM.CONNECTING' && d.matches('calling') && !d.context.running && phone.getSnapshot().matches('dialing')) adapter.hangup();
       });
       setCtm(adapter);
