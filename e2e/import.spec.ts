@@ -38,7 +38,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   // Ken is most urgent; his TLD file is beside the carrier's.
   await expect(page.getByTestId('queue-row')).toHaveCount(2);
   await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');
-  await expect(page.getByText('$53.50/mo')).toBeVisible();
+  await expect(page.getByText('$53.50', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show 1 quoted' }).click();
   await expect(page.getByText('$40.99')).toBeVisible();
 
@@ -50,7 +50,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await page.getByLabel('Add a note').fill('Prefers mornings');
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByText('Prefers mornings')).toBeVisible();
-  await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
+  await expect(page.getByTestId('phone-status')).toContainText('online');
   await page.screenshot({ path: 'test-results/client-file.png' });
 
   // Calls go out from the chosen number, and a click transfers to a teammate.

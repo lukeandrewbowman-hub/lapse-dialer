@@ -5,11 +5,12 @@ import { formatPhone, productLabel, timeIn, withinCallingHours, type OutcomeColo
 import { ClientDetails } from '../components/ClientDetails';
 import { Icon } from '../components/Icon';
 import { ScheduleCallback } from '../components/ScheduleCallback';
+import { Title } from '../components/Title';
 import { useTitle } from '../layout/AppLayout';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
-import { daysUntil, mmss, timeOrDate } from '../lib/format';
+import { daysUntil, initials, mmss, timeOrDate } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
 import { campaignsQuery, entriesQuery, outcomesQuery, productNamesQuery, rulesQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
@@ -101,14 +102,11 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
   return (
     <aside className="card flex min-h-0 flex-col overflow-hidden bg-white">
       <div className="border-b border-line px-4 pt-4 pb-2">
-        <div className="flex items-center gap-2">
-          <b className="text-[14.5px] font-semibold">Call queue</b>
-          <button className="ml-auto cursor-pointer font-semibold text-accent" onClick={() => setAdding(!adding)}>+ Add client</button>
-        </div>
+        <Title text="Call queue"><button className="cursor-pointer font-medium text-accent hover:underline" onClick={() => setAdding(!adding)}>+ Add client</button></Title>
         {adding && <AddClient campaignId={campaignId} onDone={() => setAdding(false)} />}
         <div className="mt-3 flex items-center gap-2">
-          <input className="field h-[34px]" placeholder="Search" aria-label="Search the queue" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-          <select className="cursor-pointer bg-transparent text-[12px] text-ink-2 outline-none" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <input className="field h-9" placeholder="Search" aria-label="Search the queue" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <select className="shrink-0 cursor-pointer gap-1 bg-transparent text-[12.5px] text-ink-2 outline-none" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="urgent">Urgent first</option><option value="list">List order</option>
           </select>
         </div>
@@ -269,13 +267,14 @@ export function CampaignPage() {
       <Queue campaignId={id} maxTries={maxTries} sort={sort} setSort={setSort} selected={selected}
         onSelect={(entryId) => (busy ? toast('Pause dialing to pick another client') : setSelected(entryId))} current={current} />
       <section className="flex min-h-0 min-w-0 flex-col gap-3.5">
-        <div className="card bg-white px-5 py-4">
+        <div className="card @container shrink-0 px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
+            {focus && <div className="hidden size-13 shrink-0 place-items-center rounded-full bg-navy text-[18px] font-semibold text-white @2xl:grid">{initials(focus.name)}</div>}
             <div className="min-w-[170px] flex-1">
-              <h2 className="truncate text-[23px] leading-7 font-semibold tracking-[-0.02em]" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
-              <div className="mt-0.5 text-[14px] text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
+              <h2 className="truncate text-[19px] leading-7 font-semibold tracking-[-0.015em]" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
+              <div className="mt-0.5 flex flex-wrap gap-x-2.5 text-[14px] whitespace-nowrap text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
                 {focus?.timezone && (
-                  <span className={`ml-2.5 whitespace-nowrap ${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
+                  <span className={`${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
                 )}
               </div>
             </div>
@@ -288,11 +287,11 @@ export function CampaignPage() {
               {picked ? <button className="btn" onClick={startHere}>Call selected</button>
                 : can.redial && <button className="btn" title="Redial (R)" onClick={() => send({ type: 'REDIAL' })}>Redial</button>}
               {can.pause ? (
-                <button className="btn h-10 px-4 text-bad" onClick={() => send({ type: 'PAUSE' })}><Icon name="pause" className="size-4" />Pause dialing</button>
+                <button className="btn h-11 rounded-xl px-5 text-bad" onClick={() => send({ type: 'PAUSE' })}><Icon name="pause" className="size-4" />Pause dialing</button>
               ) : state.matches('paused') && mine ? (
-                <button className="btn-primary h-10 px-4" disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}><Icon name="play" className="size-4" />Resume</button>
+                <button className="btn-primary h-11 rounded-xl px-5" disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}><Icon name="play" className="size-4" />Resume</button>
               ) : (
-                <button className="btn-primary h-10 px-4" disabled={!can.start} onClick={startHere}><Icon name="play" className="size-4" />Start dialing</button>
+                <button className="btn-primary h-11 rounded-xl px-5" disabled={!can.start} onClick={startHere}><Icon name="play" className="size-4" />Start dialing</button>
               )}
             </div>
           </div>

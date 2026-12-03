@@ -46,7 +46,7 @@ const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => app, path: '/callbacks', component: CallbacksPage }),
     createRoute({ getParentRoute: () => app, path: '/do-not-call', component: DoNotCallPage }),
     createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),
-    createRoute({ getParentRoute: () => app, path: '/settings', component: SettingsPage, beforeLoad: needs('admin') }),
+    createRoute({ getParentRoute: () => app, path: '/settings', component: SettingsPage }),
   ]),
   createRoute({ getParentRoute: () => root, path: '/login', component: Login }),
   createRoute({ getParentRoute: () => root, path: '/reset', component: Reset }),

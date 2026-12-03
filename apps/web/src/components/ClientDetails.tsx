@@ -1,54 +1,75 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { formatCents, productLabel, splitQuotes, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
+import { formatCents, formatPhone, productLabel, splitQuotes, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
-import { daysUntil, shortDate, timeOrDate } from '../lib/format';
-import { clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
+import { dateTime, mmss, shortDate, timeOrDate } from '../lib/format';
+import { callbacksQuery, clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
+import { Icon, type IconName } from './Icon';
+import { Title } from './Title';
 
-const Section = ({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) => (
-  <section className="min-w-0">
-    <div className="mb-2.5 flex items-baseline justify-between gap-3 border-b border-line pb-1.5"><h3 className="text-[15px] font-semibold whitespace-nowrap">{title}</h3>{aside}</div>
-    {children}
-  </section>
-);
-/** A labeled box. It keeps its place when empty, so everything is always in the same spot. */
-const Field = ({ label, value, className = '' }: { label: string; value?: string | null | false; className?: string }) => (
-  <div className={`min-w-0 ${className}`}>
-    <div className="mb-1 text-[12px] font-semibold">{label}</div>
-    <div className="h-8 truncate rounded-md border border-line px-2.5 leading-[30px]" title={value || undefined}>{value}</div>
+/** A labeled detail. It keeps its place when empty, so everything is always in the same spot. */
+const Detail = ({ icon, label, value, className = '', children }: { icon: IconName; label: string; value?: string | null | false; className?: string; children?: ReactNode }) => (
+  <div className={`min-w-0 border-t border-line py-3 ${className}`}>
+    <div className="border-l border-line pr-3 pl-5">
+      <div className="text-[12.5px] text-ink-3">{label}</div>
+      <div className="mt-1 flex h-5 items-center gap-2 text-[14px] font-medium">
+        {value && <><Icon name={icon} className="size-4" /><span className="truncate" title={value}>{value}</span>{children}</>}
+      </div>
+    </div>
   </div>
 );
 const Heads = ({ columns, names }: { columns: string; names: string[] }) => (
-  <div className={`${columns} pb-1 text-[12px] font-semibold text-ink-2`}>{names.map((n) => <span key={n} className="last:text-right">{n}</span>)}</div>
+  <div className={`${columns} h-9 items-center rounded-lg bg-canvas text-[12.5px] text-ink-2`}>{names.map((n) => <span key={n} className="truncate last:text-right">{n}</span>)}</div>
 );
-const line = 'items-center border-t border-line py-1.5';
-const price = (cents: number | null) => <b className="text-right font-semibold">{cents ? formatCents(cents) : ''}</b>;
-const saving = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_76px] gap-3';
-const listed = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_64px_88px_76px] gap-3';
+const line = 'min-h-11 items-center border-b border-line py-2 last:border-0';
+const price = (cents: number | null) => <b className="text-right font-semibold">{cents ? formatCents(cents) : '—'}</b>;
+const listed = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_92px_76px] gap-3 px-3';
+const more = 'cursor-pointer font-medium text-accent hover:underline';
 const ageOf = (dob: string) => Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 864e5));
+
+function CopyNumber({ phone }: { phone: string }) {
+  const toast = useToast();
+  return (
+    <button className="cursor-pointer text-ink-3 hover:text-ink" aria-label="Copy number" title="Copy"
+      onClick={() => navigator.clipboard.writeText(formatPhone(phone)).then(() => toast('Number copied'), () => toast("Couldn't copy"))}><Icon name="copy" className="size-4" /></button>
+  );
+}
+
+/** One thing that happened, with what is known about it underneath. */
+const Event = ({ icon, under, side, children }: { icon: IconName; under: ReactNode; side?: ReactNode; children: ReactNode }) => (
+  <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0">
+    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-canvas"><Icon name={icon} className="size-4" /></span>
+    <div className="min-w-0 flex-1">{children}<div className="mt-0.5 text-[12.5px] text-ink-3">{under}</div></div>
+    {side}
+  </div>
+);
 
 function NoteItem({ phone, note }: { phone: string; note: Note }) {
   const toast = useToast();
   const [full, setFull] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const body = full ?? note.body;
+  const long = body.length > 180 || body.split('\n').length > 2;
   const reveal = () =>
-    api<{ body: string }>(`/clients/${phone}/notes/${note.id}/reveal`, { method: 'POST', body: {} }).then((r) => setFull(r.body), (e: Error) => toast(e.message));
+    api<{ body: string }>(`/clients/${phone}/notes/${note.id}/reveal`, { method: 'POST', body: {} }).then((r) => { setFull(r.body); setOpen(true); }, (e: Error) => toast(e.message));
   return (
-    <div className="border-b border-[#e9eef5] py-1.5 last:border-0">
-      <p className="break-words whitespace-pre-wrap">{full ?? note.body}</p>
-      <small className="text-ink-3">
-        {[note.at && (note.at.length > 10 ? timeOrDate(note.at) : shortDate(note.at)), note.by].filter(Boolean).join(' · ')}
-        {note.masked && full === null && <button className="ml-2 cursor-pointer font-semibold text-accent" title="This is logged" onClick={reveal}>Show numbers</button>}
-      </small>
-    </div>
+    <Event icon="note"
+      under={<>
+        {[note.at && (note.at.length > 10 ? dateTime(note.at) : shortDate(note.at)), note.by].filter(Boolean).join(' · ')}
+        {note.masked && full === null && <button className={`ml-2 ${more}`} title="This is logged" onClick={reveal}>Show numbers</button>}
+      </>}
+      side={long && <button className="grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-canvas" aria-label={open ? 'Show less' : 'Show the whole note'} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="down" className={`size-4 ${open ? 'rotate-180' : ''}`} /></button>}>
+      <p className={`break-words whitespace-pre-wrap ${long && !open ? 'line-clamp-2' : ''}`}>{body}</p>
+    </Event>
   );
 }
 
-function Notes({ phone, notes, loading }: { phone: string; notes: Note[]; loading: boolean }) {
+function AddNote({ phone }: { phone: string }) {
   const client = useQueryClient();
   const toast = useToast();
-  const [all, setAll] = useState(false);
   const add = useMutation({
     mutationFn: (body: string) => api(`/clients/${phone}/notes`, { method: 'POST', body: { body } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['client', phone] }),
@@ -61,15 +82,42 @@ function Notes({ phone, notes, loading }: { phone: string; notes: Note[]; loadin
     if (body) add.mutate(body, { onSuccess: () => form.reset() });
   }
   return (
-    <>
-      <form onSubmit={submit} className="mb-1.5 flex gap-2">
-        <input className="field h-8" name="note" placeholder="Add a note" aria-label="Add a note" autoComplete="off" />
-        <button className="btn h-8" disabled={add.isPending}>Add note</button>
-      </form>
-      {!notes.length && <p className="text-ink-3">{loading ? 'Loading…' : 'No notes.'}</p>}
-      {(all ? notes : notes.slice(0, 4)).map((n) => <NoteItem key={n.id} phone={phone} note={n} />)}
-      {notes.length > 4 && <button className="mt-1.5 cursor-pointer font-semibold text-accent" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${notes.length - 4} more`}</button>}
-    </>
+    <form onSubmit={submit} className="my-2.5 flex gap-2.5">
+      <input className="field h-10" name="note" placeholder="Add a note about this client…" aria-label="Add a note" autoComplete="off" />
+      <button className="btn-primary h-10 px-5" disabled={add.isPending}>Add note</button>
+    </form>
+  );
+}
+
+const FEW = 4;
+const TABS = ['Notes', 'Calls', 'Callbacks'] as const;
+
+function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; loading: boolean }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Notes');
+  const [all, setAll] = useState(false);
+  const callbacks = (useQuery(callbacksQuery).data ?? []).filter((c) => c.phone === file.phone);
+  const rows = { Notes: notes, Calls: file.calls, Callbacks: callbacks }[tab];
+  const some = <T,>(list: T[]) => (all ? list : list.slice(0, FEW));
+  return (
+    <section className="card shrink-0 px-5 py-4">
+      <Title icon="history" text="Activity & call history">
+        {rows.length > FEW && <button className={more} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `View all ${rows.length}`}</button>}
+      </Title>
+      <div role="tablist" className="mt-1.5 flex border-b border-line">
+        {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className="tab" onClick={() => { setTab(t); setAll(false); }}>{t}</button>)}
+      </div>
+      {tab === 'Notes' && <AddNote phone={file.phone} />}
+      {!rows.length && <p className="py-2 text-ink-3">{tab === 'Notes' && loading ? 'Loading…' : { Notes: 'No notes.', Calls: 'No calls yet.', Callbacks: 'No callbacks waiting.' }[tab]}</p>}
+      {tab === 'Notes' && some(notes).map((n) => <NoteItem key={n.id} phone={file.phone} note={n} />)}
+      {tab === 'Calls' && some(file.calls).map((c) => (
+        <Event key={c.id} icon={c.direction} under={[dateTime(c.at), c.by].filter(Boolean).join(' · ')} side={!!c.talkSeconds && <span className="font-mono text-ink-2">{mmss(c.talkSeconds)}</span>}>
+          {c.outcome ?? (c.talkSeconds ? 'Talked' : 'Not connected')}
+        </Event>
+      ))}
+      {tab === 'Callbacks' && some(callbacks).map((c) => (
+        <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
+      ))}
+    </section>
   );
 }
 
@@ -92,13 +140,9 @@ function ProductName({ code, names }: { code: string; names: Record<string, stri
         onBlur={(e) => save(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(false); }} />
     );
   }
-  if (!admin || !code) return <b className="block truncate" title={code}>{label}</b>;
-  return <button className="block max-w-full cursor-pointer truncate text-left font-bold hover:underline" title={`${code}: click to rename`} onClick={() => setEditing(true)}>{label}</button>;
+  if (!admin || !code) return <span className="block truncate font-medium" title={code}>{label}</span>;
+  return <button className="block max-w-full cursor-pointer truncate text-left font-medium hover:underline" title={`${code}: click to rename`} onClick={() => setEditing(true)}>{label}</button>;
 }
-
-/** The carrier gives a lapse date only once a policy has lapsed or is set to. Until then we know what it is paid to. */
-const standing = (p: ClientFile['policies'][number]) =>
-  p.paymentStatus ? p.paymentStatus : p.paidTo ? `Paid to ${shortDate(p.paidTo)}` : p.lapseDate ? `${daysUntil(p.lapseDate) < 0 ? 'Lapsed' : 'Lapses'} ${shortDate(p.lapseDate)}` : '';
 
 function Policy({ p, names }: { p: TldPolicy; names: Record<string, string> }) {
   const extra = p.extra.filter(([k, v]) => !/^mode$/i.test(k) || !/month/i.test(v)).map(([k, v]) => `${k} ${/^\d{4}-\d\d-\d\d$/.test(v) ? shortDate(v) : v}`);
@@ -106,8 +150,8 @@ function Policy({ p, names }: { p: TldPolicy; names: Record<string, string> }) {
     <div data-testid="tld-policy" className={`${listed} ${line}`}>
       <span className="min-w-0"><ProductName code={p.code} names={names} />{extra.length > 0 && <small className="block text-[12px] text-ink-2">{extra.join(' · ')}</small>}</span>
       <span className="truncate capitalize">{p.carrier.toLowerCase()}</span>
-      <span>{p.faceCents ? formatCents(p.faceCents).replace('.00', '') : ''}</span>
-      <span className="whitespace-nowrap">{p.sold && shortDate(p.sold)}</span>
+      <span>{p.faceCents ? formatCents(p.faceCents).replace('.00', '') : '—'}</span>
+      <span className="whitespace-nowrap">{p.sold ? shortDate(p.sold) : '—'}</span>
       {price(p.premiumCents)}
     </div>
   );
@@ -124,57 +168,47 @@ export function ClientDetails({ phone }: { phone: string }) {
   const t = tld?.client;
   // TLD is the system of record, so its details win.
   const place = t?.city || t?.state ? t : c;
-  const email = t?.email || c?.email;
-  const address = t?.address || c?.address;
-  const payment = file.policies.find((p) => p.lastPayment);
   const last = file.calls[0];
   const notes = [...file.notes, ...(tld?.notes ?? [])].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
-  const { active, quoted } = splitQuotes(tld?.policies ?? [], file.policies, names);
+  // Someone TLD doesn't have still shows what the carrier's file says.
+  const fromFile = [...new Map(file.policies.map((p) => [`${p.code} ${p.kind}`, p])).values()]
+    .map((p): TldPolicy => ({ code: p.code ?? p.kind ?? '', carrier: '', premiumCents: p.premiumCents, faceCents: null, sold: '', quoted: false, extra: [] }));
+  const { active, quoted } = splitQuotes(tld?.policies ?? fromFile, file.policies, names);
   const total = active.reduce((sum, p) => sum + (p.premiumCents ?? 0), 0);
   const lookup = tldResult.isPending ? 'Looking up TLD…' : tldResult.data?.state === 'missing' ? "This number isn't in TLD." : tldResult.error?.message;
   return (
-    <div className="card @container min-h-0 overflow-auto bg-white px-5 py-4">
-      <Section title="Contact" aside={
-        <span className="truncate text-ink-3">
-          {file.dnc && <b className="text-bad">Do not call</b>} {lookup ?? (t?.name && t.name !== c?.name && `${t.name} in TLD`)}
-        </span>}>
-        <div className="grid grid-cols-3 gap-x-4 gap-y-2.5 @3xl:grid-cols-6">
-          <Field label="Date of birth" value={t?.dob && `${shortDate(t.dob)} (${ageOf(t.dob)})`} />
-          <Field label="Email" value={email} className="col-span-2" />
-          <Field label="Address" value={address} className="col-span-2" />
-          <Field label="City" value={place?.city} />
-          <Field label="State" value={place?.state} />
-          <Field label="Zip code" value={place?.zip} />
-          <Field label="County" value={t?.county?.replace(/ county$/i, '')} />
-          <Field label="Last call" value={last && [timeOrDate(last.at), last.outcome ?? (last.talkSeconds ? null : 'Not connected'), last.by].filter(Boolean).join(' · ')} className="col-span-3" />
+    <div className="@container -m-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto p-1">
+      <section className="card shrink-0 px-5 pt-4 pb-1">
+        <Title text="Contact information">
+          <span className="truncate text-ink-3">
+            {file.dnc && <b className="text-bad">Do not call</b>} {lookup ?? (t?.name && t.name !== c?.name && `${t.name} in TLD`)}
+          </span>
+        </Title>
+        {/* Shifted left so the first column's divider is cut off, however many columns fit. */}
+        <div className="mt-2.5 overflow-hidden">
+          <div className="-ml-[21px] grid grid-cols-2 @lg:grid-cols-3 @2xl:grid-cols-[3fr_3fr_2.2fr_2.4fr]">
+            <Detail icon="phone" label="Phone" value={formatPhone(phone)} className="hidden @2xl:block"><CopyNumber phone={phone} /></Detail>
+            <Detail icon="calendar" label="Date of birth" value={t?.dob && `${shortDate(t.dob)} (${ageOf(t.dob)})`} />
+            <Detail icon="mail" label="Email" value={t?.email || c?.email} className="@2xl:col-span-2" />
+            <Detail icon="pin" label="Address" value={t?.address || c?.address} />
+            <Detail icon="pin" label="City, state, zip" value={[place?.city, [place?.state, place?.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')} />
+            <Detail icon="building" label="County" value={t?.county?.replace(/ county$/i, '')} />
+            <Detail icon="clock" label="Last call" value={last && [timeOrDate(last.at), last.outcome ?? (last.talkSeconds ? null : 'Not connected'), last.by].filter(Boolean).join(' · ')} />
+          </div>
         </div>
-      </Section>
-      {/* Notes go underneath when there isn't room beside the policies. */}
-      <div className="mt-5 grid gap-x-7 gap-y-5 @4xl:grid-cols-[3fr_2fr]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {file.policies.length > 0 && (
-            <Section title="Needs saving" aside={payment?.lastPayment && <span className="text-ink-2">Last payment {shortDate(payment.lastPayment)}</span>}>
-              <Heads columns={saving} names={['Policy', 'Status', 'Monthly']} />
-              {file.policies.map((p) => (
-                <div key={p.id} className={`${saving} ${line}`}><b className="truncate">{productLabel(p.code, names, p.kind)}</b><span>{standing(p)}</span>{price(p.premiumCents)}</div>
-              ))}
-            </Section>
-          )}
-          {tld && (
-            <Section title="All policies" aside={active.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
-              {active.length ? <Heads columns={listed} names={['Policy', 'Carrier', 'Face', 'Sold', 'Monthly']} /> : <p className="text-ink-3">No sold policies in TLD.</p>}
-              {active.map((p, i) => <Policy key={i} p={p} names={names} />)}
-              {quoted.length > 0 && (
-                <button className="mt-1 cursor-pointer font-semibold text-accent" aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>
-                  {showQuoted ? 'Hide quoted' : `Show ${quoted.length} quoted`}
-                </button>
-              )}
-              {showQuoted && <div className="opacity-65">{quoted.map((p, i) => <Policy key={i} p={p} names={names} />)}</div>}
-            </Section>
-          )}
-        </div>
-        <Section title="Notes"><Notes phone={phone} notes={notes} loading={tldResult.isPending} /></Section>
-      </div>
+      </section>
+      {(tld || (!tldResult.isPending && fromFile.length > 0)) && (
+        <section className="card shrink-0 px-5 pt-4 pb-2">
+          <Title icon="shield" text="Insurance policies">{active.length > 0 && <span>Total monthly premium: <b className="ml-1 text-[17px] font-semibold">{formatCents(total)}</b></span>}</Title>
+          <div className="mt-2.5">
+            {active.length ? <Heads columns={listed} names={['Policy', 'Carrier', 'Face amount', 'Date sold', 'Monthly']} /> : <p className="pb-2 text-ink-3">No sold policies in TLD.</p>}
+            {active.map((p, i) => <Policy key={i} p={p} names={names} />)}
+            {showQuoted && <div className="border-t border-line opacity-65">{quoted.map((p, i) => <Policy key={i} p={p} names={names} />)}</div>}
+          </div>
+          {quoted.length > 0 && <button className={`mb-2 px-3 ${more}`} aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>{showQuoted ? 'Hide quoted' : `Show ${quoted.length} quoted`}</button>}
+        </section>
+      )}
+      <History file={file} notes={notes} loading={tldResult.isPending} />
     </div>
   );
 }

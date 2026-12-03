@@ -5,6 +5,7 @@ import {
   byUrgency, cleanRows, guessCarrier, IMPORT_FIELD_KEYS, matchColumns,
   type FindPhonesBody, type FindPhonesResult, type ImportBody, type ImportResult, type ImportRow, type Mapping, type MatchBody, type MatchResult, type Table,
 } from '@npd/shared';
+import { Icon } from '../components/Icon';
 import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
@@ -122,7 +123,8 @@ export function ImportPage() {
       className="card flex h-full cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-[#c5d3e4] bg-white text-center hover:border-navy">
       <input type="file" className="sr-only" aria-label="Carrier file" accept=".csv,.xlsx,.xls,.xlsm,.txt" disabled={run.isPending}
         onChange={(e) => { open(e.target.files?.[0]); e.target.value = ''; }} />
-      <b className="text-[15px]">{run.isPending ? step : 'Drop a file here, or click to choose'}</b>
+      <span className="mb-2 grid size-16 place-items-center rounded-full bg-canvas"><Icon name="upload" className="size-7" /></span>
+      <b className="text-[17px] font-semibold">{run.isPending ? step : 'Drop a file here, or click to choose'}</b>
       <span className="text-ink-2">{run.isPending ? 'Keep this page open' : 'Lapse lists and commission statements. The campaign is made for you, and missing phone numbers come from TLD.'}</span>
     </label>
   );

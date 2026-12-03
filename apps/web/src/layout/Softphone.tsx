@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useParams } from '@tanstack/react-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
+import { Title } from '../components/Title';
 import { initials, mmss } from '../lib/format';
 import { clientQuery, directoryQuery, statsQuery } from '../lib/queries';
 import { isAway, type ParkedCall } from '../phone/ctm';
@@ -23,6 +25,7 @@ function useSeconds(since: number | null) {
 function StatusMenu() {
   const { ctm, openDrawer, setStatus } = usePhone();
   const status = usePhoneState((s) => s.context.status);
+  const started = usePhoneState((s) => !(s.matches('starting') || s.matches('denied')));
   const [open, setOpen] = useState(false);
   const toast = useToast();
   const list = ctm?.statusList() ?? [];
@@ -30,11 +33,11 @@ function StatusMenu() {
   return (
     <div className="relative">
       <button
-        className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-canvas px-2.5 text-[12px] font-semibold capitalize"
+        className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-canvas px-3 text-[12px] font-semibold capitalize" data-testid="phone-status"
         onClick={() => (list.length && ctm?.has('setStatus') ? setOpen(!open) : openDrawer('Change your status at the top of this panel'))}
       >
-        <i className={`size-[7px] rounded-full ${away ? 'bg-[#c97a12]' : 'bg-good'}`} />
-        {status || 'Ready'}
+        <i className={`size-[7px] rounded-full ${!started ? 'bg-ink-3' : away ? 'bg-[#c97a12]' : 'bg-good'}`} />
+        {started ? status || 'Ready' : 'Not ready'}
       </button>
       {open && (
         <div className="absolute top-8 right-0 z-20 flex min-w-[170px] flex-col rounded-[10px] bg-white p-1 shadow-pop">
@@ -59,14 +62,16 @@ function CallFrom() {
   const { data, error } = useQuery(directoryQuery);
   if (error) return <p className="text-[12px] text-ink-3">{error.message}</p>;
   if (!data?.numbers.length) return null;
+  const picked = data.numbers.find((n) => n.id === callerId);
+  const label = (n: typeof data.numbers[number]) => [n.name, formatPhone(n.number)].filter(Boolean).join(' · ');
   return (
-    <label className="flex items-center gap-2 text-[12px] text-ink-3">Call from
-      <select className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-right font-medium text-ink-2 outline-none" value={data.numbers.some((n) => n.id === callerId) ? callerId : ''}
-        onChange={(e) => setCallerId(e.target.value)}>
-        <option value="">CTM default</option>
-        {data.numbers.map((n) => <option key={n.id} value={n.id}>{[n.name, formatPhone(n.number)].filter(Boolean).join(' · ')}</option>)}
+    <div className="relative flex h-7 items-center gap-2 rounded-lg text-[12.5px] text-ink-3">
+      Call from<span className="min-w-0 flex-1 truncate text-right font-medium text-ink">{picked ? label(picked) : 'CTM default'}</span><Icon name="down" className="size-3.5" />
+      <select aria-label="Call from" className="menu-over" value={picked?.id ?? ''} onChange={(e) => setCallerId(e.target.value)}>
+        <option value="" className="text-ink">CTM default</option>
+        {data.numbers.map((n) => <option key={n.id} value={n.id} className="text-ink">{label(n)}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
@@ -75,10 +80,10 @@ const spent = (seconds: number) => (seconds < 3600 ? `${Math.floor(seconds / 60)
 function Today() {
   const s = useQuery(statsQuery).data;
   const tile = (value: string | number, label: string) => (
-    <div className="py-2 text-center"><b className="block font-mono text-[17px] font-semibold tracking-[-0.01em]">{value}</b><span className="text-[11.5px] text-ink-3">{label}</span></div>
+    <div className="text-center"><b className="block font-mono text-[18px] leading-6 font-semibold tracking-[-0.01em]">{value}</b><span className="text-[12.5px] text-ink-2">{label}</span></div>
   );
   return (
-    <div className="grid grid-cols-3 border-b border-line" data-testid="phone-today" title="Today">
+    <div className="mx-4 mt-3 grid grid-cols-3 divide-x divide-line border-b border-line pb-4" data-testid="phone-today" title="Today">
       {tile(s?.dials ?? 0, 'Outbound')}{tile(s?.inbound ?? 0, 'Inbound')}{tile(spent(s?.talkSeconds ?? 0), 'Talk time')}
     </div>
   );
@@ -88,6 +93,8 @@ function DialPad() {
   const { callNumber, ctm, dialer, openDrawer } = usePhone();
   const ready = usePhoneState((s) => s.matches('ready'));
   const [value, setValue] = useState('');
+  /** With nothing typed, Call rings the client on screen. */
+  const shown = normalizePhone(useParams({ strict: false }).phone ?? '');
   const [panel, setPanel] = useState<'' | 'keypad' | 'parked'>('');
   const parked = useQuery({ queryKey: ['parked'], queryFn: () => ctm!.parked(), enabled: !!ctm && ready, refetchInterval: 30_000, retry: false });
   const toast = useToast();
@@ -102,21 +109,21 @@ function DialPad() {
     setPanel(panel === name ? '' : name);
   };
   const tab = (name: 'keypad' | 'parked', label: string) => (
-    <button className={`btn h-9 ${panel === name ? 'bg-navy text-white hover:bg-navy-hi' : ''}`} aria-expanded={panel === name} onClick={() => toggle(name)}><Icon name={name === 'keypad' ? 'keypad' : 'park'} className="size-4" />{label}</button>
+    <button className={`btn h-11 shadow-none ${panel === name ? 'bg-navy text-white hover:bg-navy-hi' : 'bg-canvas hover:bg-tint'}`} aria-expanded={panel === name} onClick={() => toggle(name)}><Icon name={name === 'keypad' ? 'keypad' : 'park'} className="size-4" />{label}</button>
   );
   const go = () => {
-    const number = normalizePhone(value);
+    const number = value ? normalizePhone(value) : shown;
     if (!number) return toast('Enter a 10-digit number');
     void callNumber(number).then(() => setValue(''));
   };
   return (
     <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-center gap-2 rounded-[10px] bg-canvas px-3">
-        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[17px] outline-none" inputMode="tel" placeholder="Enter a number" aria-label="Number to call"
+      <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-accent">
+        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none" inputMode="tel" placeholder={shown ? formatPhone(shown) : 'Enter a number'} aria-label="Number to call"
           value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }} />
-        <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" onClick={() => setValue(value.slice(0, -1))}>⌫</button>
+        {value && <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" onClick={() => setValue(value.slice(0, -1))}>⌫</button>}
       </div>
-      <button className="btn-good h-11" onClick={go}><Icon name="phone" className="size-4" />Call</button>
+      <button className="btn-primary h-12 rounded-xl text-[15px]" onClick={go}><Icon name="phone" />Call</button>
       <div className="grid grid-cols-2 gap-2">
         {tab('keypad', 'Keypad')}
         {tab('parked', parked.data?.length ? `Parked (${parked.data.length})` : 'Parked')}
@@ -158,8 +165,32 @@ function Line() {
   const { direction, ringId } = usePhoneState((s) => s.context);
   const { data } = useQuery({ queryKey: ['line', ringId], queryFn: () => ctm!.dialedNumber(ringId!), enabled: !!ctm && direction === 'in' && !!ringId, staleTime: Infinity });
   if (direction !== 'in' || !data) return null;
-  return <span className="rounded-full bg-tint px-3 py-1 text-[12.5px] font-semibold text-navy" data-testid="line">{lineName(data)}</span>;
+  return <span className="text-[13px] text-ink-2" data-testid="line">{lineName(data)}</span>;
 }
+
+/** Who is on the phone, the same while ringing and talking. */
+const Caller = ({ name, number, pulse, children }: { name: string; number: string; pulse: boolean; children: ReactNode }) => (
+  <div className="flex flex-col items-center text-center">
+    <div className="relative my-4 grid size-24 place-items-center rounded-full bg-navy text-[30px] font-semibold text-white ring-8 ring-tint">
+      {pulse && <i className="absolute inset-0 animate-ping rounded-full bg-navy/15 [animation-duration:1.8s]" />}{initials(name)}
+    </div>
+    <b className="mt-1 max-w-full truncate text-[20px] leading-7 font-semibold tracking-[-0.015em]">{name}</b>
+    {number && <span className="text-ink-2">{number}</span>}
+    <Line />
+    {children}
+  </div>
+);
+
+/** A round button with its name underneath. */
+function Round({ icon, label, look = 'bg-canvas text-ink group-hover:bg-tint', turned, big, ...props }: { icon: IconName; label: string; look?: string; turned?: boolean; big?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button className="group flex cursor-pointer flex-col items-center gap-1.5 text-[12.5px] text-ink-2 disabled:cursor-default disabled:opacity-40" {...props}>
+      <span className={`grid place-items-center rounded-full transition ${big ? 'size-16' : 'size-13'} ${look}`}><Icon name={icon} className={`${big ? 'size-7' : 'size-5'} ${turned ? 'rotate-[135deg]' : ''}`} /></span>{label}
+    </button>
+  );
+}
+const RED = 'bg-bad text-white group-hover:bg-[#b02c2c]';
+const PRESSED = 'bg-navy text-white';
 
 function OnCall() {
   const { phone, ctm, openDrawer } = usePhone();
@@ -202,14 +233,11 @@ function OnCall() {
 
   if (state === 'ringing') {
     return (
-      <div className="flex flex-col items-center gap-3 p-5">
-        <Line />
-        <div className="grid size-16 place-items-center rounded-full bg-linear-to-br from-navy-hi to-navy text-[19px] font-semibold text-white">{initials(name)}</div>
-        <b className="text-[17px] font-semibold tracking-[-0.01em]">{name}</b>
-        <span className="text-ink-2">{shown && `${shown} · `}Incoming call…</span>
-        <div className="grid w-full grid-cols-2 gap-2">
-          <button className="btn-bad h-11" onClick={() => phone.send({ type: 'DECLINE' })}>Decline</button>
-          <button className="btn-good h-11" onClick={() => (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))}>Answer</button>
+      <div className="px-4 pb-6">
+        <Caller name={name} number={shown} pulse><span className="mt-1.5 font-medium text-accent">Incoming call…</span></Caller>
+        <div className="mt-6 flex justify-center gap-16">
+          <Round big turned icon="phone" label="Decline" look={RED} onClick={() => phone.send({ type: 'DECLINE' })} />
+          <Round big icon="phone" label="Answer" look="bg-good text-white group-hover:bg-[#0f7041]" onClick={() => void (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))} />
         </div>
       </div>
     );
@@ -228,25 +256,21 @@ function OnCall() {
     setPanel('');
     setNumber('');
   };
-  const control = 'flex h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-[12px] font-medium shadow-[0_0_0_1px_var(--color-line)] transition disabled:cursor-default disabled:opacity-40';
-  const look = (pressed = false) => `${control} ${pressed ? 'bg-navy text-white hover:bg-navy-hi' : 'bg-white hover:bg-canvas'}`;
-  const icon = (name: IconName) => <Icon name={name} className="size-5" />;
   return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex flex-col items-center gap-1 py-1">
-        <Line />
-        <div className="grid size-16 place-items-center rounded-full bg-linear-to-br from-navy-hi to-navy text-[19px] font-semibold text-white">{initials(name)}</div>
-        <b className="mt-1 text-[17px] font-semibold tracking-[-0.01em]">{name}</b>
-        {shown && <span className="font-mono text-ink-2">{shown}</span>}
-        <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <button className={look(c.muted)} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{icon('mic')}{c.muted ? 'Unmute' : 'Mute'}</button>
-        <button className={look(c.held)} disabled={!live || resuming} onClick={hold}>{icon(c.held ? 'play' : 'pause')}{c.held ? 'Resume' : 'Hold'}</button>
-        <button className={look()} onClick={() => openDrawer('Use the keypad here to press menu options')}>{icon('keypad')}Keypad</button>
-        <button className={look(panel === 'transfer')} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')}>{icon('transfer')}Transfer</button>
-        <button className={look(panel === 'add')} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')}>{icon('plus')}Add call</button>
-        <button className={look()} disabled={!live || parking} onClick={park}>{icon('park')}Park</button>
+    <div className="flex flex-col gap-4 px-4 pb-5">
+      <Caller name={name} number={shown} pulse={!live}>
+        <span className="mt-1.5 flex flex-col" data-testid="call-state">
+          {live && <b className="font-mono text-[18px] font-semibold text-accent">{mmss(seconds)}</b>}
+          <span className="text-[12.5px] text-ink-3">{live ? (c.held ? 'On hold' : 'Connected') : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
+        </span>
+      </Caller>
+      <div className="grid grid-cols-3 gap-y-4">
+        <Round icon="mic" label={c.muted ? 'Unmute' : 'Mute'} look={c.muted ? PRESSED : undefined} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })} />
+        <Round icon="keypad" label="Keypad" onClick={() => openDrawer('Use the keypad here to press menu options')} />
+        <Round icon={c.held ? 'play' : 'pause'} label={c.held ? 'Resume' : 'Hold'} look={c.held ? PRESSED : undefined} disabled={!live || resuming} onClick={hold} />
+        <Round icon="plus" label="Add call" look={panel === 'add' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')} />
+        <Round icon="transfer" label="Transfer" look={panel === 'transfer' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')} />
+        <Round icon="park" label="Park" disabled={!live || parking} onClick={park} />
       </div>
       {panel && (
         <>
@@ -267,7 +291,7 @@ function OnCall() {
         )}
         </>
       )}
-      <button className="btn-bad h-11" onClick={() => run(ctm?.hangup(), 'Hang up here')}>Hang up</button>
+      <div className="sticky bottom-0 -mb-5 grid place-items-center bg-white pt-1 pb-4"><Round big turned icon="phone" label="Hang up" look={RED} onClick={() => run(ctm?.hangup(), 'Hang up here')} /></div>
     </div>
   );
 }
@@ -275,13 +299,9 @@ function OnCall() {
 export function Softphone() {
   const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   return (
-    <section className="card bg-white" aria-label="Phone">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <b className="text-[14.5px] font-semibold">Phone</b>
-        <StatusMenu />
-      </div>
-      <Today />
-      {idle ? <DialPad /> : <OnCall />}
+    <section className="card max-h-full shrink-0 overflow-y-auto" aria-label="Phone">
+      <div className="px-5 pt-4"><Title icon="phone" text="Phone"><StatusMenu /></Title></div>
+      {idle ? <><Today /><DialPad /></> : <OnCall />}
     </section>
   );
 }

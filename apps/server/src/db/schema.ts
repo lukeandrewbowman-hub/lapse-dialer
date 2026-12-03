@@ -27,6 +27,8 @@ export const users = pgTable('users', {
   ctmUserId: text(),
   /** Calls to each client before moving on. Empty means whatever the campaign says. */
   maxTries: integer(),
+  /** Seconds before an unanswered call's outcome saves itself. Empty means the team's. */
+  outcomeAutoSaveSeconds: integer(),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

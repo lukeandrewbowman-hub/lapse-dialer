@@ -5,6 +5,7 @@ import { usePhone } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { CallbackTime, useCallbackTime } from './CallbackTime';
+import { Icon } from './Icon';
 
 interface Who {
   entryId?: string;
@@ -44,7 +45,7 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
   }
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]">
-      <form role="dialog" aria-label="Schedule callback" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && close()}
+      <form role="dialog" aria-label="Schedule callback" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !(e.target instanceof HTMLOptionElement) && close()}
         className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-pop">
         <div className="text-[16px] font-semibold">Schedule callback</div>
         {client ? <div className="text-ink-2">{[client.name, formatPhone(client.phone)].filter(Boolean).join(' · ')}</div> : (
@@ -70,11 +71,11 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
 }
 
 /** A button that schedules a callback for this client, or for anyone when none is given. */
-export function ScheduleCallback({ client, onSaved }: { client?: Who; onSaved?: () => void }) {
+export function ScheduleCallback({ client, onSaved, className = 'btn' }: { client?: Who; onSaved?: () => void; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn" onClick={() => setOpen(true)}>Schedule callback</button>
+      <button className={className} onClick={() => setOpen(true)}><Icon name="calendar" />Schedule callback</button>
       {open && <Form client={client} onSaved={onSaved} close={() => setOpen(false)} />}
     </>
   );

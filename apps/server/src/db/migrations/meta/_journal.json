@@ -50,6 +50,13 @@
       "when": 1796330000000,
       "tag": "0006_own_tries",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796340000000,
+      "tag": "0007_own_outcome_timer",
+      "breakpoints": true
     }
   ]
 }

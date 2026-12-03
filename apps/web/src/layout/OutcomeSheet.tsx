@@ -1,5 +1,5 @@
 /** Asks for an outcome after a dialer call, or sets one from the list without a call. With no answer it saves itself after 30 seconds unless touched. */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { formatPhone, type CallState, type OutcomeResult } from '@npd/shared';
 import { CallbackTime, useCallbackTime } from '../components/CallbackTime';
@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { mmss } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
 import { outcomesQuery, rulesQuery } from '../lib/queries';
+import { meQuery } from '../lib/session';
 import { useToast } from './toast';
 import { useDialerState, usePhone, type Listed } from './PhoneProvider';
 
@@ -25,7 +26,7 @@ export function OutcomeSheet() {
   const saving = dialerSaving || listSaving;
   const outcomes = useQuery(outcomesQuery).data ?? [];
   const rules = useQuery(rulesQuery).data;
-  const autoSave = rules?.outcomeAutoSaveSeconds ?? 30;
+  const autoSave = useSuspenseQuery(meQuery).data?.outcomeAutoSaveSeconds ?? rules?.outcomeAutoSaveSeconds ?? 30;
   const answered = !!wrap?.answered || markedAnswered;
   const noAnswer = outcomes.find((o) => o.autoSave);
 
@@ -123,6 +124,7 @@ export function OutcomeSheet() {
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]" onPointerDown={touch}>
       <div role="dialog" aria-label={listed ? 'Set outcome' : 'How did the call go?'} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-pop"
         onKeyDown={(e) => {
+          if (e.target instanceof HTMLOptionElement) return; // choosing from a menu
           if (e.key === 'Escape') return cancel();
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();

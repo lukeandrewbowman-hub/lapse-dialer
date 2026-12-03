@@ -70,7 +70,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.screenshot({ path: 'test-results/outcomes.png' });
   await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);
-  await page.getByRole('tab', { name: 'Calling rules' }).click();
+  await page.getByRole('tab', { name: 'Team rules' }).click();
   await page.getByLabel('Grace days').fill('30');
   await page.screenshot({ path: 'test-results/rules.png' });
   await page.getByRole('button', { name: 'Save' }).click();

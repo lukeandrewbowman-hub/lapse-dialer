@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Dashboard } from '@npd/shared';
+import { Title } from '../components/Title';
 import { useTitle } from '../layout/AppLayout';
 import { ago, mmss } from '../lib/format';
 import { dashboardQuery } from '../lib/queries';
@@ -26,7 +27,7 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
   const most = Math.max(1, ...days.map((d) => d.dials));
   return (
     <div className="card bg-white px-4 pt-3 pb-2.5">
-      <div className="mb-2 flex items-baseline gap-2"><h2 className="font-semibold">Team dials, last 14 days</h2><span className="text-ink-3">Click a day to see it</span></div>
+      <div className="mb-2"><Title icon="chart" text="Team dials, last 14 days"><span className="text-ink-3">Click a day to see it</span></Title></div>
       <div className="grid grid-cols-14 border-b border-line">
         {days.map((d) => (
           <button key={d.day} aria-label={`${dayName(d.day)}: ${d.dials} dials`} aria-pressed={d.day === day} onClick={() => onPick(d.day)}
