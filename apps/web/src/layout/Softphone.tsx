@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { initials, mmss } from '../lib/format';
+import { clientQuery, directoryQuery } from '../lib/queries';
 import { isAway } from '../phone/ctm';
 import { useToast } from './toast';
 import { useDialerState, usePhone, usePhoneState } from './PhoneProvider';
@@ -51,6 +53,22 @@ function StatusMenu() {
   );
 }
 
+function CallFrom() {
+  const { callerId, setCallerId } = usePhone();
+  const { data, error } = useQuery(directoryQuery);
+  if (error) return <p className="text-[12px] text-ink-3">{error.message}</p>;
+  if (!data?.numbers.length) return null;
+  return (
+    <label className="flex items-center gap-2 text-[12px] text-ink-3">Call from
+      <select className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-right font-medium text-ink-2 outline-none" value={data.numbers.some((n) => n.id === callerId) ? callerId : ''}
+        onChange={(e) => setCallerId(e.target.value)}>
+        <option value="">CTM default</option>
+        {data.numbers.map((n) => <option key={n.id} value={n.id}>{[n.name, formatPhone(n.number)].filter(Boolean).join(' · ')}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function DialPad() {
   const { callNumber } = usePhone();
   const [value, setValue] = useState('');
@@ -75,6 +93,7 @@ function DialPad() {
         ))}
       </div>
       <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={go}>Call</button>
+      <CallFrom />
     </div>
   );
 }
@@ -89,8 +108,10 @@ function OnCall() {
   const [panel, setPanel] = useState<'' | 'transfer' | 'add'>('');
   const [number, setNumber] = useState('');
   const live = state === 'live';
-  const name = target?.name ?? (c.number ? formatPhone(c.number) : 'Unknown caller');
-  const shown = target ? formatPhone(target.phone) : c.number && target ? formatPhone(c.number) : '';
+  const known = useQuery(clientQuery(target ? '' : c.number)).data?.client?.name;
+  const agents = useQuery(directoryQuery).data?.agents ?? [];
+  const name = target?.name ?? known ?? (c.number ? formatPhone(c.number) : 'Unknown caller');
+  const shown = target ? formatPhone(target.phone) : known ? formatPhone(c.number) : '';
   const run = (ok: boolean | undefined, why: string) => ok || openDrawer(why);
 
   if (state === 'ringing') {
@@ -98,7 +119,7 @@ function OnCall() {
       <div className="flex flex-col items-center gap-3 p-5">
         <div className="grid size-14 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
         <b className="text-[15px]">{name}</b>
-        <span className="text-ink-2">Incoming call…</span>
+        <span className="text-ink-2">{shown && `${shown} · `}Incoming call…</span>
         <div className="grid w-full grid-cols-2 gap-2">
           <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => run(ctm?.hangup(), 'Decline here')}>Decline</button>
           <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => run(ctm?.answer(c.ringId), 'Press Answer here')}>Answer</button>
@@ -106,9 +127,16 @@ function OnCall() {
       </div>
     );
   }
+  const typed = number.trim().toLowerCase();
+  const team = agents.filter((a) => !typed || a.name.toLowerCase().includes(typed) || a.email.toLowerCase().includes(typed));
+  const moveTo = (agent: { id: string; name: string }) => {
+    if (run(panel === 'add' ? ctm?.addAgent(agent.id) : ctm?.transferToAgent(agent.id), 'Transfer here')) toast(`${panel === 'add' ? 'Adding' : 'Transferring to'} ${agent.name}`);
+    setPanel('');
+    setNumber('');
+  };
   const move = () => {
     const n = normalizePhone(number);
-    if (!n) return toast('Enter a 10-digit number');
+    if (!n) return toast('Pick a teammate or enter a 10-digit number');
     if (run(panel === 'add' ? ctm?.add(n) : ctm?.transfer(n), 'Transfer here')) toast(`${panel === 'add' ? 'Adding' : 'Transferring to'} ${formatPhone(n)}`);
     setPanel('');
     setNumber('');
@@ -132,11 +160,23 @@ function OnCall() {
         <button className={control} onClick={() => openDrawer()}>CTM</button>
       </div>
       {panel && (
+        <>
         <div className="flex gap-2">
-          <input className="field font-mono" autoFocus inputMode="tel" placeholder="Phone number" aria-label={panel === 'add' ? 'Number to add' : 'Number to transfer to'}
+          <input className="field" autoFocus placeholder="Teammate or phone number" aria-label={panel === 'add' ? 'Number to add' : 'Number to transfer to'}
             value={number} onChange={(e) => setNumber(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') move(); }} />
           <button className="btn" onClick={move}>{panel === 'add' ? 'Add' : 'Transfer'}</button>
         </div>
+        {team.length > 0 && (
+          <div className="max-h-40 overflow-auto rounded-[10px] shadow-[0_0_0_1px_var(--color-line)]" aria-label="Teammates">
+            {team.map((a) => (
+              <button key={a.id} className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-canvas" onClick={() => moveTo(a)}>
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-navy">{initials(a.name)}</span>
+                <span className="truncate font-medium">{a.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        </>
       )}
       <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => run(ctm?.hangup(), 'Hang up here')}>Hang up</button>
     </div>

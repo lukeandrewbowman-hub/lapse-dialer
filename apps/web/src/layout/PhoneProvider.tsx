@@ -3,6 +3,7 @@
  * Changing pages never touches them, so a call keeps going while the agent moves around.
  */
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@xstate/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createActor, fromPromise, type ActorRefFrom, type SnapshotFrom } from 'xstate';
@@ -27,6 +28,9 @@ interface PhoneKit {
   /** A call from the dial pad, outside the dialer. */
   callNumber(number: string): Promise<void>;
   openDrawer(why?: string): void;
+  /** The CTM number this agent calls from; empty for their CTM default. Remembered on this computer. */
+  callerId: string;
+  setCallerId(id: string): void;
 }
 
 const PhoneContext = createContext<PhoneKit | null>(null);
@@ -45,6 +49,11 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   const [ctm, setCtm] = useState<CtmPhone | null>(null);
   const [drawer, setDrawer] = useState<{ open: boolean; why: string }>({ open: false, why: '' });
   const openDrawer = useCallback((why = '') => setDrawer({ open: true, why }), []);
+  const navigate = useNavigate();
+  const [callerId, setCallerId] = useState(() => localStorage.getItem('npd.callerId') ?? '');
+  useEffect(() => localStorage.setItem('npd.callerId', callerId), [callerId]);
+  const callerIdRef = useRef(callerId);
+  callerIdRef.current = callerId;
   const ctmRef = useRef<CtmPhone | null>(null);
   ctmRef.current = ctm;
 
@@ -73,7 +82,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       actions: {
         dial: (_, { number }) => {
           phone.send({ type: 'DIAL', number });
-          if (!ctmRef.current?.call(number)) openDrawer('Dial here: the phone did not accept the number');
+          if (!ctmRef.current?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
         },
         hangup: () => void ctmRef.current?.hangup(),
       },
@@ -94,7 +103,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   );
 
   // Phone events drive the dialer: a call ending, an inbound ring, the agent stepping away.
-  const softCall = useRef<string | null>(null);
+  const otherCall = useRef<Promise<string | null> | null>(null);
   useEffect(() => {
     let previous = phone.getSnapshot();
     const sub = phone.subscribe((snap) => {
@@ -105,13 +114,19 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         dialer.send({ type: 'INBOUND' });
         toast('Incoming call');
       }
+      // Answered: log the call and open the caller's file.
+      if (snap.matches('live') && was.matches('ringing') && snap.context.number) {
+        const number = snap.context.number;
+        otherCall.current = api<StartCallResult>('/calls', { method: 'POST', body: { source: 'inbound', phone: number } })
+          .then((r) => (r.ok ? r.callId : null))
+          .catch(() => null);
+        void navigate({ to: '/clients/$phone', params: { phone: number } });
+      }
       if (snap.matches('ready') && (was.matches('dialing') || was.matches('live') || was.matches('ringing'))) {
         const talkSeconds = snap.context.lastTalkSeconds;
         dialer.send({ type: 'CALL_ENDED', talkSeconds });
-        if (softCall.current) {
-          void api(`/calls/${softCall.current}`, { method: 'PATCH', body: { talkSeconds } }).finally(refresh);
-          softCall.current = null;
-        }
+        void otherCall.current?.then((id) => id && api(`/calls/${id}`, { method: 'PATCH', body: { talkSeconds } })).catch(() => {}).finally(refresh);
+        otherCall.current = null;
         refresh();
       }
       if (snap.context.status !== was.context.status && isAway(snap.context.status) && dialer.getSnapshot().context.running) {
@@ -120,7 +135,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => sub.unsubscribe();
-  }, [phone, dialer, toast, refresh]);
+  }, [phone, dialer, toast, refresh, navigate]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {
@@ -147,6 +162,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         phone.send(event);
       });
       setCtm(adapter);
+      // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
       adapter.signIn();
       adapter.autoLaunch();
     });
@@ -166,14 +182,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       });
       if (!started) return;
       if (!started.ok) return toast(started.message);
-      softCall.current = started.callId;
+      otherCall.current = Promise.resolve(started.callId);
       phone.send({ type: 'DIAL', number });
-      if (!ctm?.call(number)) openDrawer('Dial here: the phone did not accept the number');
+      if (!ctm?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
     },
     [phone, dialer, ctm, toast, openDrawer],
   );
 
-  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer };
+  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer, callerId, setCallerId };
 
   return (
     <PhoneContext.Provider value={kit}>
@@ -188,7 +204,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           <button className="btn h-7 px-2" aria-label="Hide CTM phone" onClick={() => setDrawer({ open: false, why: '' })}>✕</button>
         </div>
         <div className="min-h-0 flex-1">
-          <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" auto="true" />
+          <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" />
         </div>
       </div>
     </PhoneContext.Provider>

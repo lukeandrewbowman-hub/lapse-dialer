@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { formatCents, formatPhone, type QueueEntry, type Sort } from '@npd/shared';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { formatPhone, productLabel, type QueueEntry, type Sort } from '@npd/shared';
+import { ClientDetails } from '../components/ClientDetails';
 import { useTitle } from '../layout/AppLayout';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { daysUntil, initials, mmss, shortDate, timeOrDate } from '../lib/format';
-import { campaignsQuery, clientQuery, entriesQuery } from '../lib/queries';
+import { campaignsQuery, entriesQuery, productNamesQuery } from '../lib/queries';
 
 type Filter = 'all' | 'todo' | 'ans' | 'done';
 
@@ -77,6 +78,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
   campaignId: string; maxTries: number; sort: Sort; setSort: (s: Sort) => void; selected: string | null; onSelect: (id: string) => void; current: string | null;
 }) {
   const entries = useQuery(entriesQuery(campaignId, sort)).data;
+  const names = useQuery(productNamesQuery).data ?? {};
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -129,7 +131,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
                 <span className={`rounded-full border border-line bg-white px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2 ${tone}`}>{text}</span>
               </div>
               <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-3">
-                <span className="flex-1 truncate"><span className="font-mono">{formatPhone(e.phone)}</span>{e.kinds.length ? ` · ${e.kinds.join(' · ')}` : ''}
+                <span className="flex-1 truncate"><span className="font-mono">{formatPhone(e.phone)}</span>{e.kinds.length ? ` · ${e.kinds.map((k) => productLabel(k, names)).join(' · ')}` : ''}
                   {e.today >= 2 ? <span className="text-[#c97a12]"> · {e.today}× today</span> : e.dials ? ` · ${e.dials} dial${e.dials > 1 ? 's' : ''}` : ''}</span>
                 <Lapse date={e.lapseDate} />
               </div>
@@ -138,71 +140,6 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
         })}
       </div>
     </aside>
-  );
-}
-
-const Box = ({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) => (
-  <section className={`card min-w-0 bg-pane px-4 py-3.5 ${className}`}>
-    <h3 className="mb-2.5 border-b border-line pb-2.5 text-[13px] font-semibold">{title}</h3>
-    {children}
-  </section>
-);
-const Row = ({ k, children }: { k: string; children: ReactNode }) => (
-  <div className="flex justify-between gap-3 border-b border-[#e9eef5] py-1.5 last:border-0"><span className="text-ink-2">{k}</span><b className="min-w-0 text-right font-medium">{children}</b></div>
-);
-
-function ClientDetails({ phone }: { phone: string }) {
-  const file = useQuery(clientQuery(phone)).data;
-  if (!file) return <p className="p-2 text-ink-3">Loading…</p>;
-  const c = file.client;
-  return (
-    // Two columns with Notes full width when the column is narrow; three side by side when there is room.
-    <div className="@container min-h-0 overflow-auto pb-1">
-    <div className="grid grid-cols-2 content-start gap-3.5 @3xl:grid-cols-3">
-      <Box title="At risk">
-        {!file.policies.length && <p className="text-ink-3">No policy details in this list.</p>}
-        {file.policies.map((p) => (
-          <Row key={p.id} k={p.product ?? 'Policy'}>
-            {p.lapseDate ? `${daysUntil(p.lapseDate) < 0 ? 'Lapsed' : 'Lapses'} ${shortDate(p.lapseDate)}` : ''}
-            {p.premiumCents != null && <span className="font-mono"> · {formatCents(p.premiumCents)}</span>}
-          </Row>
-        ))}
-        {file.policies[0]?.lastPayment && <Row k="Last payment">{shortDate(file.policies[0].lastPayment)}</Row>}
-      </Box>
-      <Box title="Client">
-        <Row k="Phone"><span className="font-mono whitespace-nowrap">{formatPhone(file.phone)}</span></Row>
-        {c?.email && <Row k="Email">{c.email}</Row>}
-        {c?.address && <Row k="Address">{c.address}</Row>}
-        {(c?.city || c?.state) && <Row k="City">{[c.city, c.state, c.zip].filter(Boolean).join(', ')}</Row>}
-        {file.dnc && <Row k="Do not call"><span className="text-bad">Yes</span></Row>}
-      </Box>
-      <Box title="Notes" className="col-span-2 @3xl:col-span-1">
-        {!file.notes.length && <p className="text-ink-3">No notes.</p>}
-        {file.notes.map((n) => (
-          <div key={n.id} className="border-b border-[#e9eef5] py-1.5 last:border-0">
-            <p className="whitespace-pre-wrap">{n.body}</p>
-            <small className="text-ink-3">{[timeOrDate(n.at), n.by].filter(Boolean).join(' · ')}</small>
-          </div>
-        ))}
-      </Box>
-      <Box title="Call history" className="col-span-full">
-        {!file.calls.length && <p className="text-ink-3">Never called.</p>}
-        {file.calls.length > 0 && (
-          <table className="w-full">
-            <thead><tr className="text-left text-[11.5px] text-ink-3"><th className="font-normal">When</th><th className="font-normal">Agent</th><th className="font-normal">Talk</th><th className="font-normal">Outcome</th></tr></thead>
-            <tbody>
-              {file.calls.map((call) => (
-                <tr key={call.id} className="border-t border-[#e9eef5]">
-                  <td className="py-1.5">{new Date(call.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
-                  <td>{call.by ?? ''}</td><td className="font-mono">{call.talkSeconds != null ? mmss(call.talkSeconds) : ''}</td><td>{call.outcome ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Box>
-    </div>
-    </div>
   );
 }
 
@@ -361,7 +298,7 @@ export function CampaignPage() {
             </div>
           </div>
         </div>
-        {focus ? <ClientDetails phone={focus.phone} /> : <p className="px-1 text-ink-3">Pick a client in the queue to see their file.</p>}
+        {focus ? <ClientDetails key={focus.phone} phone={focus.phone} /> : <p className="px-1 text-ink-3">Pick a client in the queue to see their file.</p>}
       </section>
     </div>
   );

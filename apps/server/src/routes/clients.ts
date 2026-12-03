@@ -1,14 +1,24 @@
-import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, like, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { normalizePhone, type Activity, type ClientFile, type Outcome, type Stats } from '@npd/shared';
+import {
+  normalizePhone, noteSchema, productNameSchema,
+  type Activity, type ClientFile, type FoundClient, type Outcome, type Stats, type TldFile,
+} from '@npd/shared';
 import type { Db } from '../db';
-import { calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, entryPolicies, outcomes, users } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, entryPolicies, outcomes, productNames, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
 import { fullName } from '../services/queue';
 import { loadSettings } from '../services/settings';
+import { hideNumbers, tldFile, type Tld } from '../services/tld';
 
-export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
+function phoneIn(params: unknown) {
+  const phone = normalizePhone(z.object({ phone: z.string() }).parse(params).phone);
+  if (!phone) throw new HttpError(400, 'Enter a 10-digit number');
+  return phone;
+}
+
+export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, tld: Tld | null) {
   app.get('/api/outcomes', async (req): Promise<Outcome[]> => {
     await requireUser(req);
     return db.select({
@@ -22,11 +32,81 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     return loadSettings(db);
   });
 
-  /** Our own file on a number. TLD joins it in Phase 2. */
+  /** Look up clients by name or number. */
+  app.get('/api/clients', async (req): Promise<FoundClient[]> => {
+    await requireUser(req);
+    const q = z.object({ q: z.string().trim().min(2).max(60) }).parse(req.query).q.toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const name = sql`lower(concat_ws(' ', ${clients.firstName}, ${clients.lastName}))`;
+    const rows = await db.select().from(clients)
+      .where(or(like(name, `%${q.replace(/[\\%_]/g, '\\$&')}%`), digits.length >= 3 ? like(clients.phone, `%${digits}%`) : undefined))
+      .orderBy(name).limit(8);
+    return rows.map((c) => ({ phone: c.phone, name: fullName(c), state: c.state }));
+  });
+
+  const tldOf = (phone: string, log: (error: unknown) => void) =>
+    tldFile(db, tld, phone).catch((error) => {
+      log(error);
+      throw new HttpError(502, /refused/.test(error.message) ? error.message : 'TLD did not answer. Try again in a moment.');
+    });
+
+  /** Separate from our own file, so agents never wait on TLD to see a client. */
+  app.get('/api/clients/:phone/tld', async (req): Promise<TldFile> => {
+    await requireUser(req);
+    const file = await tldOf(phoneIn(req.params), (e) => req.log.error(e));
+    return file.state === 'found' ? { ...file, notes: file.notes.map(hideNumbers) } : file;
+  });
+
+  app.post('/api/clients/:phone/notes', async (req, reply) => {
+    const user = await requireUser(req);
+    const phone = phoneIn(req.params);
+    const { body } = noteSchema.parse(req.body);
+    await db.insert(clients).values({ phone }).onConflictDoNothing();
+    const [client] = await db.select({ id: clients.id }).from(clients).where(eq(clients.phone, phone));
+    await db.insert(clientNotes).values({ clientId: client!.id, userId: user.id, body });
+    reply.status(201);
+    return { ok: true };
+  });
+
+  /** Shows a note's hidden numbers. Who looked, and when, is kept. */
+  app.post('/api/clients/:phone/notes/:noteId/reveal', async (req) => {
+    const user = await requireUser(req);
+    const phone = phoneIn(req.params);
+    const { noteId } = z.object({ noteId: z.string().max(60) }).parse(req.params);
+    let body: string | undefined;
+    if (noteId.startsWith('tld-')) {
+      const file = await tldOf(phone, (e) => req.log.error(e));
+      body = file.state === 'found' ? file.notes.find((n) => n.id === noteId)?.body : undefined;
+    } else if (z.uuid().safeParse(noteId).success) {
+      const [row] = await db.select({ body: clientNotes.body }).from(clientNotes).innerJoin(clients, eq(clients.id, clientNotes.clientId))
+        .where(and(eq(clientNotes.id, noteId), eq(clients.phone, phone)));
+      body = row?.body;
+    }
+    if (body === undefined) throw new HttpError(404, 'No such note.');
+    await db.insert(auditLog).values({ userId: user.id, action: 'note.reveal', targetType: 'note', targetId: noteId, detail: { phone } });
+    return { body };
+  });
+
+  app.get('/api/product-names', async (req): Promise<Record<string, string>> => {
+    await requireUser(req);
+    return Object.fromEntries((await db.select().from(productNames)).map((p) => [p.code, p.displayName]));
+  });
+
+  /** An empty name goes back to the product's own code. */
+  app.post('/api/product-names', async (req) => {
+    const user = await requireUser(req, 'admin');
+    const { code, name } = productNameSchema.parse(req.body);
+    const row = { displayName: name, updatedBy: user.id };
+    if (name) await db.insert(productNames).values({ code, ...row }).onConflictDoUpdate({ target: productNames.code, set: row });
+    else await db.delete(productNames).where(eq(productNames.code, code));
+    await db.insert(auditLog).values({ userId: user.id, action: 'product.rename', targetType: 'product', targetId: code, detail: { name } });
+    return { ok: true };
+  });
+
+  /** Our own file on a number. */
   app.get('/api/clients/:phone', async (req): Promise<ClientFile> => {
     await requireUser(req);
-    const phone = normalizePhone(z.object({ phone: z.string() }).parse(req.params).phone);
-    if (!phone) throw new HttpError(400, 'Enter a 10-digit number');
+    const phone = phoneIn(req.params);
     const [client] = await db.select().from(clients).where(eq(clients.phone, phone));
     const dnc = (await db.select().from(doNotCall).where(eq(doNotCall.phone, phone))).length > 0;
     if (!client) return { phone, client: null, dnc, policies: [], notes: [], calls: [] };
@@ -45,9 +125,10 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       phone, dnc,
       client: { id: client.id, name: fullName(client), email: client.email, address: client.address, city: client.city, state: client.state, zip: client.zip },
       policies: policies.map(({ p, campaign }) => ({
-        id: p.id, product: p.productKind ?? p.productCode, premiumCents: p.premiumCents, lapseDate: p.lapseDate, lastPayment: p.lastPayment, campaign,
+        id: p.id, code: p.productCode, kind: p.productKind, premiumCents: p.premiumCents, lapseDate: p.lapseDate,
+        lastPayment: p.lastPayment, paymentStatus: p.paymentStatus, campaign,
       })),
-      notes: notes.map(({ n, by }) => ({ id: n.id, body: n.body, by, at: n.createdAt.toISOString() })),
+      notes: notes.map(({ n, by }) => hideNumbers({ id: n.id, body: n.body, by, at: n.createdAt.toISOString(), masked: false })),
       calls: history.map(({ c, by, outcome }) => ({ id: c.id, at: c.startedAt.toISOString(), by, talkSeconds: c.talkSeconds, outcome, direction: c.direction })),
     };
   });

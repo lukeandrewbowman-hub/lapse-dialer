@@ -152,6 +152,7 @@ export const entryPolicies = pgTable('entry_policies', {
   lapseDate: date(),
   lastPayment: date(),
   lastPaymentAmountCents: integer(),
+  paymentStatus: text(),
   raw: jsonb().notNull().default({}),
 }, (t) => [index().on(t.entryId)]);
 

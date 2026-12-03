@@ -54,6 +54,9 @@ export function statusOf(detail: unknown): string {
 
 export const isAway = (status: string) => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(status);
 
+/** CTM's own ids are numbers. */
+const ctmId = (id: string) => (/^\d{1,15}$/.test(id) ? Number(id) : id);
+
 export class CtmPhone {
   constructor(private el: Embed) {}
 
@@ -99,13 +102,16 @@ export class CtmPhone {
     return true;
   }
 
-  call(number: string, callerId?: string) {
-    if (callerId) {
+  private callerId = '';
+  /** `callerId` is a CTM tracking number's id; empty means the agent's CTM default. Unconfirmed on the live account; harmless if ignored. */
+  call(number: string, callerId = '') {
+    if (callerId || this.callerId) {
       try {
-        this.el.dialFrom = callerId; // unconfirmed on the live account; harmless if ignored
+        this.el.dialFrom = callerId ? ctmId(callerId) : null;
       } catch {
         /* keep CTM's default number */
       }
+      this.callerId = callerId;
     }
     return this.run('call', `+1${number}`);
   }
@@ -114,6 +120,9 @@ export class CtmPhone {
   hold = () => this.run('hold');
   answer = (ringId: string | null) => this.run('answer', ringId ?? undefined);
   transfer = (number: string) => this.run('transfer', { what: 'receiving_number', dial: `+1${number}` });
+  /** Unconfirmed on the live account. */
+  transferToAgent = (id: string) => this.run('transfer', { what: 'agent', dial: ctmId(id) });
+  addAgent = (id: string) => this.run('add', { what: 'agent', dial: ctmId(id) });
   add = (number: string) => this.run('add', { what: 'receiving_number', dial: `+1${number}` });
   setStatus = (status: string) => this.run('setStatus', status);
   signIn = () => this.run('getUserAccess');

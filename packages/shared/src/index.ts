@@ -4,4 +4,8 @@ export * from './money';
 export * from './defaults';
 export * from './users';
 export * from './rules';
+export * from './places';
+export * from './products';
+export * from './notes';
+export * from './import';
 export * from './api';

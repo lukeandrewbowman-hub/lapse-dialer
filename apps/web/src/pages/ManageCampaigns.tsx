@@ -59,7 +59,6 @@ export function ManageCampaigns() {
           <button className="btn">Add folder</button>
         </form>
       </div>
-      <p className="text-ink-2">Importing carrier files comes next. For now, open a campaign and add clients by hand.</p>
       <div className="card overflow-hidden bg-white">
         <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}>
           <span>Campaign</span><span>Folder</span><span>Tries</span><span>Clients</span>

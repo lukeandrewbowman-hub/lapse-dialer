@@ -34,5 +34,6 @@ export const DEFAULT_SETTINGS = {
   streakMinutes: 15,
   claimMinutes: 20,
   maxTries: 3,
+  graceDays: 31,
   outcomeAutoSaveSeconds: 30,
 } as const;

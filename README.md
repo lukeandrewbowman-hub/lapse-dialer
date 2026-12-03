@@ -45,6 +45,10 @@ With a custom domain, set `APP_URL` on the web service to that address.
 `CTM_SECRET_KEY` (Render asks for them when the blueprint is first applied). Until they are set, phones
 stay signed out and talk time comes only from the page's own timer. Saving them restarts the service.
 
+**TLD and import keys:** add `TLD_API_ID` and `TLD_API_KEY` on the same tab to show each client's TLD file.
+`ANTHROPIC_API_KEY` is optional: it lets Haiku match columns when a carrier file has unusual headings. Without
+it, anyone importing picks those columns by hand.
+
 **Each agent's CTM user ID** (for transfers later) goes in the Users page.
 
 ## Changing the database

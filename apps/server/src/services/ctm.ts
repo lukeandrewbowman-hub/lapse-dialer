@@ -1,4 +1,4 @@
-import { normalizePhone } from '@npd/shared';
+import { normalizePhone, type Directory } from '@npd/shared';
 import type { Env } from '../env';
 
 const API = 'https://api.calltrackingmetrics.com/api/v1';
@@ -15,6 +15,8 @@ export interface Ctm {
   phoneAccess(user: PhoneUser): Promise<Record<string, unknown> & { status?: string }>;
   /** Talk time of this agent's recent call to the number, once CTM has logged it. */
   findTalkTime(phone: string, since: Date): Promise<{ ctmCallId: string; talkSeconds: number } | null>;
+  /** The numbers agents can call from, and the people they can transfer to. */
+  directory(): Promise<Directory>;
 }
 
 type CtmCall = Record<string, unknown>;
@@ -32,6 +34,18 @@ export function matchCall(calls: CtmCall[], phone: string, since: Date) {
   return null;
 }
 
+export function toDirectory(numbers: Record<string, unknown>[], people: Record<string, unknown>[]): Directory {
+  return {
+    numbers: numbers
+      .filter((n) => n.number && n.active !== false && n.status !== 'inactive')
+      .map((n) => ({ id: String(n.id), number: String(n.number), name: String(n.name ?? '') })),
+    agents: people
+      .filter((u) => u.email && u.active !== false && u.status !== 'disabled')
+      .map((u) => ({ id: String(u.id), name: [u.first_name, u.last_name].filter(Boolean).join(' ') || String(u.name ?? u.email), email: String(u.email) }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
 /** Null when the CTM keys aren't set, so the rest of the app still runs. */
 export function createCtm(env: Env): Ctm | null {
   const { CTM_ACCOUNT_ID: account, CTM_ACCESS_KEY: key, CTM_SECRET_KEY: secret } = env;
@@ -44,7 +58,26 @@ export function createCtm(env: Env): Ctm | null {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
+  async function pages(name: 'numbers' | 'users') {
+    const all: Record<string, unknown>[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const response = await request(`${API}/accounts/${encodeURIComponent(account!)}/${name}.json?per_page=100&page=${page}`);
+      if (!response.ok) throw new Error(`CTM ${name} answered ${response.status}`);
+      const data = (await response.json()) as Record<string, unknown>;
+      const rows = (data[name] ?? []) as Record<string, unknown>[];
+      all.push(...rows);
+      if (!rows.length || !(data.next_page || Number(data.total_pages) > page)) break;
+    }
+    return all;
+  }
+  let directory: { at: number; value: Directory } | null = null;
   return {
+    async directory() {
+      if (directory && Date.now() - directory.at < 10 * 60_000) return directory.value;
+      const [numbers, people] = await Promise.all([pages('numbers'), pages('users')]);
+      directory = { at: Date.now(), value: toDirectory(numbers, people) };
+      return directory.value;
+    },
     async phoneAccess(user) {
       const me = { email: user.email, first_name: user.firstName, last_name: user.lastName, session_id: user.sessionId };
       const response = await request(`${APP}/accounts/${encodeURIComponent(account)}/phone_access`, me);

@@ -24,17 +24,23 @@ function PhoneStatus() {
   const state = usePhoneState((s) => s.value);
   const status = usePhoneState((s) => s.context.status);
   const [slow, setSlow] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const email = useSuspenseQuery(meQuery).data?.email;
   useEffect(() => {
-    const t = setTimeout(() => setSlow(true), 25_000);
+    const t = setTimeout(async () => {
+      const mic = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).catch(() => null);
+      setMicBlocked(!!mic && mic.state !== 'granted');
+      setSlow(true);
+    }, 25_000);
     return () => clearTimeout(t);
   }, []);
   const [text, tone] =
     state === 'denied' ? ['Phone login refused', 'bad']
-    : state === 'starting' ? [slow ? 'Phone did not start' : 'Phone starting…', slow ? 'bad' : '']
+    : state === 'starting' ? [slow ? (micBlocked ? 'Allow the microphone, then reload' : `CTM won't connect ${email}`) : 'Phone starting…', slow ? 'bad' : '']
     : [status ? `Phone: ${status}` : 'Phone ready', 'ok'];
   return (
     <div className="flex h-8 items-center gap-2 rounded-lg bg-white px-3 text-[12.5px] text-ink-2 shadow-[0_0_0_1px_var(--color-line)]" data-testid="phone-status"
-      title={tone === 'bad' ? 'Allow the microphone, check that your email is a CTM user with softphone access, then reload.' : undefined}>
+      title={tone === 'bad' ? (micBlocked ? 'Click the icon left of the address bar and set Microphone to Allow.' : 'This email must be a CTM user with softphone access. Then reload.') : undefined}>
       <span className={`size-2 rounded-full ${tone === 'ok' ? 'bg-good' : tone === 'bad' ? 'bg-bad' : 'bg-ink-3'}`} />{text}
     </div>
   );
@@ -77,6 +83,7 @@ function Sidebar() {
           {campaigns.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id} className="text-ink">{c.name}</option>)}
         </select>
         {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}>Manage campaigns</Link>}
+        {hasRole(me.role, 'manager') && <Link to="/import" className={nav} activeProps={active}>Import a file</Link>}
         {hasRole(me.role, 'admin') && <Link to="/settings" className={nav} activeProps={active}>Users</Link>}
       </nav>
       <nav className="mt-auto flex flex-col gap-1">

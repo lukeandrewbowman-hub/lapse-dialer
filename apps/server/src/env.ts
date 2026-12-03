@@ -16,6 +16,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     CTM_ACCOUNT_ID: z.string().optional(),
     CTM_ACCESS_KEY: z.string().optional(),
     CTM_SECRET_KEY: z.string().optional(),
+    // Without these, client files show only our own data and carrier columns are matched by rules alone.
+    TLD_API_ID: z.string().optional(),
+    TLD_API_KEY: z.string().optional(),
+    ANTHROPIC_API_KEY: z.string().optional(),
   });
   const set = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
   const env = schema.parse({ APP_URL: set.RENDER_EXTERNAL_URL, ...set });

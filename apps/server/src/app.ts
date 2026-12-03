@@ -12,7 +12,10 @@ import { campaignRoutes } from './routes/campaigns';
 import { clientRoutes } from './routes/clients';
 import { ctmRoutes } from './routes/ctm';
 import { dialingRoutes } from './routes/dialing';
+import { importRoutes } from './routes/imports';
 import { createCtm, type Ctm } from './services/ctm';
+import { createMatcher, type Matcher } from './services/matcher';
+import { createTld, type Tld } from './services/tld';
 import { authRoutes } from './routes/auth';
 import { userRoutes } from './routes/users';
 
@@ -22,10 +25,14 @@ interface Options {
   webRoot?: string;
   logger?: boolean;
   ctm?: Ctm | null;
+  tld?: Tld | null;
+  matcher?: Matcher | null;
   jobs?: Jobs;
 }
 
-export async function buildApp({ db, env, webRoot, logger = false, ctm = createCtm(env), jobs = noJobs }: Options) {
+export async function buildApp({
+  db, env, webRoot, logger = false, jobs = noJobs, ctm = createCtm(env), tld = createTld(env), matcher = createMatcher(env),
+}: Options) {
   const app = Fastify({
     logger: logger && {
       redact: ['req.headers.cookie', 'req.headers.authorization'],
@@ -68,7 +75,8 @@ export async function buildApp({ db, env, webRoot, logger = false, ctm = createC
   userRoutes(app, db, kit, requireUser);
   campaignRoutes(app, db, requireUser);
   dialingRoutes(app, db, requireUser, jobs);
-  clientRoutes(app, db, requireUser);
+  clientRoutes(app, db, requireUser, tld);
+  importRoutes(app, db, requireUser, matcher);
   ctmRoutes(app, requireUser, ctm);
 
   const serveWeb = webRoot !== undefined && existsSync(webRoot);

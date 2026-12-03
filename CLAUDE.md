@@ -19,10 +19,13 @@ and record an outcome.
   The page calls it over JSONP (`fn`, `k` shared key, `args`, `cb`); large imports use `doPost`.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
-- **New app:** Phase 0 (monorepo, schema, logins, CI, `render.yaml`) is in PR #1. Phase 1 (campaigns, queue with
-  safe claiming, calls and outcomes, CTM adapter, phone and dialer XState machines, softphone, Home) is on branch
-  `phase-1`. Not deployed to Render yet. See `README.md` for commands. `legacy/index.html` is a snapshot of the
-  live page; the live copy is the root `index.html`.
+- **New app:** Phases 0 and 1 are merged to `main`. Phase 2 (TLD file, carrier file import, caller ID, transfer to a
+  teammate, product names, client page) is on branch `phase-2`. See `README.md` for commands. `legacy/index.html` is a
+  snapshot of the live page; the live copy is the root `index.html`.
+- **Nothing is copied from Google Sheets**, the Do Not Call list included (Luke's decision). Don't build an import script.
+- Phase 2 choices: TLD answers are cached 10 minutes (`tld_cache`); long numbers in notes are masked and revealing one
+  is logged; carrier files are read in the browser and only clean rows are sent; Haiku sees headings and a few sample
+  rows, and only when the rules can't place a column.
 - Phase 1 choices: claiming uses one Postgres advisory lock (`withClaimLock`) so a client in two campaigns is
   never dialed twice at once; queue and stats refresh by polling every 15–60 s (no WebSockets yet); the phone and
   dialer machines live in `PhoneProvider`, mounted once by `AppLayout`, so calls survive page changes. Calling
