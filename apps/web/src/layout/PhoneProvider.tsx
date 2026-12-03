@@ -162,6 +162,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         phone.send(event);
       });
       setCtm(adapter);
+      // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
       adapter.signIn();
       adapter.autoLaunch();
     });
@@ -203,7 +204,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           <button className="btn h-7 px-2" aria-label="Hide CTM phone" onClick={() => setDrawer({ open: false, why: '' })}>✕</button>
         </div>
         <div className="min-h-0 flex-1">
-          <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" auto="true" />
+          <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" />
         </div>
       </div>
     </PhoneContext.Provider>
