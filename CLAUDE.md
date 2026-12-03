@@ -74,6 +74,8 @@ and record an outcome.
   on a real call (Dec 3, 2026); the fix still needs a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
+- Offline flipping back to Online: CTM's phone does this itself when the team's "Limit Agent Statuses" is on without Offline in the
+  list (likely cause of Luke's Dec 3 report; not confirmed in his CTM settings). Our code can't override it.
 - Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.

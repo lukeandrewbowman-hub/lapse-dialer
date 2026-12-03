@@ -195,7 +195,8 @@ export class CtmPhone {
   transferToAgent = (id: string) => this.run('transfer', { ...to('agent'), dial: ctmId(id) });
   addAgent = (id: string) => this.run('add', { ...to('agent'), dial: ctmId(id) });
   add = (number: string) => this.run('add', { ...to('receiving_number'), dial: `+1${number}` });
-  setStatus = (status: string) => this.run('setStatus', status);
+  /** CTM knows "Lunch Break" as `Lunch_Break`, and takes a name it doesn't know as offline. */
+  setStatus = (status: string) => this.run('setStatus', status.replace(/[^a-zA-Z0-9 _-]/g, ' ').trim().replace(/\s+/g, '_'));
   signIn = () => this.run('getUserAccess');
 
   statusList(): string[] {

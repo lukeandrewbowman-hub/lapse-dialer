@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createActor, fromPromise, waitFor } from 'xstate';
 import type { NextResult, Target } from '@npd/shared';
-import { partyNumber } from './ctm';
+import { CtmPhone, partyNumber } from './ctm';
 import { dialerMachine } from './dialerMachine';
 import { phoneMachine } from './phoneMachine';
 
@@ -83,6 +83,12 @@ describe('phone machine', () => {
     phone.send({ type: 'CTM.LIVE', number: '5552013344' });
     expect(phone.getSnapshot().value).toBe('live');
   });
+});
+
+it('names a status the way CTM does', () => {
+  const setStatus = vi.fn();
+  new CtmPhone({ setStatus } as never).setStatus('Lunch Break');
+  expect(setStatus).toHaveBeenCalledWith('Lunch_Break');
 });
 
 describe('finding the number in a CTM event', () => {
