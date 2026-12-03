@@ -7,22 +7,27 @@ import { daysUntil, shortDate, timeOrDate } from '../lib/format';
 import { clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
-const Box = ({ title, aside, children, className = '' }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) => (
-  <section className={`card min-w-0 bg-white px-5 py-4 ${className}`}>
-    <div className="mb-2 flex items-baseline justify-between gap-3"><h3 className="text-[14px] font-semibold">{title}</h3>{aside}</div>
+const Section = ({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) => (
+  <section className="min-w-0">
+    <div className="mb-2.5 flex items-baseline justify-between gap-3 border-b border-line pb-1.5"><h3 className="text-[15px] font-semibold whitespace-nowrap">{title}</h3>{aside}</div>
     {children}
   </section>
 );
-const Row = ({ k, children }: { k: string; children: ReactNode }) => (
-  <div className="py-1.5"><small className="block text-[11.5px] text-ink-3">{k}</small><span className="break-words">{children}</span></div>
-);
-/** One policy: its name and monthly price, with the details small underneath. */
-const PolicyLine = ({ name, cents, about }: { name: ReactNode; cents: number | null; about: ReactNode }) => (
-  <div className="border-t border-line py-2">
-    <div className="flex items-baseline justify-between gap-3">{name}{!!cents && <b className="font-semibold whitespace-nowrap">{formatCents(cents)}/mo</b>}</div>
-    <div className="text-[12px] text-ink-2">{about}</div>
+/** A labeled box. It keeps its place when empty, so everything is always in the same spot. */
+const Field = ({ label, value, className = '' }: { label: string; value?: string | null | false; className?: string }) => (
+  <div className={`min-w-0 ${className}`}>
+    <div className="mb-1 text-[12px] font-semibold">{label}</div>
+    <div className="h-8 truncate rounded-md border border-line px-2.5 leading-[30px]" title={value || undefined}>{value}</div>
   </div>
 );
+const Heads = ({ columns, names }: { columns: string; names: string[] }) => (
+  <div className={`${columns} pb-1 text-[12px] font-semibold text-ink-2`}>{names.map((n) => <span key={n} className="last:text-right">{n}</span>)}</div>
+);
+const line = 'items-center border-t border-line py-1.5';
+const price = (cents: number | null) => <b className="text-right font-semibold">{cents ? formatCents(cents) : ''}</b>;
+const saving = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_76px] gap-3';
+const listed = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_64px_88px_76px] gap-3';
+const ageOf = (dob: string) => Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 864e5));
 
 function NoteItem({ phone, note }: { phone: string; note: Note }) {
   const toast = useToast();
@@ -87,8 +92,8 @@ function ProductName({ code, names }: { code: string; names: Record<string, stri
         onBlur={(e) => save(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(false); }} />
     );
   }
-  if (!admin || !code) return <b className="truncate" title={code}>{label}</b>;
-  return <button className="cursor-pointer truncate text-left font-bold hover:underline" title={`${code}: click to rename`} onClick={() => setEditing(true)}>{label}</button>;
+  if (!admin || !code) return <b className="block truncate" title={code}>{label}</b>;
+  return <button className="block max-w-full cursor-pointer truncate text-left font-bold hover:underline" title={`${code}: click to rename`} onClick={() => setEditing(true)}>{label}</button>;
 }
 
 /** The carrier gives a lapse date only once a policy has lapsed or is set to. Until then we know what it is paid to. */
@@ -97,10 +102,13 @@ const standing = (p: ClientFile['policies'][number]) =>
 
 function Policy({ p, names }: { p: TldPolicy; names: Record<string, string> }) {
   const extra = p.extra.filter(([k, v]) => !/^mode$/i.test(k) || !/month/i.test(v)).map(([k, v]) => `${k} ${/^\d{4}-\d\d-\d\d$/.test(v) ? shortDate(v) : v}`);
-  const about = [p.faceCents && `${formatCents(p.faceCents).replace('.00', '')} face`, p.sold && `sold ${shortDate(p.sold)}`, ...extra].filter(Boolean).join(' · ');
   return (
-    <div data-testid="tld-policy">
-      <PolicyLine name={<ProductName code={p.code} names={names} />} cents={p.premiumCents} about={<><span className="capitalize">{p.carrier.toLowerCase()}</span>{p.carrier && about && ' · '}{about}</>} />
+    <div data-testid="tld-policy" className={`${listed} ${line}`}>
+      <span className="min-w-0"><ProductName code={p.code} names={names} />{extra.length > 0 && <small className="block text-[12px] text-ink-2">{extra.join(' · ')}</small>}</span>
+      <span className="truncate capitalize">{p.carrier.toLowerCase()}</span>
+      <span>{p.faceCents ? formatCents(p.faceCents).replace('.00', '') : ''}</span>
+      <span className="whitespace-nowrap">{p.sold && shortDate(p.sold)}</span>
+      {price(p.premiumCents)}
     </div>
   );
 }
@@ -115,7 +123,7 @@ export function ClientDetails({ phone }: { phone: string }) {
   const tld = tldResult.data?.state === 'found' ? tldResult.data : null;
   const t = tld?.client;
   // TLD is the system of record, so its details win.
-  const place = t?.city || t?.state ? [t.city, t.state, t.zip] : [c?.city, c?.state, c?.zip];
+  const place = t?.city || t?.state ? t : c;
   const email = t?.email || c?.email;
   const address = t?.address || c?.address;
   const payment = file.policies.find((p) => p.lastPayment);
@@ -123,20 +131,38 @@ export function ClientDetails({ phone }: { phone: string }) {
   const notes = [...file.notes, ...(tld?.notes ?? [])].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
   const { active, quoted } = splitQuotes(tld?.policies ?? [], file.policies, names);
   const total = active.reduce((sum, p) => sum + (p.premiumCents ?? 0), 0);
+  const lookup = tldResult.isPending ? 'Looking up TLD…' : tldResult.data?.state === 'missing' ? "This number isn't in TLD." : tldResult.error?.message;
   return (
-    // What they have, what was said, who they are. Notes go underneath when the column is narrow.
-    <div className="@container min-h-0 overflow-auto pb-1">
-      <div className="grid grid-cols-2 items-start gap-3.5 @3xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-3.5">
+    <div className="card @container min-h-0 overflow-auto bg-white px-5 py-4">
+      <Section title="Contact" aside={
+        <span className="truncate text-ink-3">
+          {file.dnc && <b className="text-bad">Do not call</b>} {lookup ?? (t?.name && t.name !== c?.name && `${t.name} in TLD`)}
+        </span>}>
+        <div className="grid grid-cols-3 gap-x-4 gap-y-2.5 @3xl:grid-cols-6">
+          <Field label="Date of birth" value={t?.dob && `${shortDate(t.dob)} (${ageOf(t.dob)})`} />
+          <Field label="Email" value={t?.email || c?.email} className="col-span-2" />
+          <Field label="Address" value={t?.address || c?.address} className="col-span-2" />
+          <Field label="City" value={place?.city} />
+          <Field label="State" value={place?.state} />
+          <Field label="Zip code" value={place?.zip} />
+          <Field label="County" value={t?.county?.replace(/ county$/i, '')} />
+          <Field label="Last call" value={last && [timeOrDate(last.at), last.outcome ?? (last.talkSeconds ? null : 'Not connected'), last.by].filter(Boolean).join(' · ')} className="col-span-3" />
+        </div>
+      </Section>
+      {/* Notes go underneath when there isn't room beside the policies. */}
+      <div className="mt-5 grid gap-x-7 gap-y-5 @4xl:grid-cols-[3fr_2fr]">
+        <div className="flex min-w-0 flex-col gap-5">
           {file.policies.length > 0 && (
-            <Box title="Needs saving">
-              {file.policies.map((p) => <PolicyLine key={p.id} name={<b className="truncate">{productLabel(p.code, names, p.kind)}</b>} cents={p.premiumCents} about={standing(p)} />)}
-              {payment?.lastPayment && <p className="border-t border-line pt-2 text-[12px] text-ink-2">Last payment {shortDate(payment.lastPayment)}</p>}
-            </Box>
+            <Section title="Needs saving" aside={payment?.lastPayment && <span className="text-ink-2">Last payment {shortDate(payment.lastPayment)}</span>}>
+              <Heads columns={saving} names={['Policy', 'Status', 'Monthly']} />
+              {file.policies.map((p) => (
+                <div key={p.id} className={`${saving} ${line}`}><b className="truncate">{productLabel(p.code, names, p.kind)}</b><span>{standing(p)}</span>{price(p.premiumCents)}</div>
+              ))}
+            </Section>
           )}
           {tld && (
-            <Box title="All policies (TLD)" aside={active.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
-              {!active.length && <p className="text-ink-3">No sold policies in TLD.</p>}
+            <Section title="All policies" aside={active.length > 0 && <b className="text-good">{formatCents(total)}/mo</b>}>
+              {active.length ? <Heads columns={listed} names={['Policy', 'Carrier', 'Face', 'Sold', 'Monthly']} /> : <p className="text-ink-3">No sold policies in TLD.</p>}
               {active.map((p, i) => <Policy key={i} p={p} names={names} />)}
               {quoted.length > 0 && (
                 <button className="mt-1 cursor-pointer font-semibold text-[#0f56a8]" aria-expanded={showQuoted} onClick={() => setShowQuoted(!showQuoted)}>
@@ -144,21 +170,10 @@ export function ClientDetails({ phone }: { phone: string }) {
                 </button>
               )}
               {showQuoted && <div className="opacity-65">{quoted.map((p, i) => <Policy key={i} p={p} names={names} />)}</div>}
-            </Box>
+            </Section>
           )}
         </div>
-        <Box title="Notes" className="order-last col-span-2 @3xl:order-none @3xl:col-span-1"><Notes phone={phone} notes={notes} loading={tldResult.isPending} /></Box>
-        <Box title="Client">
-          {file.dnc && <p className="py-1 font-semibold text-bad">Do not call</p>}
-          {t?.name && t.name !== c?.name && <Row k="Name in TLD">{t.name}</Row>}
-          {(address || place.some(Boolean)) && <Row k="Address">{address && <>{address}<br /></>}{place.filter(Boolean).join(', ')}{t?.county && <><br />{t.county.replace(/ county$/i, '')} County</>}</Row>}
-          {t?.dob && <Row k="Born">{shortDate(t.dob)}</Row>}
-          {email && <Row k="Email">{email}</Row>}
-          {last && <Row k="Last call">{[timeOrDate(last.at), last.outcome ?? (last.talkSeconds ? null : 'Not connected'), last.by].filter(Boolean).join(' · ')}</Row>}
-          {tldResult.isPending && <p className="pt-1.5 text-ink-3">Looking up TLD…</p>}
-          {tldResult.data?.state === 'missing' && <p className="pt-1.5 text-ink-3">This number isn't in TLD.</p>}
-          {tldResult.error && <p className="pt-1.5 text-ink-3">{tldResult.error.message}</p>}
-        </Box>
+        <Section title="Notes"><Notes phone={phone} notes={notes} loading={tldResult.isPending} /></Section>
       </div>
     </div>
   );

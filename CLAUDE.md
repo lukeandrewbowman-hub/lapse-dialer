@@ -25,6 +25,7 @@ and record an outcome.
   See `README.md` for commands. `legacy/index.html` is a snapshot of the live page; the live copy is the root `index.html`.
 - Aetna's policySummary: monthly price = yearly premium / 12 (its modal premium is quarterly). `entry_policies.paid_to` is set when the lapse date is
   only our estimate; then show "past due", never "Lapsed". Client page: show only buttons that do something now; keep it uncluttered (Luke, Dec 3).
+  Client info is laid out like TLD's contact page: labeled boxes in fixed places, then headed sections.
 - Callbacks can be scheduled without a call (`services/callbacks.ts`); people in no list go in a campaign named "Callbacks", made when first needed.
 - A final outcome or callback also goes on the person's places in other open campaigns (`services/sharing.ts`): same phone, or same name with nothing
   contradicting it. Unanswered calls don't carry over, nor do outcomes into lists imported later (a new missed payment).

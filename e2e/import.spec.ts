@@ -40,7 +40,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');
   await expect(page.getByText('$53.50/mo')).toBeVisible();
   await page.getByRole('button', { name: 'Show 1 quoted' }).click();
-  await expect(page.getByText('$40.99/mo')).toBeVisible();
+  await expect(page.getByText('$40.99')).toBeVisible();
 
   // An admin's product name shows everywhere.
   await page.getByTestId('tld-policy').first().getByRole('button', { name: 'AOBGFSL1' }).click();
