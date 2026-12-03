@@ -41,7 +41,7 @@ The working version is a single 170 KB page (`index.html` at the repo root, serv
 | Converted / Do not call | Payment fixed moves the client to a Converted tab; Do not call goes to a DNC tab | Sheet tabs |
 | Missed-call text | Optional SMS after a missed call from a template with placeholders; blocked until CTM A2P registration is done | `sendText_`, Team settings |
 | Campaigns | Campaign picker grouped by folder; rename, move, archive, delete | `dialer_campaigns`, `CAMPAIGN_META` |
-| Carrier file import | CSV or Excel from carrier portals; rule-based column matching plus Haiku fallback; remembered mappings; drops rows with no phone and paid-up rows; sorts most urgent first | SheetJS in page, `dialer_import`, `dialer_aiMap` |
+| Carrier file import | CSV or Excel from carrier portals; rule-based column matching plus Haiku fallback; finds missing phones in TLD; drops paid-up rows; sorts most urgent first | SheetJS in page, `dialer_import`, `dialer_aiMap` |
 | Dial history | Lifetime dials, dials from this dialer, today, recent, CTM count | `dialer_history` |
 | TLD lookup | Read-only match by phone: client contact, address, county, DOB, sold policies (premium, face amount, sold date), notes; quoted policies hidden; total benefit package | `dialer_tld` + page |
 | Screen pop | Inbound answered calls and outbound calls placed outside the dialer open the caller's file; manual phone search | Page CTM event handlers |
@@ -168,7 +168,7 @@ The page keeps the design you approved: navy sidebar, blue-grey canvas, white ca
 | `/clients/:phone` | A client's file opened from search, a screen pop or Recent activity |
 | `/dashboard` | Team results by agent and by day |
 | `/campaigns/manage` | Folders, rename, archive, delete |
-| `/import` | Carrier file upload in two steps: match columns, review, create |
+| `/import` | Carrier file upload: drop a file and the campaign is made, with missing phone numbers found in TLD |
 | `/settings` | My profile; admin tabs for users, outcomes, product names, texting, calling hours |
 
 **Always on screen:** the app shell, meaning the sidebar, breadcrumb, KPIs, the softphone panel and CTM's phone hidden in its drawer. The CTM element is mounted once for the whole session and never re-created when you change pages, so a call keeps going while you move around.

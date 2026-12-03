@@ -202,6 +202,7 @@ export const importJobs = pgTable('import_jobs', {
   createdAt: createdAt(),
 });
 
+/** No longer used: files are read without anyone choosing columns. */
 export const columnMappings = pgTable('column_mappings', {
   id: id(),
   signature: text().notNull().unique(),

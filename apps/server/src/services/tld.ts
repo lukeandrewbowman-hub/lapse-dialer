@@ -15,8 +15,19 @@ export interface TldAnswer {
   policies: Row[];
   notes: Row[];
 }
+/** Someone in TLD with a phone number, and the policies they bought. */
+export interface Person {
+  phone: string;
+  name: string;
+  state: string | null;
+  policies: string[];
+}
 export interface Tld {
   lookup(phone: string): Promise<TldAnswer>;
+  /** Whoever holds this policy. */
+  holder(policyNumber: string): Promise<Person | null>;
+  /** Clients with this last name, or every lead with it when none of them bought anything. */
+  people(lastName: string): Promise<Person[]>;
 }
 class TldRefused extends Error {}
 
@@ -50,6 +61,21 @@ export function belongsTo(policy: Row, lead: Row, leadId: string) {
   if (id) return id === leadId;
   const same = (a: unknown, b: unknown) => !!firstWord(a) && firstWord(a) === firstWord(b);
   return same(policy.lead_first_name, lead.first_name) || same(policy.lead_last_name, lead.last_name);
+}
+
+/** One person per phone number, from lead or policy rows. */
+export function peopleIn(rows: Row[]): Person[] {
+  const people = new Map<string, Person>();
+  for (const r of rows) {
+    const phone = normalizePhone(r.lead_phone ?? r.phone);
+    if (!phone) continue;
+    const last = String(r.lead_last_name ?? r.last_name ?? '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/i, '');
+    const person = people.get(phone) ?? { phone, name: `${r.lead_first_name ?? r.first_name ?? ''} ${last}`.trim(), state: stateCode(r.lead_state ?? r.state), policies: [] };
+    const policy = [r.carrier, r.product, r.date_sold && `sold ${day(r.date_sold)}`].filter(Boolean).join(' ');
+    if (policy) person.policies.push(policy);
+    people.set(phone, person);
+  }
+  return [...people.values()];
 }
 
 /** Null when the TLD keys aren't set. */
@@ -118,6 +144,15 @@ export function createTld(env: Env): Tld | null {
     return [];
   }
 
+  /** Policies with their owner, whose columns start with "lead_" here. Empty if TLD dislikes a column, as the leads can still be searched. */
+  const policiesWhere = (where: Record<string, string>) =>
+    get('policies', { ...where, limit: '500', columns: 'lead_first_name,lead_last_name,lead_phone,lead_state,policy_number,product,carrier,date_sold' })
+      .then(rowsOf)
+      .catch((error): Row[] => {
+        if (error instanceof TldRefused) throw error;
+        return [];
+      });
+
   return {
     async lookup(phone) {
       const hasPhone = (row: Row) => Object.entries(row).some(([k, v]) => /phone|cell/i.test(k) && normalizePhone(v) === phone);
@@ -134,6 +169,17 @@ export function createTld(env: Env): Tld | null {
         ids.some(Boolean) ? notesFor(ids.filter(Boolean)) : [],
       ]);
       return { leads, policies: policies.flat(), notes };
+    },
+    async holder(number) {
+      const rows = await policiesWhere({ policy_number: number });
+      return peopleIn(rows.filter((p) => String(p.policy_number ?? '').trim().toLowerCase() === number.toLowerCase()))[0] ?? null;
+    },
+    async people(lastName) {
+      const named = (v: unknown) => String(v ?? '').toLowerCase().includes(lastName.toLowerCase());
+      const clients = peopleIn((await policiesWhere({ lead_last_name_like: lastName, date_sold_has: '1' })).filter((p) => named(p.lead_last_name)));
+      if (clients.length) return clients;
+      const leads = rowsOf(await get('leads', { last_name_like: lastName, limit: '500', columns: 'first_name,last_name,phone,state' }));
+      return peopleIn(leads.filter((l) => named(l.last_name)));
     },
   };
 }

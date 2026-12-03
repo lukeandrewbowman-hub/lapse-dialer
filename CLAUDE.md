@@ -32,6 +32,9 @@ and record an outcome.
 - Phase 2 choices: TLD answers are cached 10 minutes (`tld_cache`); long numbers in notes are masked and revealing one
   is logged; carrier files are read in the browser and only clean rows are sent; Haiku sees headings and a few sample
   rows, and only when the rules can't place a column.
+- Import asks nothing (Luke's choice, Dec 3): drop a file, get a campaign. No column picking. A commission statement keeps only rows with a
+  negative commissionable premium (missed payments). Missing phone numbers come from TLD by policy number, then last name; Haiku settles unclear
+  names and leaves out anyone it isn't sure of. The TLD searches (`holder`, `people` in `tld.ts`) follow TLD's docs but are untested with real keys.
 - Phase 1 choices: claiming uses one Postgres advisory lock (`withClaimLock`) so a client in two campaigns is
   never dialed twice at once; queue and stats refresh by polling every 15–60 s (no WebSockets yet); the phone and
   dialer machines live in `PhoneProvider`, mounted once by `AppLayout`, so calls survive page changes. Calling
@@ -96,6 +99,7 @@ and record an outcome.
 - Base `https://mkck.tldcrm.com`, headers `tld-api-id` / `tld-api-key`. Leads: `/api/egress/leads?phone=`.
   Policies: `/api/egress/policies?lead_id=`. Policy rows lack `lead_id`, so match on `lead_first_name` / `lead_last_name`.
 - Responses come in several shapes; normalize to an array of rows (see `rowsOf_` in the legacy script).
+- Filters: any column name, plus suffixes such as `_like`, `_like_right` and `_has` (docs: esotech.atlassian.net, "TQL - Total Query Language"). Default limit is 10.
 - Ask for columns with `columns=`; discover them from `/api/egress/{endpoint}/docs`.
 - Quoted policies (no sold date) are hidden. "Total benefit package" = sum of sold monthly premiums.
 - Hide zero-value extras and a "converted" date equal to the sold date. Product codes (e.g. AOBGFSL1) can be renamed.

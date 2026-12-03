@@ -78,7 +78,7 @@ export async function buildApp({
   campaignRoutes(app, db, requireUser);
   dialingRoutes(app, db, requireUser, jobs);
   clientRoutes(app, db, requireUser, tld);
-  importRoutes(app, db, requireUser, matcher);
+  importRoutes(app, db, requireUser, matcher, tld);
   teamRoutes(app, db, requireUser);
   settingsRoutes(app, db, requireUser);
   ctmRoutes(app, requireUser, ctm);

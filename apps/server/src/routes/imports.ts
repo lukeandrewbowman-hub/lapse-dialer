@@ -1,42 +1,45 @@
-import { createHash } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
-  importSchema, kindOf, matchSchema, savedMappingSchema, timeZoneFor, toCents,
-  type ImportField, type ImportResult, type MatchResult, type SavedMapping,
+  findPhonesSchema, importSchema, kindOf, matchSchema, timeZoneFor, toCents,
+  type FindPhonesResult, type ImportField, type ImportResult, type MatchResult,
 } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, campaignEntries as entries, campaignFolders as folders, campaigns, clients, columnMappings, entryPolicies, importJobs } from '../db/schema';
-import type { Guard } from '../http';
+import { auditLog, campaignEntries as entries, campaignFolders as folders, campaigns, clients, entryPolicies, importJobs } from '../db/schema';
+import { HttpError, type Guard } from '../http';
 import type { Matcher } from '../services/matcher';
+import { findPhone } from '../services/people';
 import { loadSettings } from '../services/settings';
-
-/** Files from the same portal have the same header row, so the team's column choices are remembered by it. */
-const signature = (heads: string[]) => createHash('sha256').update(heads.map((h) => h.toLowerCase().trim()).join('|')).digest('hex');
+import type { Tld } from '../services/tld';
 
 const chunks = <T>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * 864e5).toISOString().slice(0, 10);
 
-export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, matcher: Matcher | null) {
-  app.post('/api/import/saved-mapping', async (req): Promise<SavedMapping | { mapping: null }> => {
-    await requireUser(req, 'manager');
-    const { heads } = savedMappingSchema.parse(req.body);
-    const [row] = await db.select().from(columnMappings).where(eq(columnMappings.signature, signature(heads)));
-    return row ? { mapping: row.mapping as SavedMapping['mapping'], carrier: row.carrier } : { mapping: null };
-  });
-
+export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, matcher: Matcher | null, tld: Tld | null) {
   app.post('/api/import/match', async (req): Promise<MatchResult> => {
     await requireUser(req, 'manager');
     const body = matchSchema.parse(req.body);
     if (!matcher) return { off: true };
-    const { matches, carrier } = await matcher(body);
+    const { matches, carrier } = await matcher.columns(body);
     const mapping: Partial<Record<ImportField, number>> = {};
     for (const { field, column } of matches) {
       const known = body.missing.includes(field) && body.columns.some((c) => c.index === column);
       if (known && !Object.values(mapping).includes(column)) mapping[field] = column;
     }
     return { off: false, mapping, carrier: carrier.slice(0, 40) || null };
+  });
+
+  app.post('/api/import/phones', async (req): Promise<FindPhonesResult> => {
+    await requireUser(req, 'manager');
+    const { people } = findPhonesSchema.parse(req.body);
+    if (!tld) return { off: true };
+    const find = (p: (typeof people)[number]) => findPhone(tld, matcher, p);
+    const phones = await Promise.all(people.map((p) => find(p).catch(() => find(p)))).catch((error) => {
+      req.log.error(error);
+      throw new HttpError(502, /refused/.test(error.message) ? error.message : 'TLD did not answer, so nothing was imported. Try again in a moment.');
+    });
+    return { off: false, phones };
   });
 
   /** Creates a campaign from a carrier file's clean rows. All of it is saved, or none of it. */
@@ -93,8 +96,6 @@ export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, m
         campaignId: campaign!.id, userId: user.id, fileName: body.fileName, mapping: body.mapping,
         rowsIn: body.rowsIn, rowsKept: body.rows.length, rowsSkipped: Math.max(0, body.rowsIn - body.rows.length),
       });
-      const remembered = { mapping: body.mapping, carrier: body.carrier };
-      await tx.insert(columnMappings).values({ signature: signature(body.heads), ...remembered }).onConflictDoUpdate({ target: columnMappings.signature, set: remembered });
       await tx.insert(auditLog).values({ userId: user.id, action: 'campaign.import', targetType: 'campaign', targetId: campaign!.id, detail: { name: body.name, file: body.fileName, policies: body.rows.length } });
       return { campaignId: campaign!.id, clients: people.length, policies: body.rows.length };
     });

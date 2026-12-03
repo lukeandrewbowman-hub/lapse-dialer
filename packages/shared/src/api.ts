@@ -66,7 +66,6 @@ const importRow = z.object({
   product: short, paidTo: date, lapseDate: date, premium: short, paymentStatus: short, lastPayment: date,
   raw: z.record(z.string().max(300), z.string().max(2000)),
 });
-const heads = z.array(z.string().max(300)).min(1).max(300);
 export const importSchema = z.object({
   name,
   carrier: z.string().trim().max(100).nullable(),
@@ -74,11 +73,13 @@ export const importSchema = z.object({
   folder: z.string().trim().max(100).nullable(),
   fileName: z.string().max(300),
   rowsIn: z.number().int().min(0),
-  heads,
   mapping: z.partialRecord(z.enum(IMPORT_FIELD_KEYS), z.number().int().min(0)),
   rows: z.array(importRow).min(1, 'No rows to import').max(20_000, 'Import at most 20,000 rows at a time'),
 });
-export const savedMappingSchema = z.object({ heads });
+/** Clients whose file has no phone number, to look up in TLD. */
+export const findPhonesSchema = z.object({
+  people: z.array(z.object({ name: z.string().trim().min(1).max(600), state: z.string().length(2).nullable(), product: short, policyNumber: short })).min(1).max(5),
+});
 export const matchSchema = z.object({
   fileName: z.string().max(300),
   missing: z.array(z.enum(IMPORT_FIELD_KEYS)).min(1),
@@ -159,10 +160,9 @@ export interface ImportResult {
   clients: number;
   policies: number;
 }
-export interface SavedMapping {
-  mapping: Partial<Record<ImportField, number>>;
-  carrier: string | null;
-}
+export type FindPhonesBody = z.input<typeof findPhonesSchema>;
+/** One answer per person, in order. `off` when the server has no TLD keys. */
+export type FindPhonesResult = { off: true } | { off: false; phones: (string | null)[] };
 /** `off` when the server has no Claude key. */
 export type MatchResult = { off: true } | { off: false; mapping: Partial<Record<ImportField, number>>; carrier: string | null };
 
