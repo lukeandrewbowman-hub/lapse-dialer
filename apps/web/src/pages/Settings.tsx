@@ -1,26 +1,31 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { formatPhone, hourLabel, OUTCOME_COLORS, OUTCOME_KINDS, outcomeKind, type AuditRow, type Outcome, type OutcomeKind, type Settings, type User } from '@npd/shared';
 import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { rulesQuery } from '../lib/queries';
+import { meQuery } from '../lib/session';
+import { MySettings } from './MySettings';
 import { UsersTab } from './Users';
 
-const TABS = { users: 'Users', outcomes: 'Outcomes', rules: 'Calling rules', log: 'Change log' };
+/** Everyone has their own settings. The team's are for admins. */
+const TABS = { mine: 'My settings', users: 'Users', outcomes: 'Outcomes', rules: 'Team rules', log: 'Change log' };
 type Tab = keyof typeof TABS;
 
 export function SettingsPage() {
   useTitle('Settings');
-  const [tab, setTab] = useState<Tab>('users');
+  const admin = useSuspenseQuery(meQuery).data?.role === 'admin';
+  const [tab, setTab] = useState<Tab>('mine');
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <div role="tablist" className="grid w-[520px] grid-cols-4 gap-0.5 rounded-lg bg-[#dfe6f0] p-[3px]">
+      {admin && <div role="tablist" className="flex shrink-0 border-b border-line">
         {(Object.keys(TABS) as Tab[]).map((key) => (
-          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`h-8 cursor-pointer rounded-md font-medium ${tab === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>{TABS[key]}</button>
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className="tab">{TABS[key]}</button>
         ))}
-      </div>
+      </div>}
       <div className="min-h-0 flex-1 overflow-auto pb-2">
+        {tab === 'mine' && <MySettings />}
         {tab === 'users' && <UsersTab />}
         {tab === 'outcomes' && <OutcomesTab />}
         {tab === 'rules' && <RulesTab />}

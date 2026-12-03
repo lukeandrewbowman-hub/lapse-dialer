@@ -19,7 +19,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   }
   await expect(page.getByTestId('queue-row')).toHaveCount(3);
   await expect(page.getByTestId('queue-row').first()).toContainText('Ken Ito'); // most urgent first
-  await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
+  await expect(page.getByTestId('phone-status')).toContainText('online');
 
   // The sidebar opens a campaign from any page, also the one that was open last.
   await page.getByRole('link', { name: 'Home', exact: true }).click();
@@ -32,11 +32,11 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await emit(page, 'ctm:status', { status: 'away' });
   await emit(page, 'ctm:status', { status: 'online' });
   await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'Away').length).toBe(2);
-  await expect(page.getByTestId('phone-status')).toContainText('Phone: away');
+  await expect(page.getByTestId('phone-status')).toContainText('away');
   await page.getByRole('button', { name: 'away', exact: true }).click();
   await page.getByRole('button', { name: 'Online', exact: true }).click();
   await emit(page, 'ctm:status', { status: 'online' });
-  await expect(page.getByTestId('phone-status')).toContainText('Phone: online');
+  await expect(page.getByTestId('phone-status')).toContainText('online');
 
   // CTM's microphone test: its button must be on screen, and the drawer closes by itself afterwards.
   const check = page.getByText('Check Station to Get Started');
@@ -166,10 +166,13 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByLabel('Number to call').fill('555 201 7777');
   await page.getByRole('button', { name: 'Call', exact: true }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552017777']);
+  await expect(page).toHaveURL(/\/clients\/5552017777$/); // and their file opens
   await emit(page, 'ctm:start');
   await emit(page, 'ctm:end-activity');
   await expect(page.getByLabel('Number to call')).toBeVisible();
   await expect(page.getByText('(555) 201-7777').first()).toBeVisible(); // in Recent activity
+
+  await page.getByRole('link', { name: 'Back to Aetna December' }).click();
 
   // Resume redials the client whose outcome was cancelled; Next hangs up and moves on.
   await page.getByRole('button', { name: 'Resume' }).click();

@@ -7,6 +7,7 @@ test('admin sets up, invites an agent, and the agent signs in', async ({ page, b
   await newAdmin(page, baseURL!, 'admin@example.com', 'Ada Admin');
 
   await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Users' }).click();
   await page.getByLabel('Full name').fill('Sam Agent');
   await page.getByLabel('Email').fill('sam@example.com');
   await page.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -21,8 +22,11 @@ test('admin sets up, invites an agent, and the agent signs in', async ({ page, b
   await signIn(page, 'sam@example.com', agentPassword);
   await expect(page.getByText('Your dials today')).toBeVisible();
   await expect(page.getByText('Sam Agent')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Manage campaigns' })).toHaveCount(0);
-  await page.goto('/settings');
-  await expect(page).toHaveURL(`${baseURL}/`);
-});
+  // Agents have their own settings, not the team's.
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('My tries per client').selectOption('2');
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.goto('/import');
+  await expect(page).toHaveURL(`${baseURL}/`);});

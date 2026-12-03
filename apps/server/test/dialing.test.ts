@@ -248,6 +248,7 @@ describe('own number of tries', () => {
     const set = (maxTries: number | null) => call('PATCH', '/api/me', { cookie: ann.cookie, body: { maxTries } });
     expect((await set(9)).statusCode).toBe(400);
     expect((await set(1)).json()).toMatchObject({ maxTries: 1 });
+    expect((await call('PATCH', '/api/me', { cookie: ann.cookie, body: { outcomeAutoSaveSeconds: 60 } })).json()).toMatchObject({ maxTries: 1, outcomeAutoSaveSeconds: 60 });
     const id = await addClient('Once Only', '5552010040');
     const c = await dial(ann, id);
     expect(c).toMatchObject({ tryNo: 1, maxTries: 1 });

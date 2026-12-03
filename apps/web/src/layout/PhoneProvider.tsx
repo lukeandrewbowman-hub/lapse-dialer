@@ -27,7 +27,7 @@ interface PhoneKit {
   dialerCampaign: string | null;
   /** Points the dialer at a campaign. False while it is busy with another one. */
   useCampaign(campaignId: string): boolean;
-  /** A call from the dial pad, outside the dialer. */
+  /** A call from the dial pad, outside the dialer. Opens that number's file. */
   callNumber(number: string): Promise<void>;
   openDrawer(why?: string): void;
   /** The CTM number this agent calls from; empty for their CTM default. Remembered on this computer. */
@@ -254,6 +254,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     async (number: string) => {
       if (!phone.getSnapshot().matches('ready')) return toast("The phone isn't ready yet");
       if (dialerBusy(dialer.getSnapshot())) return toast('Pause dialing first');
+      void navigate({ to: '/clients/$phone', params: { phone: number } });
       const started = await api<StartCallResult>('/calls', { method: 'POST', body: { source: 'softphone', phone: number } }).catch((e: Error) => {
         toast(e.message);
         return null;
@@ -264,7 +265,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       phone.send({ type: 'DIAL', number });
       if (!ctm?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
     },
-    [phone, dialer, ctm, toast, openDrawer],
+    [phone, dialer, ctm, toast, openDrawer, navigate],
   );
 
   const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, callNumber, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };

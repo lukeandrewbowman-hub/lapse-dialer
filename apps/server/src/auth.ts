@@ -63,7 +63,7 @@ export function createAuth(db: Db, env: Env) {
       storage: 'database',
       window: 60,
       max: 100,
-      customRules: { '/sign-in/email': { window: 60, max: 10 }, '/reset-password': { window: 60, max: 10 } },
+      customRules: { '/sign-in/email': { window: 60, max: 10 }, '/reset-password': { window: 60, max: 10 }, '/change-password': { window: 60, max: 10 } },
     },
     advanced: {
       database: { generateId: () => randomUUID() },

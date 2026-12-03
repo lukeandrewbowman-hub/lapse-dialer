@@ -1,0 +1,81 @@
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import type { FormEvent, ReactNode } from 'react';
+import { formatPhone, MIN_PASSWORD, type User } from '@npd/shared';
+import { Title } from '../components/Title';
+import { usePhone } from '../layout/PhoneProvider';
+import { useToast } from '../layout/toast';
+import { api } from '../lib/api';
+import { directoryQuery, rulesQuery } from '../lib/queries';
+import { meQuery } from '../lib/session';
+
+const Row = ({ label, hint, children }: { label: string; hint: string; children: ReactNode }) => (
+  <label className="grid grid-cols-[minmax(0,1fr)_230px] items-center gap-4 border-t border-line py-3.5">
+    <span><b className="font-semibold">{label}</b><br /><span className="text-[12.5px] text-ink-2">{hint}</span></span>{children}
+  </label>
+);
+
+/** What each person chooses for themselves. Nobody else is affected. */
+export function MySettings() {
+  const me = useSuspenseQuery(meQuery).data!;
+  const rules = useQuery(rulesQuery).data;
+  const numbers = useQuery(directoryQuery).data?.numbers ?? [];
+  const { callerId, setCallerId } = usePhone();
+  const client = useQueryClient();
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: (body: Partial<Pick<User, 'maxTries' | 'outcomeAutoSaveSeconds'>>) => api<User>('/me', { method: 'PATCH', body }),
+    onSuccess: (user) => {
+      client.setQueryData(meQuery.queryKey, user);
+      void client.invalidateQueries({ queryKey: ['campaigns'] });
+      toast('Saved');
+    },
+    onError: (e) => toast(e.message),
+  });
+  const password = useMutation({
+    mutationFn: (body: object) => api('/auth/change-password', { method: 'POST', body }),
+    onSuccess: () => toast('Password changed'),
+    onError: (e) => toast(e.message),
+  });
+  function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const f = new FormData(form);
+    if (f.get('next') !== f.get('again')) return toast('The new passwords do not match');
+    password.mutate({ currentPassword: f.get('current'), newPassword: f.get('next'), revokeOtherSessions: true }, { onSuccess: () => form.reset() });
+  }
+  const own = (value: string) => (value ? Number(value) : null);
+  return (
+    <div className="grid grid-cols-[3fr_2fr] items-start gap-4">
+      <section className="card px-5 pt-4 pb-1">
+        <div className="mb-3"><Title icon="phone" text="Dialing" /></div>
+        <Row label="Tries per client" hint="How many times the dialer calls each client for you before moving on.">
+          <select className="field" aria-label="My tries per client" value={me.maxTries ?? ''} onChange={(e) => save.mutate({ maxTries: own(e.target.value) })}>
+            <option value="">Same as the campaign</option>
+            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Row>
+        <Row label="Outcome timer" hint="When nobody answers, how long before the outcome saves itself.">
+          <select className="field" aria-label="My outcome timer" value={me.outcomeAutoSaveSeconds ?? ''} onChange={(e) => save.mutate({ outcomeAutoSaveSeconds: own(e.target.value) })}>
+            <option value="">Same as the team{rules ? ` (${rules.outcomeAutoSaveSeconds} seconds)` : ''}</option>
+            {[10, 15, 20, 30, 45, 60, 120].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+          </select>
+        </Row>
+        {numbers.length > 0 && (
+          <Row label="Call from" hint="The number clients see. Remembered on this computer.">
+            <select className="field" aria-label="My caller ID" value={numbers.some((n) => n.id === callerId) ? callerId : ''} onChange={(e) => setCallerId(e.target.value)}>
+              <option value="">CTM default</option>
+              {numbers.map((n) => <option key={n.id} value={n.id}>{[n.name, formatPhone(n.number)].filter(Boolean).join(' · ')}</option>)}
+            </select>
+          </Row>
+        )}
+      </section>
+      <form onSubmit={changePassword} className="card flex flex-col gap-3 px-5 py-4">
+        <Title text="Change password" />
+        <input className="field" name="current" type="password" placeholder="Current password" aria-label="Current password" autoComplete="current-password" required />
+        <input className="field" name="next" type="password" placeholder={`New password (${MIN_PASSWORD}+ characters)`} aria-label="New password" autoComplete="new-password" minLength={MIN_PASSWORD} required />
+        <input className="field" name="again" type="password" placeholder="New password again" aria-label="New password again" autoComplete="new-password" required />
+        <button className="btn-primary" disabled={password.isPending}>Change password</button>
+      </form>
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { campaignsQuery, foldersQuery } from '../lib/queries';
 
-const columns = 'grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_90px_110px_250px] items-center gap-3 px-4';
+const columns = 'grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_70px_60px_250px] items-center gap-3 px-4';
 
 export function ManageCampaigns() {
   useTitle('Manage campaigns');
@@ -41,8 +41,8 @@ export function ManageCampaigns() {
   const shown = (campaigns ?? []).filter((c) => showArchived || !c.archived);
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto pb-2">
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
-        <form onSubmit={create} className="card grid grid-cols-[1.4fr_1fr_1fr_90px_auto] gap-3 bg-white p-4">
+      <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)] gap-4">
+        <form onSubmit={create} className="card grid grid-cols-[1.6fr_0.8fr_1.1fr_86px_auto] gap-2 bg-white p-4">
           <input className="field" name="name" placeholder="New campaign name" aria-label="Campaign name" required />
           <input className="field" name="carrier" placeholder="Carrier" aria-label="Carrier" />
           <select className="field" name="folderId" aria-label="Folder" defaultValue="">

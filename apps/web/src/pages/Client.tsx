@@ -1,12 +1,43 @@
-import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useParams } from '@tanstack/react-router';
+import { useState } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { ClientDetails } from '../components/ClientDetails';
+import { Icon } from '../components/Icon';
 import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone, usePhoneState } from '../layout/PhoneProvider';
+import { useToast } from '../layout/toast';
+import { api } from '../lib/api';
 import { initials } from '../lib/format';
 import { campaignsQuery, clientQuery, tldQuery } from '../lib/queries';
+
+function More({ phone, name }: { phone: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const toast = useToast();
+  const block = useMutation({
+    mutationFn: () => api('/dnc', { method: 'POST', body: { phones: [phone], reason: '' } }),
+    onSuccess: () => {
+      for (const key of ['dnc', 'entries', 'client', 'callbacks']) void client.invalidateQueries({ queryKey: [key] });
+      toast('Added to the Do Not Call list');
+    },
+    onError: (e) => toast(e.message),
+  });
+  return (
+    <div className="relative" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+      <button className="btn size-11 rounded-full px-0" aria-label="More" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
+      {open && (
+        <div className="absolute top-13 right-0 z-20 rounded-xl bg-white p-1.5 shadow-pop">
+          <button className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 whitespace-nowrap text-bad hover:bg-canvas" onClick={() => {
+            setOpen(false);
+            if (confirm(`Add ${name} to the Do Not Call list? Only an admin can take them off.`)) block.mutate();
+          }}><Icon name="block" />Add to Do Not Call</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A client's file, opened from search, Recent activity or an answered call. */
 export function ClientPage() {
@@ -16,20 +47,20 @@ export function ClientPage() {
   const { callNumber, dialerCampaign } = usePhone();
   const campaign = useQuery(campaignsQuery).data?.find((c) => c.id === dialerCampaign);
   const ready = usePhoneState((s) => s.matches('ready'));
-  const name = (tld?.state === 'found' && tld.client.name) || file?.client?.name || formatPhone(phone);
-  useTitle(name);
+  const known = (tld?.state === 'found' && tld.client.name) || file?.client?.name || '';
+  const name = known || formatPhone(phone);
+  useTitle(campaign ? `Back to ${campaign.name}` : 'Back to home', campaign?.id ?? '');
   if (!phone) return <p className="text-ink-2">That isn't a 10-digit phone number.</p>;
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <div className="card flex items-center gap-3.5 bg-pane p-[18px]">
-        <div className="grid size-[52px] shrink-0 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
+      <div className="card flex items-center gap-4 px-5 py-4">
+        <div className="grid size-13 shrink-0 place-items-center rounded-full bg-navy text-[18px] font-semibold text-white">{initials(name)}</div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[17px] font-semibold" data-testid="client-name">{name}</h2>
-          <div className="mt-0.5 font-mono text-ink-2">{formatPhone(phone)}</div>
+          <h2 className="truncate text-[19px] leading-7 font-semibold tracking-[-0.015em]" data-testid="client-name">{name}</h2>
+          <div className="mt-0.5 flex items-center gap-2 text-[14px]"><Icon name="phone" className="size-4" />{formatPhone(phone)}</div>
         </div>
-        {campaign && <Link to="/campaigns/$id" params={{ id: campaign.id }} className="btn">Back to {campaign.name}</Link>}
-        {!file?.dnc && <ScheduleCallback client={{ name: (tld?.state === 'found' && tld.client.name) || file?.client?.name || '', phone }} />}
-        <button className="btn-primary" disabled={!ready || file?.dnc} title={file?.dnc ? 'On the Do Not Call list' : undefined} onClick={() => callNumber(phone)}>Call</button>
+        <button className="btn-primary h-12 rounded-xl px-8 text-[15px]" disabled={!ready || file?.dnc} title={file?.dnc ? 'On the Do Not Call list' : undefined} onClick={() => callNumber(phone)}><Icon name="phone" />Call</button>
+        {!file?.dnc && <><ScheduleCallback client={{ name: known, phone }} className="btn h-12 rounded-xl px-5" /><More phone={phone} name={name} /></>}
       </div>
       <ClientDetails key={phone} phone={phone} />
     </div>

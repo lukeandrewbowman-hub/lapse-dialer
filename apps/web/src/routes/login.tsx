@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center bg-linear-to-b from-[#0e3a73] to-navy-2 p-4">
+    <div className="grid min-h-screen place-items-center bg-navy-2 p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-center gap-3 text-[18px] font-semibold tracking-[-0.01em] text-white"><Mark className="size-10" />North Point</div>
         <div className="rounded-2xl bg-white p-7 shadow-pop">

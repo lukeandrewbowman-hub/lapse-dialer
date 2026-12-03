@@ -21,7 +21,10 @@ export const updateUserSchema = z
   .strict();
 
 /** What people choose for themselves. */
-export const mySettingsSchema = z.object({ maxTries: z.number().int().min(1).max(5).nullable() });
+export const mySettingsSchema = z.object({
+  maxTries: z.number().int().min(1).max(5).nullable(),
+  outcomeAutoSaveSeconds: z.number().int().min(10).max(300).nullable(),
+}).partial().refine((s) => Object.keys(s).length > 0);
 
 export const userSchema = z.object({
   id: z.string(),
@@ -31,6 +34,7 @@ export const userSchema = z.object({
   active: z.boolean(),
   ctmUserId: z.string().nullable(),
   maxTries: z.number().nullable(),
+  outcomeAutoSaveSeconds: z.number().nullable(),
   hasPassword: z.boolean().optional(),
 });
 

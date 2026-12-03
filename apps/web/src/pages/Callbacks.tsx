@@ -29,20 +29,20 @@ export function CallbacksPage() {
   const groups: [string, Callback[]][] = [['Due now', due], ['Later today', later.filter(isToday)], ['Coming up', later.filter((c) => !isToday(c))]];
   return (
     <div className="h-full overflow-auto pb-2">
-      <div className="mb-3.5 flex items-center gap-3">
-        <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-[#dfe6f0] p-[3px]">
+      <div className="mb-3.5 flex items-center gap-5 border-b border-line">
+        <div className="flex self-end">
           {([[false, 'Everyone'], [true, 'Mine']] as const).map(([value, text]) => (
-            <button key={text} aria-pressed={mine === value} onClick={() => setMine(value)} className={`h-8 cursor-pointer rounded-md px-4 font-medium ${mine === value ? 'bg-white shadow-sm' : 'text-ink-2'}`}>{text}</button>
+            <button key={text} aria-pressed={mine === value} onClick={() => setMine(value)} className="tab">{text}</button>
           ))}
         </div>
         <span className="text-ink-2">The dialer calls these first once they are due.</span>
-        <div className="ml-auto"><ScheduleCallback /></div>
+        <div className="ml-auto pb-2.5"><ScheduleCallback className="btn-primary" /></div>
       </div>
       {query.error && <p className="text-bad">{query.error.message}</p>}
       {query.data && !all.length && <p className="text-ink-2">No callbacks waiting.</p>}
       {groups.filter(([, rows]) => rows.length).map(([title, rows]) => (
         <section key={title} className="card mb-3.5 overflow-hidden bg-white">
-          <h2 className={`flex h-10 items-center gap-2 border-b border-line px-4 font-semibold ${title === 'Due now' ? 'text-[#b36a08]' : ''}`}>{title}<span className="font-mono text-ink-3">{rows.length}</span></h2>
+          <h2 className={`flex h-12 items-center gap-2.5 border-b border-line px-4 text-[15px] font-semibold ${title === 'Due now' ? 'text-[#b36a08]' : ''}`}>{title}<span className="font-mono text-ink-3">{rows.length}</span></h2>
           {rows.map((c) => (
             <div key={c.entryId} data-testid="callback-row" className={`${columns} min-h-[52px] border-b border-line py-1.5 last:border-0`}>
               <div><b className="font-semibold">{when(c)}</b>
