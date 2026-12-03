@@ -1,12 +1,12 @@
-/** Asks for an outcome after every dialer call. With no answer it saves itself after 30 seconds unless touched. */
+/** Asks for an outcome after a dialer call, or sets one from the list without a call. With no answer it saves itself after 30 seconds unless touched. */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatPhone, hourLabel, timeIn, withinCallingHours, type CallState } from '@npd/shared';
+import { formatPhone, hourLabel, timeIn, withinCallingHours, type CallState, type OutcomeResult } from '@npd/shared';
 import { api } from '../lib/api';
 import { mmss } from '../lib/format';
 import { outcomesQuery, rulesQuery } from '../lib/queries';
 import { useToast } from './toast';
-import { useDialerState, usePhone } from './PhoneProvider';
+import { useDialerState, usePhone, type Listed } from './PhoneProvider';
 
 function callbackDays() {
   const now = new Date();
@@ -22,11 +22,18 @@ const TIMES = Array.from({ length: 26 }, (_, i) => 8 * 60 + i * 30).map((m) => (
 const roundUp = (d: Date) => Math.min(20 * 60 + 30, Math.max(8 * 60, Math.ceil((d.getHours() * 60 + d.getMinutes()) / 30) * 30));
 
 export function OutcomeSheet() {
-  const { dialer } = usePhone();
+  const { dialer, outcomeFor, setOutcomeFor, refresh } = usePhone();
   const toast = useToast();
-  const open = useDialerState((s) => s.matches('wrapUp') || s.matches('saving'));
-  const saving = useDialerState((s) => s.matches('saving'));
-  const { target, wrap, callId, notice, markedAnswered } = useDialerState((s) => s.context);
+  const afterCall = useDialerState((s) => s.matches('wrapUp') || s.matches('saving'));
+  const dialerSaving = useDialerState((s) => s.matches('saving'));
+  const dialed = useDialerState((s) => s.context);
+  const { wrap, notice, markedAnswered } = dialed;
+  const listed = afterCall ? null : outcomeFor;
+  const open = afterCall || !!listed;
+  const target = listed ?? dialed.target;
+  const callId = listed ? listed.entryId : dialed.callId;
+  const [listSaving, setListSaving] = useState(false);
+  const saving = dialerSaving || listSaving;
   const outcomes = useQuery(outcomesQuery).data ?? [];
   const rules = useQuery(rulesQuery).data;
   const autoSave = rules?.outcomeAutoSaveSeconds ?? 30;
@@ -47,7 +54,7 @@ export function OutcomeSheet() {
   // A fresh sheet for each call.
   useEffect(() => {
     if (!open || !callId) return;
-    setPick(answered ? '' : (noAnswer?.id ?? ''));
+    setPick(answered || listed ? '' : (noAnswer?.id ?? ''));
     setNotes('');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
@@ -59,7 +66,7 @@ export function OutcomeSheet() {
 
   // CTM's own talk time arrives a little later: correct the suggestion if the agent hasn't acted yet.
   useEffect(() => {
-    if (!open || !callId || touched || markedAnswered) return;
+    if (!afterCall || !callId || touched || markedAnswered) return;
     const poll = setInterval(async () => {
       const state = await api<CallState>(`/calls/${callId}`).catch(() => null);
       if (!state?.synced) return;
@@ -72,17 +79,33 @@ export function OutcomeSheet() {
       clearInterval(poll);
       clearTimeout(stop);
     };
-  }, [open, callId, touched, markedAnswered, noAnswer?.id]);
+  }, [afterCall, callId, touched, markedAnswered, noAnswer?.id]);
 
   const chosen = outcomes.find((o) => o.id === pick);
-  const counting = open && !saving && !touched && !!noAnswer && pick === noAnswer.id;
+  const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const callbackTime = new Date(day);
   callbackTime.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
   const zone = target?.timezone;
   const tooEarlyOrLate = !!zone && !!rules && !withinCallingHours(zone, callbackTime, rules.callingHours);
 
+  const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
+  async function saveListed({ entryId, onSaved }: Listed, body: object) {
+    setListSaving(true);
+    try {
+      const { action } = await api<OutcomeResult>(`/entries/${entryId}/outcome`, { method: 'POST', body });
+      dialer.send({ type: 'OUTCOME_SET', entryId, action });
+      onSaved(action);
+      setOutcomeFor(null);
+      refresh();
+      toast('Outcome saved');
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setListSaving(false);
+  }
   function save() {
+    if (saving) return;
     if (!chosen) return toast('Pick an outcome first');
     let callbackAt: string | undefined;
     if (chosen.needsCallbackTime) {
@@ -90,7 +113,9 @@ export function OutcomeSheet() {
       if (d.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
       callbackAt = d.toISOString();
     }
-    dialer.send({ type: 'SAVE', outcome: { outcomeId: chosen.id, notes, callbackAt } });
+    const outcome = { outcomeId: chosen.id, notes, callbackAt };
+    if (listed) void saveListed(listed, outcome);
+    else dialer.send({ type: 'SAVE', outcome });
   }
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -117,9 +142,9 @@ export function OutcomeSheet() {
   };
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-[rgb(12_32_64/0.35)]" onPointerDown={touch}>
-      <div role="dialog" aria-label="How did the call go?" className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-[0_30px_80px_rgb(12_32_64/0.25)]"
+      <div role="dialog" aria-label={listed ? 'Set outcome' : 'How did the call go?'} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-[0_30px_80px_rgb(12_32_64/0.25)]"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') return dialer.send({ type: 'CANCEL_OUTCOME' });
+          if (e.key === 'Escape') return cancel();
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             return save();
@@ -128,8 +153,8 @@ export function OutcomeSheet() {
           if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) && n >= 1 && n <= 9 && outcomes[n - 1]) setOutcome(outcomes[n - 1]!.id);
         }}>
         <div className="border-b border-line px-5 py-4">
-          <div className="text-[16px] font-semibold">How did the call go?</div>
-          <div className="mt-0.5 font-mono text-ink-2">{target.name} · {formatPhone(target.phone)} · {mmss(talk)}</div>
+          <div className="text-[16px] font-semibold">{listed ? 'Set outcome' : 'How did the call go?'}</div>
+          <div className="mt-0.5 font-mono text-ink-2">{target.name} · {formatPhone(target.phone)}{!listed && ` · ${mmss(talk)}`}</div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <div className="grid grid-cols-3 gap-2">
@@ -159,12 +184,12 @@ export function OutcomeSheet() {
           )}
           <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
             value={notes} onChange={(e) => { touch(); setNotes(e.target.value); }} />
-          {notice && <p className="text-bad">{notice}</p>}
+          {notice && !listed && <p className="text-bad">{notice}</p>}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-5 py-3">
           <span className="flex-1 text-ink-2" data-testid="countdown">{left ? `${noAnswer?.name}: saving that in ${left}s. Click anything to stop the timer.` : ''}</span>
-          <button className="btn" onClick={() => dialer.send({ type: 'CANCEL_OUTCOME' })}>Cancel</button>
-          <button className="btn-primary" disabled={saving} onClick={save}>Save &amp; continue</button>
+          <button className="btn" onClick={cancel}>Cancel</button>
+          <button className="btn-primary" disabled={saving} onClick={save}>{listed ? 'Save' : 'Save & continue'}</button>
         </div>
       </div>
     </div>

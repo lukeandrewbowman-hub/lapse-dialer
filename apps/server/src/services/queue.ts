@@ -40,6 +40,7 @@ export async function listQueue(db: Db | Tx, campaignId: string, sort: Sort, use
       outcome: outcomes.name,
       dnc: sql<boolean>`${doNotCall.phone} is not null`,
       lapseDate: lapse,
+      paidTo: sql<string | null>`(select min(${entryPolicies.paidTo}) from ${entryPolicies} where ${entryPolicies.entryId} = ${entries.id})`,
     })
     .from(entries)
     .innerJoin(clients, eq(clients.id, entries.clientId))
@@ -78,7 +79,7 @@ export async function queueEntries(db: Db, campaignId: string, sort: Sort, userI
     id: r.entry.id, clientId: r.client.id, name: fullName(r.client), phone: r.client.phone, timezone: r.client.timezone,
     status: r.entry.status, tries: r.entry.tries, outcome: r.outcome,
     callbackAt: r.entry.callbackAt?.toISOString() ?? null, dnc: r.dnc, claimedBy: r.claimedBy,
-    kinds: [...(kinds.get(r.entry.id) ?? [])], lapseDate: r.lapseDate,
+    kinds: [...(kinds.get(r.entry.id) ?? [])], lapseDate: r.lapseDate, paidTo: r.paidTo,
     dials: byClient.get(r.client.id)?.all ?? 0, today: byClient.get(r.client.id)?.today ?? 0,
   }));
 }

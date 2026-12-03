@@ -125,7 +125,7 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
       phone, dnc,
       client: { id: client.id, name: fullName(client), email: client.email, address: client.address, city: client.city, state: client.state, zip: client.zip },
       policies: policies.map(({ p, campaign }) => ({
-        id: p.id, code: p.productCode, kind: p.productKind, premiumCents: p.premiumCents, lapseDate: p.lapseDate,
+        id: p.id, code: p.productCode, kind: p.productKind, premiumCents: p.premiumCents, lapseDate: p.lapseDate, paidTo: p.paidTo,
         lastPayment: p.lastPayment, paymentStatus: p.paymentStatus, campaign,
       })),
       notes: notes.map(({ n, by }) => hideNumbers({ id: n.id, body: n.body, by, at: n.createdAt.toISOString(), masked: false })),

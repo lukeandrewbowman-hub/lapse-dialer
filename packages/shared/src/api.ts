@@ -248,6 +248,8 @@ export interface QueueEntry {
   claimedBy: string | null;
   kinds: string[];
   lapseDate: string | null;
+  /** Set when the lapse date is only our estimate. */
+  paidTo: string | null;
   dials: number;
   today: number;
 }
@@ -293,7 +295,7 @@ export interface ClientFile {
   phone: string;
   client: { id: string; name: string; email: string | null; address: string | null; city: string | null; state: string | null; zip: string | null } | null;
   dnc: boolean;
-  policies: { id: string; code: string | null; kind: string | null; premiumCents: number | null; lapseDate: string | null; lastPayment: string | null; paymentStatus: string | null; campaign: string }[];
+  policies: { id: string; code: string | null; kind: string | null; premiumCents: number | null; lapseDate: string | null; paidTo: string | null; lastPayment: string | null; paymentStatus: string | null; campaign: string }[];
   notes: Note[];
   calls: { id: string; at: string; by: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in' }[];
 }

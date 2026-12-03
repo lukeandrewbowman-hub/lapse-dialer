@@ -44,7 +44,9 @@ export type DialerEvent =
   | { type: 'CALL_ENDED'; talkSeconds: number }
   | { type: 'INBOUND' }
   | { type: 'SAVE'; outcome: SavedOutcome }
-  | { type: 'CANCEL_OUTCOME' };
+  | { type: 'CANCEL_OUTCOME' }
+  /** An outcome was set from the list, without a call. */
+  | { type: 'OUTCOME_SET'; entryId: string; action: 'next' | 'redial' };
 
 const blank: DialerContext = {
   target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, pending: null,
@@ -229,6 +231,7 @@ export const dialerMachine = setup({
           actions: assign(({ context }) => ({
             running: false,
             pending: context.wrap?.lastTry ? 'next' : 'redial',
+            pick: { afterEntryId: context.after ?? undefined },
             message: 'No outcome saved. Press Resume to continue.',
           })),
         },
@@ -273,6 +276,11 @@ export const dialerMachine = setup({
           { target: 'picking', actions: assign({ running: true, pending: null, notice: '' }) },
         ],
         START: { target: 'picking', actions: assign({ running: true, pending: null, pick: ({ event }) => (event.entryId ? { startEntryId: event.entryId } : {}) }) },
+        OUTCOME_SET: {
+          // Resume must not call someone who has just been dealt with.
+          guard: ({ context, event }) => event.action === 'next' && event.entryId === context.target?.entryId,
+          actions: assign({ pending: 'next', pick: ({ event }) => ({ afterEntryId: event.entryId }), message: 'Saved. Press Resume to continue.' }),
+        },
         REDIAL: { guard: ({ context }) => !!context.target, target: 'placing', actions: assign({ running: true, pending: null }) },
         NEXT: { target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { afterEntryId: context.target?.entryId ?? context.after ?? undefined } })) },
         BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: assign(({ context }) => ({ running: true, pending: null, pick: { beforeEntryId: (context.target?.entryId ?? context.after)! } })) },

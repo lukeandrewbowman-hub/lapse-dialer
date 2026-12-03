@@ -151,6 +151,8 @@ export const entryPolicies = pgTable('entry_policies', {
   productKind: text(),
   premiumCents: integer(),
   lapseDate: date(),
+  /** Set when the carrier gave no lapse date, so ours is only an estimate. */
+  paidTo: date(),
   lastPayment: date(),
   lastPaymentAmountCents: integer(),
   paymentStatus: text(),

@@ -6,7 +6,7 @@ import type { Db } from '../db';
 import { campaignEntries as entries } from '../db/schema';
 import type { Guard } from '../http';
 import type { Jobs } from '../jobs';
-import { callState, endCall, saveOutcome, startCall } from '../services/calls';
+import { callState, endCall, saveOutcome, setOutcome, startCall } from '../services/calls';
 import { queueEntries, release, takeFromQueue } from '../services/queue';
 
 const params = z.object({ id: z.uuid() });
@@ -44,6 +44,11 @@ export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, 
     await db.update(entries).set({ status: 'skipped', callbackAt: null }).where(and(eq(entries.id, id), ne(entries.status, 'converted'), ne(entries.status, 'dnc')));
     await release(db, id, user.id);
     return { ok: true };
+  });
+
+  app.post('/api/entries/:id/outcome', async (req) => {
+    const user = await requireUser(req);
+    return setOutcome(db, user.id, params.parse(req.params).id, outcomeSchema.parse(req.body));
   });
 
   app.post('/api/calls', async (req) => {

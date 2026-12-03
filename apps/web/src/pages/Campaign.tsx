@@ -7,7 +7,7 @@ import { useTitle } from '../layout/AppLayout';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
-import { daysUntil, initials, mmss, shortDate, timeOrDate } from '../lib/format';
+import { daysUntil, mmss, timeOrDate } from '../lib/format';
 import { campaignsQuery, entriesQuery, productNamesQuery, rulesQuery } from '../lib/queries';
 
 type Filter = 'all' | 'todo' | 'ans' | 'done';
@@ -32,17 +32,12 @@ function label(e: QueueEntry, maxTries: number, onCall: boolean): [string, strin
   return ['New', ''];
 }
 
-function Lapse({ date }: { date: string | null }) {
-  if (!date) return null;
-  const days = daysUntil(date);
-  if (days < 0) return <span className="font-mono text-[11px] text-bad">lapsed</span>;
-  const tone = days <= 3 ? 'bg-bad' : days <= 7 ? 'bg-[#c97a12]' : 'bg-navy';
-  return (
-    <span className="flex items-center gap-1.5" title={`Lapses ${shortDate(date)}`}>
-      <span className="h-1 w-8 overflow-hidden rounded bg-line"><i className={`block h-full ${tone}`} style={{ width: `${Math.max(4, 100 - (days / 31) * 100)}%` }} /></span>
-      <span className="min-w-[22px] text-right font-mono text-[11px] text-ink-3">{days}d</span>
-    </span>
-  );
+/** How urgent a client is. "Lapsed" only when the carrier says so. */
+function Urgency({ lapseDate, paidTo }: Pick<QueueEntry, 'lapseDate' | 'paidTo'>) {
+  const days = paidTo ? daysUntil(paidTo) : lapseDate ? daysUntil(lapseDate) : null;
+  if (days === null || (paidTo && days >= 0)) return null;
+  const text = paidTo ? `${-days}d past due` : days < 0 ? 'Lapsed' : days === 0 ? 'Lapses today' : `${days}d left`;
+  return <span className={`whitespace-nowrap ${!paidTo && days <= 3 ? 'text-bad' : ''}`}>{text}</span>;
 }
 
 function AddClient({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
@@ -98,11 +93,16 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
     <aside className="card flex min-h-0 flex-col overflow-hidden bg-pane">
       <div className="border-b border-line px-4 pt-4 pb-2">
         <div className="flex items-center gap-2">
-          <b className="text-[14px]">Call queue</b><span className="font-mono text-ink-3">{counts.all || ''}</span>
+          <b className="text-[14px]">Call queue</b>
           <button className="ml-auto cursor-pointer font-semibold text-[#0f56a8]" onClick={() => setAdding(!adding)}>+ Add client</button>
         </div>
         {adding && <AddClient campaignId={campaignId} onDone={() => setAdding(false)} />}
-        <input className="field mt-3 h-[34px]" placeholder="Search name or number" aria-label="Search the queue" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        <div className="mt-3 flex items-center gap-2">
+          <input className="field h-[34px]" placeholder="Search" aria-label="Search the queue" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          <select className="cursor-pointer bg-transparent text-[12px] text-ink-2 outline-none" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="urgent">Urgent first</option><option value="list">List order</option>
+          </select>
+        </div>
         <div className="mt-2.5 grid grid-cols-4 gap-0.5 rounded-lg bg-[#eef2f7] p-0.5">
           {chips.map(([key, text]) => (
             <button key={key} onClick={() => setFilter(key)} className={`h-[26px] cursor-pointer rounded-md text-[11.5px] font-medium ${filter === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>
@@ -110,11 +110,6 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
             </button>
           ))}
         </div>
-        <label className="mt-2 flex items-center justify-end gap-2 text-[12px] text-ink-3">Sort
-          <select className="cursor-pointer bg-transparent font-medium text-ink-2 outline-none" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="urgent">Most urgent first</option><option value="list">List order</option>
-          </select>
-        </label>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 py-1.5" role="listbox" aria-label="Clients">
         {!entries && <p className="p-3 text-ink-3">Loading your list…</p>}
@@ -128,12 +123,12 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
               className={`cursor-pointer rounded-[10px] px-3 py-2.5 hover:bg-white ${e.id === current ? 'bg-white shadow-[0_0_0_1.5px_#0f56a8]' : e.id === selected ? 'bg-white shadow-[0_0_0_1px_var(--color-line)]' : ''} ${muted ? 'opacity-60' : ''}`}>
               <div className="flex items-center gap-2">
                 <span className="flex-1 truncate font-medium">{e.name}</span>
-                <span className={`rounded-full border border-line bg-white px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2 ${tone}`}>{text}</span>
+                {text !== 'New' && <span className={`rounded-full border border-line bg-white px-2 py-px text-[11px] font-semibold whitespace-nowrap text-ink-2 ${tone}`}>{text}</span>}
               </div>
               <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-3">
-                <span className="flex-1 truncate"><span className="font-mono">{formatPhone(e.phone)}</span>{e.kinds.length ? ` · ${e.kinds.map((k) => productLabel(k, names)).join(' · ')}` : ''}
-                  {e.today >= 2 ? <span className="text-[#c97a12]"> · {e.today}× today</span> : e.dials ? ` · ${e.dials} dial${e.dials > 1 ? 's' : ''}` : ''}</span>
-                <Lapse date={e.lapseDate} />
+                <span className="flex-1 truncate">{e.kinds.map((k) => productLabel(k, names)).join(', ') || formatPhone(e.phone)}
+                  {e.today >= 2 && <span className="text-[#c97a12]"> · {e.today}× today</span>}</span>
+                <Urgency lapseDate={e.lapseDate} paidTo={e.paidTo} />
               </div>
             </div>
           );
@@ -157,7 +152,7 @@ function useTimer(running: boolean) {
 
 export function CampaignPage() {
   const { id } = useParams({ from: '/app/campaigns/$id' });
-  const { useCampaign, dialer, dialerCampaign } = usePhone();
+  const { useCampaign, dialer, dialerCampaign, setOutcomeFor } = usePhone();
   const toast = useToast();
   const campaigns = useQuery(campaignsQuery).data;
   const campaign = campaigns?.find((c) => c.id === id);
@@ -194,6 +189,7 @@ export function CampaignPage() {
     if (mine && ctx.notice) toast(ctx.notice);
   }, [mine, ctx.notice, toast]);
 
+  const chosen = entries?.find((e) => e.id === selected);
   const focus = useMemo(() => {
     if (mine && ctx.target && busy) return { name: ctx.target.name, phone: ctx.target.phone, timezone: ctx.target.timezone };
     const e = entries?.find((x) => x.id === selected);
@@ -210,6 +206,13 @@ export function CampaignPage() {
     answered: (calling && !ctx.markedAnswered) || (mine && state.matches('redialing')),
   };
   const send = dialer.send.bind(dialer);
+  const maxTries = campaign?.maxTries ?? 3;
+  function setOutcome({ id: entryId, name, phone, timezone }: QueueEntry) {
+    const at = entries!.findIndex((e) => e.id === entryId);
+    const next = entries!.slice(at + 1).find((e) => group(e, maxTries) === 'todo');
+    // Moves on, so that Start doesn't call someone who has just been dealt with.
+    setOutcomeFor({ entryId, name, phone, timezone, onSaved: (action) => action === 'next' && next && setSelected(next.id) });
+  }
   const startHere = () => send({ type: 'START', entryId: selected ?? undefined });
 
   // Space start/pause, arrows next/back, R redial, A answered.
@@ -244,71 +247,49 @@ export function CampaignPage() {
     : state.matches('idle') ? ['Ready', ''] : ['Working…', ''];
   const message = !mine
     ? dialingElsewhere ? `You are dialing ${dialingElsewhere.name}. Pause and finish there first.` : ''
-    : ctx.message;
-  const icon = 'grid size-9 cursor-pointer place-items-center rounded-[9px] bg-tint font-semibold text-navy hover:bg-[#dbe4f0] disabled:cursor-default disabled:opacity-40';
+    : started ? ctx.message : '';
   const big = 'flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-4 font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50';
   const primary = `${big} bg-navy text-white hover:bg-navy-hi`;
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[300px_minmax(0,1fr)] gap-4 max-[1400px]:grid-cols-[270px_minmax(0,1fr)] max-[1400px]:gap-3">
-      <Queue campaignId={id} maxTries={campaign?.maxTries ?? 3} sort={sort} setSort={setSort} selected={selected}
+      <Queue campaignId={id} maxTries={maxTries} sort={sort} setSort={setSort} selected={selected}
         onSelect={(entryId) => (busy ? toast('Pause dialing to pick another client') : setSelected(entryId))} current={current} />
       <section className="flex min-h-0 min-w-0 flex-col gap-3.5">
-        <div className="card bg-pane p-[18px]">
+        <div className="card bg-white px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-            <div className="grid size-[52px] shrink-0 place-items-center rounded-full bg-linear-135 from-[#2a6fc0] to-navy text-[17px] font-semibold text-white shadow-[0_0_0_3px_#fff,0_0_0_4px_var(--color-line)]">
-              {focus ? initials(focus.name) : '–'}
-            </div>
             <div className="min-w-[170px] flex-1">
-              <h2 className="truncate text-[17px] font-semibold" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
-              <div className="mt-0.5 font-mono text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
+              <h2 className="truncate text-[20px] font-semibold" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
+              <div className="mt-0.5 text-[14px] text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
                 {focus?.timezone && (
-                  <span className={`ml-2.5 font-sans whitespace-nowrap ${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
+                  <span className={`ml-2.5 whitespace-nowrap ${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
                 )}
               </div>
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              <button className={icon} title="Back (←)" aria-label="Back" disabled={!can.move} onClick={() => send({ type: 'BACK' })}>‹</button>
-              <button className={icon} title="Redial (R)" aria-label="Redial" disabled={!can.redial} onClick={() => send({ type: 'REDIAL' })}>↻</button>
-              <button className={`${icon} w-auto px-3`} title="Mark answered (A)" disabled={!can.answered} onClick={() => send({ type: 'MARK_ANSWERED' })}>Answered</button>
-              <button className={icon} title="Next (→)" aria-label="Next" disabled={!can.move} onClick={() => send({ type: 'NEXT' })}>›</button>
+            {/* Only the buttons that do something right now. */}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {!busy && chosen && !chosen.dnc && <button className="btn" title="Without calling" onClick={() => setOutcome(chosen)}>Set outcome</button>}
+              {can.answered && <button className="btn" title="Mark answered (A)" onClick={() => send({ type: 'MARK_ANSWERED' })}>Answered</button>}
+              {calling && can.move && <button className="btn" title="Hang up and call the next client (→)" onClick={() => send({ type: 'NEXT' })}>Next</button>}
+              {picked ? <button className="btn" onClick={startHere}>Call selected</button>
+                : can.redial && <button className="btn" title="Redial (R)" onClick={() => send({ type: 'REDIAL' })}>Redial</button>}
               {can.pause ? (
                 <button className={`${big} bg-white text-bad shadow-[inset_0_0_0_1.5px_var(--color-bad)] hover:bg-[#fdf3f3]`} onClick={() => send({ type: 'PAUSE' })}>Pause dialing</button>
               ) : state.matches('paused') && mine ? (
-                <>
-                  {picked && <button className={`${icon} w-auto px-3`} onClick={startHere}>Call selected</button>}
-                  <button className={primary} disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}>Resume</button>
-                </>
+                <button className={primary} disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}>Resume</button>
               ) : (
                 <button className={primary} disabled={!can.start} onClick={startHere}>Start dialing</button>
               )}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-[auto_auto_minmax(0,1fr)] gap-7 rounded-[10px] bg-[#edf1f6] px-4 py-3">
-            <div>
-              <small className="mb-1 block text-[11.5px] text-ink-3">Call status</small>
-              <div className="flex h-6 items-center gap-2">
-                <span className={`rounded-full bg-white px-2.5 py-0.5 text-[12px] text-ink-2 shadow-[0_0_0_1px_var(--color-line)] ${pillTone}`} data-testid="dialer-state">{pill}</span>
-                {calling && phoneLive && <span className="font-mono">{mmss(elapsed)}</span>}
-              </div>
+          {(started || message) && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3">
+              {started && <span className={`rounded-full bg-white px-2.5 py-0.5 text-[12px] font-semibold text-ink-2 shadow-[0_0_0_1px_var(--color-line)] ${pillTone}`} data-testid="dialer-state">{pill}</span>}
+              {calling && phoneLive && <span className="font-mono">{mmss(elapsed)}</span>}
+              {busy && ctx.target && <span className="text-ink-2">Try {ctx.target.tryNo} of {ctx.maxTries}</span>}
+              <span data-testid="dialer-message">{message}</span>
             </div>
-            <div>
-              <small className="mb-1 block text-[11.5px] text-ink-3">Attempt</small>
-              <div className="flex h-6 items-center gap-1.5 font-medium">
-                {mine && ctx.target ? (
-                  <>Attempt {ctx.target.tryNo} of {ctx.maxTries}
-                    {Array.from({ length: ctx.maxTries }, (_, i) => (
-                      <i key={i} className={`size-2 rounded-full ${i + 1 < ctx.target!.tryNo ? 'bg-[#0f56a8]' : i + 1 === ctx.target!.tryNo ? 'bg-good' : 'bg-[#d6dee8]'}`} />
-                    ))}
-                  </>
-                ) : '—'}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <small className="mb-1 block text-[11.5px] text-ink-3">Next</small>
-              <div className="flex h-6 items-center truncate" data-testid="dialer-message">{message}</div>
-            </div>
-          </div>
+          )}
         </div>
         {focus ? <ClientDetails key={focus.phone} phone={focus.phone} /> : <p className="px-1 text-ink-3">Pick a client in the queue to see their file.</p>}
       </section>
