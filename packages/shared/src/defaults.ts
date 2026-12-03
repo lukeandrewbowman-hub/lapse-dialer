@@ -53,6 +53,11 @@ export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
 /** With automatic outcomes on, the agent is only asked after calls at least this long. */
 export const ASK_AFTER_SECONDS = 120;
 
+/** The campaign for callbacks to people in no other list. */
+export const CALLBACK_LIST = 'Callbacks';
+/** An agent's callbacks are at least this far apart. */
+export const CALLBACK_MINUTES = 30;
+
 export const DEFAULT_SETTINGS = {
   callingHours: { start: 8, end: 21 },
   answeredTalkSeconds: 20,

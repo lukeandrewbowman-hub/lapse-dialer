@@ -28,6 +28,8 @@ and record an outcome.
   The client page follows Luke's picture (Dec 3): contact information, insurance policies, activity & call history. No "Needs saving" card: he removed it as confusing.
 - Set outcome is on the campaign, client and Callbacks pages; any of them settles a waiting callback. After a call of 2+ minutes outside the dialer the box opens by itself.
 - Callbacks can be scheduled without a call (`services/callbacks.ts`); people in no list go in a campaign named "Callbacks", made when first needed.
+- An agent's callbacks are at least 30 minutes apart (`keepFree`). `Reminders.tsx` pops up 10 minutes ahead and when due. Anything that depends on the time
+  needs `useNow`: pages don't redraw when the data stays the same. The "Callbacks" card on Home counts callbacks from every campaign.
 - A final outcome or callback also goes on the person's places in other open campaigns (`services/sharing.ts`): same phone, or same name with nothing
   contradicting it. Unanswered calls don't carry over, nor do outcomes into lists imported later (a new missed payment).
 - Everyone has `Settings > My settings` (`MySettings.tsx`, saved on `users`); team settings are for admins. Own tries per client: `users.max_tries`. The campaign's number still decides when a client is finished for everyone.

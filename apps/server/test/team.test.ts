@@ -133,16 +133,22 @@ describe('Do Not Call list', () => {
 
 describe('callbacks without a call', () => {
   const at = new Date(Date.now() + 7_200_000).toISOString();
+  const after = new Date(Date.now() + 9_000_000).toISOString();
   const schedule = (body: object) => call('POST', '/api/callbacks', { cookie: ann.cookie, body: { callbackAt: at, ...body } });
   it('go on the list someone is in, or on a list of their own', async () => {
     expect((await schedule({ phone: '(555) 301-0004', notes: 'Second draft' })).json()).toMatchObject({ campaignId });
-    expect((await schedule({ name: 'Walk In', phone: '5553010020' })).statusCode).toBe(200);
-    expect((await schedule({ name: 'Walk In', phone: '5553010020', notes: 'New time' })).statusCode).toBe(200);
+    // An agent's callbacks can't overlap; a teammate's don't matter, and someone's own callback can be moved.
+    const taken = await schedule({ name: 'Walk In', phone: '5553010020' });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().message).toContain('Nora None');
+    expect((await schedule({ name: 'Walk In', phone: '5553010020', callbackAt: after })).statusCode).toBe(200);
+    expect((await schedule({ name: 'Walk In', phone: '5553010020', callbackAt: after, notes: 'New time' })).statusCode).toBe(200);
+    expect((await call('POST', `/api/entries/${await add('Overlap Person', '5553010044')}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId('Callback scheduled'), callbackAt: after } })).statusCode).toBe(409);
     const rows = await get<Callback[]>('/api/callbacks');
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'Nora None', campaign: 'Team test', at, by: 'Ann Agent', notes: 'Second draft' }),
-      expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at, by: 'Ann Agent', notes: 'New time' }),
+      expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at: after, by: 'Ann Agent', notes: 'New time' }),
     ]));
   });
   it('need a future time and a number we may call', async () => {

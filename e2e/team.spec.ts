@@ -45,6 +45,20 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.screenshot({ path: 'test-results/schedule-callback.png' });
   await form.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Bea Boss');
+  // That time is now taken for this agent, so the next one is offered instead.
+  await page.getByRole('button', { name: 'Schedule callback' }).click();
+  await form.getByRole('button', { name: 'Tomorrow 9 AM' }).click();
+  await expect(form.getByLabel('Callback time')).toHaveValue('570');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  // Home has it in the calendar.
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Bea Boss');
+  const calendar = page.getByRole('region', { name: 'My callbacks' });
+  if (new Date(Date.now() + 864e5).getMonth() !== new Date().getMonth()) await calendar.getByRole('button', { name: 'Next month' }).click();
+  await calendar.getByRole('button', { name: /, 1 callback$/ }).first().click();
+  await expect(page.getByTestId('agenda-row')).toContainText('Zoe Later');
+  await page.screenshot({ path: 'test-results/home.png' });
+  await page.getByRole('link', { name: /^Callbacks/ }).first().click();
   // Dealt with: an outcome takes it off the page.
   await page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' }).getByRole('button', { name: 'Set outcome' }).click();
   const sheet = page.getByRole('dialog', { name: 'Set outcome' });

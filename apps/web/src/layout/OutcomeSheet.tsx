@@ -3,6 +3,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { formatPhone, type CallState, type OutcomeResult } from '@npd/shared';
 import { CallbackTime, useCallbackTime } from '../components/CallbackTime';
+import { askForAlerts } from '../lib/alerts';
 import { api } from '../lib/api';
 import { mmss } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
@@ -36,7 +37,7 @@ export function OutcomeSheet() {
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
-  const time = useCallbackTime();
+  const time = useCallbackTime(target?.phone);
   const resetTime = time.reset;
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
@@ -94,6 +95,7 @@ export function OutcomeSheet() {
     let callbackAt: string | undefined;
     if (chosen.needsCallbackTime) {
       if (!time.at || time.at.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
+      askForAlerts();
       callbackAt = time.at.toISOString();
     }
     if (chosen.needsPaymentDate && !paymentDate) return toast('Pick the payment date');

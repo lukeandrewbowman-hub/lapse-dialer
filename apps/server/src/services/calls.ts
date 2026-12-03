@@ -7,7 +7,7 @@ import {
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomeLog, outcomes } from '../db/schema';
 import { HttpError } from '../http';
-import { scheduleCallback } from './callbacks';
+import { keepFree, scheduleCallback } from './callbacks';
 import type { Ctm } from './ctm';
 import type { Listener } from './listener';
 import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
@@ -211,6 +211,7 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
     throw new HttpError(400, 'Pick a callback time in the future.');
   }
   return db.transaction(async (tx) => {
+    if (callbackAt) await keepFree(tx, userId, callbackAt, call.clientId);
     if (call.id) await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || call.notes }).where(eq(calls.id, call.id));
     if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
     if (call.clientId) {

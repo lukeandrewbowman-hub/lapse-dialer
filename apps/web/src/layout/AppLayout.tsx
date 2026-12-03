@@ -1,17 +1,19 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { hasRole } from '@npd/shared';
 import { Icon, Mark, type IconName } from '../components/Icon';
 import { api } from '../lib/api';
 import { initials } from '../lib/format';
+import { useNow } from '../lib/now';
 import { callbacksQuery, campaignsQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Activity } from './Activity';
 import { OutcomeSheet } from './OutcomeSheet';
 import { PhoneProvider, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
+import { Reminders } from './Reminders';
 import { Softphone } from './Softphone';
-import { ToastProvider, useToast } from './toast';
+import { ToastProvider } from './toast';
 
 interface Heading {
   title: string;
@@ -84,27 +86,13 @@ function Kpis() {
   );
 }
 
-/** Callbacks due now. Says so once when one this agent promised comes due. */
-function useDueCallbacks(me: string) {
-  const toast = useToast();
-  const callbacks = useQuery(callbacksQuery).data;
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!callbacks) return;
-    const mine = callbacks.filter((c) => c.userId === me && new Date(c.at) <= new Date());
-    const fresh = known.current && mine.find((c) => !known.current!.has(c.entryId + c.at));
-    if (fresh) toast(`Callback due: ${fresh.name}`);
-    known.current = new Set(mine.map((c) => c.entryId + c.at));
-  });
-  return (callbacks ?? []).filter((c) => new Date(c.at) <= new Date());
-}
-
 function Sidebar() {
   const me = useSuspenseQuery(meQuery).data!;
   const campaigns = useQuery(campaignsQuery).data ?? [];
   const { openDrawer } = usePhone();
   const { id: openCampaign } = useParams({ strict: false });
-  const due = useDueCallbacks(me.id);
+  const now = useNow();
+  const due = (useQuery(callbacksQuery).data ?? []).filter((c) => new Date(c.at) <= now);
   const client = useQueryClient();
   const navigate = useNavigate();
   async function signOut() {
@@ -115,7 +103,7 @@ function Sidebar() {
   }
   return (
     <aside className="flex min-h-0 flex-col overflow-y-auto bg-navy-2 px-3 pt-5 pb-4 text-[14px] text-white">
-      <Link to="/" className="flex items-center gap-3.5 px-2.5 pb-6 text-[15.5px] font-semibold tracking-[-0.01em]"><Mark />North Point Dialer</Link>
+      <Link to="/" className="flex items-center gap-3 px-1.5 pb-6 text-[15px] font-semibold tracking-[-0.015em] whitespace-nowrap"><Mark />North Point Insurance</Link>
       <nav className="flex flex-col gap-1">
         <Link to="/" className={nav} activeProps={active} activeOptions={{ exact: true }}><Icon name="home" />Home</Link>
         <div className={`${nav} relative has-[select:open]:bg-white/10 ${openCampaign ? active.className : ''}`}>
@@ -176,6 +164,7 @@ export function AppLayout() {
               </div>
             </main>
           </div>
+          <Reminders />
           <OutcomeSheet />
         </TitleContext.Provider>
       </PhoneProvider>
