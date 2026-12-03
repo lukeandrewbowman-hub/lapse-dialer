@@ -1,0 +1,29 @@
+# Render blueprint: one web service + one Postgres database. Secrets are never written here.
+databases:
+  - name: north-point-db
+    plan: basic-256mb
+    region: virginia
+    postgresMajorVersion: "16"
+    ipAllowList: [] # reachable only from our own Render services
+
+services:
+  - type: web
+    name: north-point-dialer
+    runtime: node
+    plan: starter
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass # deploy only after CI passes
+    buildCommand: npx -y pnpm@10.34.9 install --frozen-lockfile --prod=false && npx -y pnpm@10.34.9 build
+    preDeployCommand: node apps/server/dist/migrate.js
+    startCommand: node apps/server/dist/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase: { name: north-point-db, property: connectionString }
+      - key: BETTER_AUTH_SECRET
+        generateValue: true

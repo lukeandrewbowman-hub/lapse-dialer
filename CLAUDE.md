@@ -19,8 +19,11 @@ and record an outcome.
   The page calls it over JSONP (`fn`, `k` shared key, `args`, `cb`); large imports use `doPost`.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
-- **Next:** build the new app per `docs/PLAN.md`, starting with Phase 0. `legacy/index.html` is a snapshot of the
-  live page for reference; the live copy is the root `index.html`.
+- **New app:** Phase 0 (monorepo, database schema, logins and roles, CI, `render.yaml`) is built; see `README.md`
+  for commands. Next is Phase 1 (core dialer). `legacy/index.html` is a snapshot of the live page for reference;
+  the live copy is the root `index.html`.
+- Better Auth's admin plugin isn't used: user management is our own `/api/users`, with `users.active`.
+  There is no email service: invite and reset links are copied by an admin.
 
 ## Working with Luke
 
