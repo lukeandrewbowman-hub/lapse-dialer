@@ -77,6 +77,7 @@ function Sidebar() {
           {campaigns.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id} className="text-ink">{c.name}</option>)}
         </select>
         {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}>Manage campaigns</Link>}
+        {hasRole(me.role, 'manager') && <Link to="/import" className={nav} activeProps={active}>Import a file</Link>}
         {hasRole(me.role, 'admin') && <Link to="/settings" className={nav} activeProps={active}>Users</Link>}
       </nav>
       <nav className="mt-auto flex flex-col gap-1">

@@ -6,7 +6,9 @@ import { hasRole, type Role } from '@npd/shared';
 import { AppLayout } from './layout/AppLayout';
 import { meQuery } from './lib/session';
 import { CampaignPage } from './pages/Campaign';
+import { ClientPage } from './pages/Client';
 import { Home } from './pages/Home';
+import { ImportPage } from './pages/Import';
 import { ManageCampaigns } from './pages/ManageCampaigns';
 import { Login } from './routes/login';
 import { Reset } from './routes/reset';
@@ -36,6 +38,8 @@ const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => app, path: '/', component: Home }),
     createRoute({ getParentRoute: () => app, path: '/campaigns/manage', component: ManageCampaigns, beforeLoad: needs('manager') }),
     createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage }),
+    createRoute({ getParentRoute: () => app, path: '/clients/$phone', component: ClientPage }),
+    createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),
     createRoute({ getParentRoute: () => app, path: '/settings', component: Settings, beforeLoad: needs('admin') }),
   ]),
   createRoute({ getParentRoute: () => root, path: '/login', component: Login }),

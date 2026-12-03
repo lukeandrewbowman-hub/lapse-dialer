@@ -61,8 +61,11 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', 'ring-1']);
   await emit(page, 'ctm:start');
   await expect(page.getByTestId('call-state')).toContainText('Connected');
+  // Answering opens the caller's file.
+  await expect(page).toHaveURL(/\/clients\/5559998888$/);
   await page.getByRole('button', { name: 'Hang up' }).click();
   await expect(page.getByLabel('Number to call')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Aetna December' }).click();
   await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
   await expect(sheet).toBeHidden();
 

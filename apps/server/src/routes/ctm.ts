@@ -1,8 +1,19 @@
 import type { FastifyInstance } from 'fastify';
-import type { Guard } from '../http';
+import type { Directory } from '@npd/shared';
+import { HttpError, type Guard } from '../http';
 import type { Ctm } from '../services/ctm';
 
 export function ctmRoutes(app: FastifyInstance, requireUser: Guard, ctm: Ctm | null) {
+  app.get('/api/ctm/directory', async (req): Promise<Directory> => {
+    const user = await requireUser(req);
+    if (!ctm) return { numbers: [], agents: [] };
+    const { numbers, agents } = await ctm.directory().catch((error) => {
+      req.log.error(error);
+      throw new HttpError(502, 'CTM did not send its numbers and team.');
+    });
+    return { numbers, agents: agents.filter((a) => a.email.toLowerCase() !== user.email) };
+  });
+
   app.register(async (scope) => {
     // CTM's phone chooses its own request format. Nothing in the body is used.
     scope.removeAllContentTypeParsers();

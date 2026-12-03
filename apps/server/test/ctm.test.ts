@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { calls } from '../src/db/schema';
 import { startJobs } from '../src/jobs';
 import { loadEnv } from '../src/env';
-import { createCtm, matchCall } from '../src/services/ctm';
+import { createCtm, matchCall, toDirectory } from '../src/services/ctm';
 import { testServer } from './helpers';
 
 describe('finding a call in CTM', () => {
@@ -21,14 +21,28 @@ describe('finding a call in CTM', () => {
 
 describe('phone sign-in', () => {
   const sent: unknown[] = [];
-  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null };
+  let annCookie = '';
+  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, directory: async () => toDirectory(
+    [{ id: 7, number: '+18885550100', name: 'Main' }, { id: 8, number: '+18885550101', active: false }],
+    [{ id: 1, email: 'Ann@example.com', first_name: 'Ann' }, { id: 2, email: 'bob@example.com', first_name: 'Bob', last_name: 'Agent' }],
+  ) };
   const { t, env, call, user } = testServer({ ctm: fake });
 
   it('uses the signed-in agent, never an address from the browser', async () => {
     const ann = await user('ann@example.com', 'agent', 'Ann Marie Agent');
+    annCookie = ann.cookie;
     const res = await call('POST', '/api/ctm/phone-access', { cookie: ann.cookie, body: { email: 'boss@example.com' } });
     expect(res.json()).toMatchObject({ status: 'success' });
     expect(sent).toEqual([{ email: 'ann@example.com', firstName: 'Ann', lastName: 'Marie Agent', sessionId: ann.id }]);
+  });
+
+  it('lists caller ID numbers and teammates, without the agent themself', async () => {
+    const { cookie } = await user('ann2@example.com', 'agent');
+    expect((await call('GET', '/api/ctm/directory', { cookie })).json()).toEqual({
+      numbers: [{ id: '7', number: '+18885550100', name: 'Main' }],
+      agents: [{ id: '1', name: 'Ann', email: 'Ann@example.com' }, { id: '2', name: 'Bob Agent', email: 'bob@example.com' }],
+    });
+    expect((await call('GET', '/api/ctm/directory', { cookie: annCookie })).json().agents).toHaveLength(1);
   });
 
   it('fetches talk time from CTM in the background after a call ends', async () => {

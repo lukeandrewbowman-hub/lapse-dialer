@@ -244,8 +244,6 @@ lapse-dialer/
       src/db/           Drizzle schema + migrations
   packages/
     shared/             types, Zod schemas, phone + money helpers, outcome rules
-  scripts/
-    migrate-sheets.ts   one-time import from Google Sheets
   e2e/                  Playwright tests with a mock CTM phone
   legacy/               index.html snapshot + LapseDialer.gs (reference)
   docs/PLAN.md          this plan
@@ -273,21 +271,7 @@ lapse-dialer/
 
 ## Moving off Google Sheets
 
-Everything in the sheets comes across once, then the sheets become a read-only archive. The old dialer keeps working until the day we switch.
-
-1. **Export.** Download each linked spreadsheet as an Excel file (File → Download → .xlsx). That gives every campaign tab, Dial Log, Converted, Do Not Call and Team. No Google API access is needed.
-2. **Import script** (`scripts/migrate-sheets.ts`), run against the new database:
-    - Each campaign tab becomes a campaign in a folder (folder and archived status from CAMPAIGN_META, which you copy from Script Properties).
-    - Each row becomes a client (deduplicated by phone) plus a campaign entry with its status, tries, outcome, notes and callback time. The carrier columns go into `entry_policies.raw`.
-    - Dial Log rows become `calls`, tied to users by email.
-    - Converted rows become entries with status `converted`; Do Not Call rows go into `do_not_call`.
-    - Team settings (SMS template, texting number) go into `settings`.
-3. **Check.** The script prints counts per campaign and status next to the sheet's counts. Spot-check 10 clients by hand.
-4. **Practice run** on a copy of the database, then the real run the evening before cutover.
-5. **Cutover day:** agents sign in with their new logins. The GitHub Pages link shows a "We moved" page with the new address. Run the old and new side by side for 1 day with read-only access to the sheets.
-6. **Retire:** after 2 weeks with no issues, remove the Apps Script deployment so the old link stops answering.
-
-Things that only lived in one browser (product renames, remembered import mappings, Recent activity) aren't in the sheets. Agents can re-enter renames in Settings once; they're then shared by the whole team.
+Decided Dec 2, 2026: nothing is copied from the sheets, the Do Not Call list included. The new app starts empty and agents import fresh carrier files. The old dialer keeps working until cutover day, when agents sign in with their new logins and the GitHub Pages link shows a "We moved" page with the new address.
 
 ## Build phases, costs and open decisions
 
@@ -301,7 +285,7 @@ The build runs in five phases of about a week each, working in Claude Code, so a
 | 2 · Client file and import | Week 4 | TLD lookup, dial history, screen pops, caller ID, team transfer, carrier file import with Haiku matching, team-wide product names |
 | 3 · Team features | Week 5 | Live team dashboard, callbacks coming due, DNC list, calling hours by client time zone, admin settings, audit log |
 | **Gate** | | Compliance signs off on calling hours, DNC and texting rules |
-| 4 · Move over | Week 6 | Sheets import script, practice run, cutover day, old link points to the new address; Sheets kept read-only for 2 weeks |
+| 4 · Move over | Week 6 | Cutover day; old link points to the new address. No data import from Sheets |
 | Later | After launch | Missed-call texts once A2P is approved, CTM webhooks for talk time, two-factor for admins, a phone-friendly layout |
 
 **Monthly running costs** (Render prices from https://render.com/pricing; confirm when you sign up):

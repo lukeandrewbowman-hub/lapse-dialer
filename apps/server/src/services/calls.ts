@@ -24,6 +24,12 @@ export async function startCall(db: Db, userId: string, input: z.output<typeof s
     return { ok: true, callId: call!.id, tryNo: 1, maxTries: 1 };
   }
 
+  if (input.source === 'inbound') {
+    const [client] = await db.select({ id: clients.id }).from(clients).where(eq(clients.phone, input.phone));
+    const [call] = await db.insert(calls).values({ clientId: client?.id, userId, direction: 'in', fromNumber: input.phone, source: 'inbound' }).returning();
+    return { ok: true, callId: call!.id, tryNo: 1, maxTries: 1 };
+  }
+
   return withClaimLock(db, async (tx) => {
     const now = new Date();
     const [row] = await tx
@@ -101,8 +107,9 @@ export async function callState(db: Db, userId: string, callId: string): Promise
 /** Replaces the time measured in the page with CTM's own. False means CTM hasn't logged the call yet. */
 export async function syncTalkTime(db: Db, ctm: Ctm, callId: string): Promise<boolean> {
   const [call] = await db.select().from(calls).where(eq(calls.id, callId));
-  if (!call || call.ctmCallId || !call.toNumber) return true;
-  const found = await ctm.findTalkTime(call.toNumber, call.startedAt);
+  const number = call?.direction === 'in' ? call.fromNumber : call?.toNumber;
+  if (!call || call.ctmCallId || !number) return true;
+  const found = await ctm.findTalkTime(number, call.startedAt);
   if (!found) return false;
   const taken = await db.select({ id: calls.id }).from(calls).where(eq(calls.ctmCallId, found.ctmCallId));
   if (taken.length) return false;

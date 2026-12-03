@@ -1,0 +1,1 @@
+ALTER TABLE "entry_policies" ADD COLUMN "payment_status" text;

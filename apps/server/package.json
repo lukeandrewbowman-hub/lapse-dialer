@@ -12,6 +12,7 @@
     "create-admin": "NODE_ENV=development tsx --env-file-if-exists=../../.env src/scripts/create-admin.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@fastify/static": "^11.0.0",
     "@npd/shared": "workspace:*",
     "better-auth": "^1.7.29",

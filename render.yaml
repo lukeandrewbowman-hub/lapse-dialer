@@ -34,3 +34,10 @@ services:
         sync: false
       - key: CTM_SECRET_KEY
         sync: false
+      # Phase 2. An existing blueprint doesn't ask for new keys: add them on the service's Environment tab.
+      - key: TLD_API_ID
+        sync: false
+      - key: TLD_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY # optional: column matching for unusual carrier files
+        sync: false

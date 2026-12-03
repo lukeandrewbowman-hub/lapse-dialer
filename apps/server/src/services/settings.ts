@@ -11,6 +11,7 @@ export async function loadSettings(db: Db) {
     streakMinutes: number;
     claimMinutes: number;
     maxTries: number;
+    graceDays: number;
     outcomeAutoSaveSeconds: number;
   };
 }

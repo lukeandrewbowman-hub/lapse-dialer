@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { hasRole } from '@npd/shared';
+import { Lookup } from '../components/Lookup';
 import { useTitle } from '../layout/AppLayout';
 import { campaignsQuery, foldersQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
@@ -20,6 +21,7 @@ export function Home() {
   );
   return (
     <div className="h-full overflow-auto pb-2">
+      <Lookup />
       <div className="grid grid-cols-4 gap-3.5">
         {tile(stats.dials, 'Your dials today')}{tile(stats.answered, 'Answered')}
         {tile(stats.dials ? `${((100 * stats.answered) / stats.dials).toFixed(1)}%` : '0%', 'Contact rate')}
@@ -27,9 +29,9 @@ export function Home() {
       </div>
       <div className="mt-6 mb-3 flex items-center gap-2">
         <h2 className="flex-1 text-[14px] font-semibold">Campaigns</h2>
-        {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className="btn h-8">Manage</Link>}
+        {hasRole(me.role, 'manager') && <><Link to="/import" className="btn h-8">Import a file</Link><Link to="/campaigns/manage" className="btn h-8">Manage</Link></>}
       </div>
-      {!groups.length && <p className="text-ink-2">No campaigns yet.{hasRole(me.role, 'manager') ? ' Create one under Manage.' : ''}</p>}
+      {!groups.length && <p className="text-ink-2">No campaigns yet.{hasRole(me.role, 'manager') ? ' Import a carrier file to start.' : ''}</p>}
       {groups.map((g) => (
         <div key={g.name} className="mb-4">
           {groups.length > 1 && <div className="mb-2 text-[11.5px] font-semibold tracking-wide text-ink-3 uppercase">{g.name}</div>}

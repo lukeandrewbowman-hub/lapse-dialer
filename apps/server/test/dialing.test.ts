@@ -182,7 +182,7 @@ describe('talk time from CTM', () => {
     await end(ann, c.callId, 2); // the page thought it barely connected
     const [row] = await t.database.db.select().from(calls).where(eq(calls.id, c.callId));
     const fake: Ctm = {
-      phoneAccess: async () => ({}),
+      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
       findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }),
     };
     expect(await syncTalkTime(t.database.db, fake, row!.id)).toBe(true);
