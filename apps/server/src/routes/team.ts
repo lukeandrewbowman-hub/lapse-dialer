@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDncSchema, dashboardQuery, normalizePhone, type Callback, type Dashboard, type DncPage } from '@npd/shared';
+import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, type Callback, type Dashboard, type DncPage } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomes, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
+import { scheduleCallback } from '../services/callbacks';
 import { fullName } from '../services/queue';
 import { loadSettings } from '../services/settings';
 
@@ -58,21 +59,29 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   /** Every callback still waiting, soonest first. */
   async function callbacks(): Promise<Callback[]> {
     const rows = await db
-      .select({ entry: entries, client: clients, campaign: campaigns.name })
+      .select({ entry: entries, client: clients, campaign: campaigns.name, by: users.name })
       .from(entries)
       .innerJoin(clients, eq(clients.id, entries.clientId))
       .innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
       .leftJoin(doNotCall, eq(doNotCall.phone, clients.phone))
+      .leftJoin(users, eq(users.id, entries.callbackBy))
       .where(and(eq(entries.status, 'callback'), isNull(campaigns.archivedAt), isNull(doNotCall.phone)))
-      .orderBy(asc(entries.callbackAt));
+      .orderBy(asc(entries.callbackAt), sql`${entries.lastDialedAt} desc nulls last`);
     if (!rows.length) return [];
+    // Callbacks agreed before we kept who agreed them: the last caller.
     const made = await db.selectDistinctOn([calls.entryId], { entryId: calls.entryId, userId: calls.userId, by: users.name, notes: calls.notes })
       .from(calls).leftJoin(users, eq(users.id, calls.userId))
       .where(inArray(calls.entryId, rows.map((r) => r.entry.id)))
       .orderBy(calls.entryId, desc(calls.startedAt));
     const maker = new Map(made.map((m) => [m.entryId, m]));
-    return rows.filter((r) => r.entry.callbackAt).map(({ entry, client, campaign }) => {
-      const m = maker.get(entry.id);
+    // Someone in several campaigns has the same callback in each: list it once, where they were called.
+    const seen = new Set<string>();
+    const first = ({ entry }: (typeof rows)[number]) => {
+      const key = `${entry.callbackAt?.getTime()} ${entry.outcomeAt?.getTime() ?? entry.id}`;
+      return !seen.has(key) && !!seen.add(key);
+    };
+    return rows.filter((r) => r.entry.callbackAt && first(r)).map(({ entry, client, campaign, by }) => {
+      const m = entry.callbackBy ? { userId: entry.callbackBy, by, notes: entry.callbackNote } : maker.get(entry.id);
       return {
         entryId: entry.id, campaignId: entry.campaignId, campaign, name: fullName(client), phone: client.phone,
         at: entry.callbackAt!.toISOString(), timezone: client.timezone,
@@ -83,6 +92,10 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   app.get('/api/callbacks', async (req) => {
     await requireUser(req);
     return callbacks();
+  });
+  app.post('/api/callbacks', async (req) => {
+    const user = await requireUser(req);
+    return scheduleCallback(db, user.id, callbackSchema.parse(req.body));
   });
 
   app.get('/api/dnc', async (req): Promise<DncPage> => {

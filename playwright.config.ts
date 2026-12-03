@@ -14,6 +14,7 @@ export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: url, viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure', timezoneId: middayZone() },
   workers: 1,
+  reporter: process.env.CI ? [['list'], ['github']] : 'list', // 'github' puts failures on the run's page
   webServer: {
     command: 'node e2e/reset-db.mjs && node apps/server/dist/index.js',
     url: `${url}/healthz`,

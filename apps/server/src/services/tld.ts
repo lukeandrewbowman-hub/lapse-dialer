@@ -181,10 +181,10 @@ export function createTld(env: Env): Tld | null {
 const day = (v: unknown) => String(v ?? '').slice(0, 10).replace(/^0000.*/, '');
 const SHOWN = /^(product|carrier|premium|date_sold|lead_.*|policy_id|date_created|date_posted|date_modified)$/i;
 
-/** One policy as agents see it, or null for a quote that was never sold. */
+/** One policy as agents see it, or null for a row with nothing in it. */
 function toPolicy(p: Row): TldPolicy | null {
   const sold = day(p.date_sold || value(p, /sold|effective|issue|converted/i));
-  if (!sold || Object.entries(p).some(([k, v]) => /status|stage|type/i.test(k) && /quot/i.test(String(v)))) return null;
+  const quoted = !sold || Object.entries(p).some(([k, v]) => /status|stage|type/i.test(k) && /quot/i.test(String(v)));
   const extra = Object.entries(p)
     .filter(([k]) => !SHOWN.test(k) && !POLICY_HIDDEN.test(k) && !/face|coverage|benefit/i.test(k))
     .map(([k, v]): [string, string] => {
@@ -192,15 +192,17 @@ function toPolicy(p: Row): TldPolicy | null {
       const shown = /date/i.test(k) ? day(v) : isMoney && toCents(v) ? `$${(toCents(v)! / 100).toFixed(2)}` : String(v ?? '').trim();
       return [k.replace(/_/g, ' ').replace(/^date /, '').replace(/\b\w/g, (c) => c.toUpperCase()), shown];
     })
-    .filter(([k, v]) => v && !/^\$?0(\.0+)?$/.test(v) && !(/convert/i.test(k) && v === sold));
-  return {
+    .filter(([k, v]) => v && !/quot/i.test(v) && !/^\$?0(\.0+)?$/.test(v) && !(/convert/i.test(k) && v === sold));
+  const policy = {
     code: String(p.product || value(p, /product|plan/i, /carrier|id$/i)),
     carrier: String(p.carrier || value(p, /carrier/i, /id$/i)),
     premiumCents: toCents(p.premium || value(p, /premium/i)),
     faceCents: toCents(value(p, /face|coverage.?amount|benefit.?amount|^coverage$|^benefit$|death.?benefit/i)) || null,
     sold,
+    quoted,
     extra: extra.slice(0, 6),
   };
+  return policy.code || policy.carrier || policy.premiumCents ? policy : null;
 }
 
 /** TLD's file on a client. Notes still hold their full text here; `forAgents` hides long numbers. */
@@ -230,7 +232,7 @@ export function toFile({ leads, policies, notes }: TldAnswer): TldFile {
   return {
     state: 'found',
     client,
-    policies: policies.map(toPolicy).filter((p) => p !== null).slice(0, 12),
+    policies: policies.map(toPolicy).filter((p) => p !== null).sort((a, b) => Number(a.quoted) - Number(b.quoted)).slice(0, 30),
     notes: [...unique.values()].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 60),
   };
 }

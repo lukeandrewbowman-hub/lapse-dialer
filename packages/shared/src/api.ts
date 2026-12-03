@@ -1,7 +1,7 @@
 /** Request schemas and response shapes shared by the page and the server. */
 import { z } from 'zod';
 import type { EntryStatus } from './rules';
-import { OUTCOME_KINDS, type OutcomeKind } from './defaults';
+import { OUTCOME_COLORS, OUTCOME_KINDS, type OutcomeColor, type OutcomeKind } from './defaults';
 import { isTimeZone } from './rules';
 import { IMPORT_FIELD_KEYS, type ImportField } from './import';
 import { normalizePhone } from './phone';
@@ -59,6 +59,16 @@ export const outcomeSchema = z.object({
   callbackAt: z.iso.datetime({ offset: true }).optional(),
 });
 
+/** A callback for anyone, with or without a call first. */
+export const callbackSchema = z.object({
+  /** Their place in a list, when one is open. Otherwise it is found by phone number. */
+  entryId: id.optional(),
+  name: z.string().trim().max(100).default(''),
+  phone,
+  callbackAt: z.iso.datetime({ offset: true }),
+  notes: z.string().trim().max(5000).default(''),
+});
+
 const short = z.string().trim().max(300).nullable();
 const date = z.iso.date().nullable();
 const importRow = z.object({
@@ -102,7 +112,8 @@ export const settingsSchema = z.object({
 
 const kind = z.enum(Object.keys(OUTCOME_KINDS) as [OutcomeKind, ...OutcomeKind[]]);
 export const newOutcomeSchema = z.object({ name: z.string().trim().min(1).max(40), kind });
-export const outcomeEditSchema = newOutcomeSchema.extend({ active: z.boolean() }).partial().strict();
+const color = z.enum(Object.keys(OUTCOME_COLORS) as [OutcomeColor, ...OutcomeColor[]]).nullable();
+export const outcomeEditSchema = newOutcomeSchema.extend({ active: z.boolean(), color }).partial().strict();
 export const outcomeOrderSchema = z.object({ ids: z.array(id).min(1).max(100) });
 
 export const addDncSchema = z.object({
@@ -191,7 +202,10 @@ export interface TldPolicy {
   carrier: string;
   premiumCents: number | null;
   faceCents: number | null;
+  /** Empty when TLD has no sold date. */
   sold: string;
+  /** TLD says this was only quoted. */
+  quoted: boolean;
   extra: [string, string][];
 }
 export interface TldClient {
@@ -215,6 +229,7 @@ export interface Outcome {
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
   autoSave: boolean;
+  color: OutcomeColor | null;
   active: boolean;
 }
 

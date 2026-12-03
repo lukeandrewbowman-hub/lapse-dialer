@@ -60,7 +60,7 @@ export function ManageCampaigns() {
         </form>
       </div>
       <div className="card overflow-hidden bg-white">
-        <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}>
+        <div className={`${columns} table-head`}>
           <span>Campaign</span><span>Folder</span><span>Tries</span><span>Clients</span>
           <label className="flex items-center justify-end gap-1.5"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Show archived</label>
         </div>

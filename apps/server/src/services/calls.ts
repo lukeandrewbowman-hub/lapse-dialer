@@ -8,8 +8,9 @@ import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
 import { HttpError } from '../http';
 import type { Ctm } from './ctm';
-import { claim, heldByOthers, release, withClaimLock, type Tx } from './queue';
+import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
 import { loadSettings } from './settings';
+import { shareOutcome } from './sharing';
 
 const DNC_MESSAGE = 'That number is on the Do Not Call list.';
 
@@ -56,7 +57,7 @@ export async function startCall(db: Db, userId: string, input: z.output<typeof s
       streakStartedAt: tryNo === 1 ? now : entry.streakStartedAt,
     }).where(eq(entries.id, entry.id));
     const [call] = await tx.insert(calls).values({ entryId: entry.id, clientId: client.id, userId, direction: 'out', toNumber: client.phone, source: 'dialer', startedAt: now }).returning();
-    return { ok: true, callId: call!.id, tryNo, maxTries: row.maxTries } as const;
+    return { ok: true, callId: call!.id, tryNo, maxTries: Math.max(tryNo, await triesFor(tx, userId, row.maxTries)) } as const;
   });
 }
 
@@ -74,14 +75,16 @@ async function settle(db: Db, call: typeof calls.$inferSelect, talkSeconds: numb
   const [row] = await db.select({ entry: entries, maxTries: campaigns.maxTries }).from(entries)
     .innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).where(eq(entries.id, call.entryId));
   if (!row) return { answered: none.answered, lastTry: false };
-  const result = afterCall(talkSeconds, row.entry.tries, row.maxTries, rules.answeredTalkSeconds);
+  const own = await triesFor(db, call.userId, row.maxTries);
+  // An agent who makes fewer tries than the campaign allows leaves the rest to their teammates.
+  const result = afterCall(talkSeconds, row.entry.tries, Math.max(own, row.maxTries), rules.answeredTalkSeconds);
   // Only the latest dial of a client may move it, and never once someone has decided its outcome.
   const latest = row.entry.lastDialedAt?.getTime() === call.startedAt.getTime();
   const undecided = !row.entry.outcomeAt || row.entry.outcomeAt < call.startedAt;
   if (latest && undecided && ['in_progress', 'answered', 'done'].includes(row.entry.status)) {
     await db.update(entries).set({ status: result.status }).where(eq(entries.id, row.entry.id));
   }
-  return { answered: result.answered, lastTry: result.lastTry };
+  return { answered: result.answered, lastTry: row.entry.tries >= own };
 }
 
 export async function endCall(db: Db, userId: string, callId: string, input: z.output<typeof endCallSchema>): Promise<EndCallResult> {
@@ -154,9 +157,13 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
     const [row] = await tx.select({ entry: entries, maxTries: campaigns.maxTries }).from(entries)
       .innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).where(eq(entries.id, call.entryId)).for('update', { of: entries });
     if (!row) return { action: 'next', movedTo: outcome.movesTo } as const;
-    const result = applyOutcome(outcome, row.entry.tries, row.maxTries);
-    await tx.update(entries).set({ status: result.status, tries: result.tries, callbackAt, outcomeId: outcome.id, outcomeAt: now }).where(eq(entries.id, row.entry.id));
-    if (result.action === 'next') await release(tx, row.entry.id, userId);
-    return { action: result.action, movedTo: outcome.movesTo };
+    const own = await triesFor(tx, userId, row.maxTries);
+    const { action: queued, ...place } = applyOutcome(outcome, row.entry.tries, Math.max(own, row.maxTries));
+    const action = row.entry.tries >= own ? 'next' : queued;
+    const set = { ...place, callbackAt, callbackBy: callbackAt && userId, callbackNote: callbackAt && (input.notes || null), outcomeId: outcome.id, outcomeAt: now };
+    await tx.update(entries).set(set).where(eq(entries.id, row.entry.id));
+    await shareOutcome(tx, userId, row.entry, outcome, set);
+    if (action === 'next') await release(tx, row.entry.id, userId);
+    return { action, movedTo: outcome.movesTo };
   });
 }

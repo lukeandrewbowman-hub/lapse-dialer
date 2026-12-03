@@ -14,13 +14,13 @@ export function campaignRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
     db.insert(auditLog).values({ userId, action, targetType, targetId, detail });
 
   app.get('/api/campaigns', async (req): Promise<Campaign[]> => {
-    await requireUser(req);
+    const me = await requireUser(req);
     const rows = await db
       .select({
         c: campaigns,
         total: sql<number>`count(${entries.id})::int`,
         toCall: sql<number>`(count(${entries.id}) filter (where
-          (${entries.status} in ('new', 'in_progress') and ${entries.tries} < ${campaigns.maxTries})
+          (${entries.status} in ('new', 'in_progress') and ${entries.tries} < coalesce(${me.maxTries}::int, ${campaigns.maxTries}))
           or (${entries.status} = 'callback' and ${entries.callbackAt} <= now())))::int`,
       })
       .from(campaigns)

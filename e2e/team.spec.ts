@@ -36,6 +36,15 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(page.getByRole('heading', { name: /Due now/ })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Callbacks');
   await page.screenshot({ path: 'test-results/callbacks.png' });
+  // One can be scheduled for anybody, without calling first.
+  await page.getByRole('button', { name: 'Schedule callback' }).click();
+  const form = page.getByRole('dialog', { name: 'Schedule callback' });
+  await form.getByLabel('Name').fill('Zoe Later');
+  await form.getByLabel('Phone number').fill('555 777 0055');
+  await form.getByRole('button', { name: 'Tomorrow 9 AM' }).click();
+  await page.screenshot({ path: 'test-results/schedule-callback.png' });
+  await form.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Bea Boss');
   const callback = page.getByTestId('callback-row').filter({ hasText: 'Teamtest3' });
   await callback.getByRole('link', { name: 'Open' }).click();
   await expect(page.getByTestId('client-name')).toContainText('Teamtest3');
@@ -57,7 +66,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByRole('tab', { name: 'Outcomes' }).click();
   await page.getByLabel('New outcome').fill('Moved away');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByTestId('outcome-row')).toHaveCount(10);
+  await expect(page.getByTestId('outcome-row')).toHaveCount(16);
   await page.screenshot({ path: 'test-results/outcomes.png' });
   await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);

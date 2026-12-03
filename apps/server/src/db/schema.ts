@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import { ENTRY_STATUSES, ROLES } from '@npd/shared';
+import { ENTRY_STATUSES, ROLES, type OutcomeColor } from '@npd/shared';
 
 const id = () => uuid().primaryKey().defaultRandom();
 const at = () => timestamp({ withTimezone: true });
@@ -25,6 +25,8 @@ export const users = pgTable('users', {
   image: text(),
   role: roleEnum().notNull().default('agent'),
   ctmUserId: text(),
+  /** Calls to each client before moving on. Empty means whatever the campaign says. */
+  maxTries: integer(),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -120,6 +122,7 @@ export const outcomes = pgTable('outcomes', {
   movesTo: movesTo(),
   needsCallbackTime: boolean().notNull().default(false),
   autoSave: boolean().notNull().default(false),
+  color: text().$type<OutcomeColor>(),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
 });
@@ -134,6 +137,9 @@ export const campaignEntries = pgTable('campaign_entries', {
   streakStartedAt: at(),
   lastDialedAt: at(),
   callbackAt: at(),
+  /** Who agreed the callback, and what they wrote. */
+  callbackBy: userRef(),
+  callbackNote: text(),
   claimedBy: userRef(),
   claimedUntil: at(),
   outcomeId: uuid().references(() => outcomes.id),

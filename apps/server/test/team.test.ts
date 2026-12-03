@@ -94,6 +94,26 @@ describe('Do Not Call list', () => {
   });
 });
 
+describe('callbacks without a call', () => {
+  const at = new Date(Date.now() + 7_200_000).toISOString();
+  const schedule = (body: object) => call('POST', '/api/callbacks', { cookie: ann.cookie, body: { callbackAt: at, ...body } });
+  it('go on the list someone is in, or on a list of their own', async () => {
+    expect((await schedule({ phone: '(555) 301-0004', notes: 'Second draft' })).json()).toMatchObject({ campaignId });
+    expect((await schedule({ name: 'Walk In', phone: '5553010020' })).statusCode).toBe(200);
+    expect((await schedule({ name: 'Walk In', phone: '5553010020', notes: 'New time' })).statusCode).toBe(200);
+    const rows = await get<Callback[]>('/api/callbacks');
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Nora None', campaign: 'Team test', at, by: 'Ann Agent', notes: 'Second draft' }),
+      expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at, by: 'Ann Agent', notes: 'New time' }),
+    ]));
+  });
+  it('need a future time and a number we may call', async () => {
+    expect((await schedule({ phone: '5553010004', callbackAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);
+    expect((await schedule({ phone: '5553010005' })).statusCode).toBe(409);
+  });
+});
+
 describe('settings', () => {
   const patch = (path: string, body: object, who = admin) => call('PATCH', path, { cookie: who.cookie, body });
 

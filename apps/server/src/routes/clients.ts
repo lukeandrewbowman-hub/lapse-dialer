@@ -23,7 +23,7 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
     await requireUser(req);
     return db.select({
       id: outcomes.id, name: outcomes.name, isFinal: outcomes.isFinal, countsAsAnswered: outcomes.countsAsAnswered,
-      movesTo: outcomes.movesTo, needsCallbackTime: outcomes.needsCallbackTime, autoSave: outcomes.autoSave, active: outcomes.active,
+      movesTo: outcomes.movesTo, needsCallbackTime: outcomes.needsCallbackTime, autoSave: outcomes.autoSave, color: outcomes.color, active: outcomes.active,
     }).from(outcomes).where(eq(outcomes.active, true)).orderBy(asc(outcomes.sortOrder));
   });
 

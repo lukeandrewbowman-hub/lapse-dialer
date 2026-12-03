@@ -58,7 +58,7 @@ export function UsersTab() {
         </div>
       )}
       <div className="card overflow-hidden bg-white">
-        <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}>
+        <div className={`${columns} table-head`}>
           <span>Name</span><span>Email</span><span>Role</span><span>CTM user ID</span><span>Status</span><span />
         </div>
         {users.isPending && <p className="p-4 text-ink-3">Loading…</p>}

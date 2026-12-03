@@ -2,6 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { formatPhone, timeIn, type Callback } from '@npd/shared';
+import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { ago } from '../lib/format';
 import { callbacksQuery } from '../lib/queries';
@@ -29,12 +30,13 @@ export function CallbacksPage() {
   return (
     <div className="h-full overflow-auto pb-2">
       <div className="mb-3.5 flex items-center gap-3">
-        <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-[#dde5ef] p-0.5">
+        <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-[#dfe6f0] p-[3px]">
           {([[false, 'Everyone'], [true, 'Mine']] as const).map(([value, text]) => (
             <button key={text} aria-pressed={mine === value} onClick={() => setMine(value)} className={`h-8 cursor-pointer rounded-md px-4 font-medium ${mine === value ? 'bg-white shadow-sm' : 'text-ink-2'}`}>{text}</button>
           ))}
         </div>
         <span className="text-ink-2">The dialer calls these first once they are due.</span>
+        <div className="ml-auto"><ScheduleCallback /></div>
       </div>
       {query.error && <p className="text-bad">{query.error.message}</p>}
       {query.data && !all.length && <p className="text-ink-2">No callbacks waiting.</p>}

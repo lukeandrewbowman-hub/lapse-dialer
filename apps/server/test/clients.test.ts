@@ -95,10 +95,13 @@ describe('client files', () => {
     expect(await get('/api/clients?q=%25%25')).toEqual([]);
   });
 
-  it('shows sold policies from TLD, hides quotes and long numbers, and asks TLD once', async () => {
+  it('shows policies from TLD, marks quotes, hides long numbers, and asks TLD once', async () => {
     const file = (await get('/api/clients/5552010001/tld')) as Extract<TldFile, { state: 'found' }>;
     expect(file.client).toMatchObject({ name: 'Rosa Diaz', email: 'rosa@example.com', state: 'FL' });
-    expect(file.policies).toEqual([{ code: 'AOBGFSL1', carrier: 'AETNA', premiumCents: 4210, faceCents: 1_000_000, sold: '2026-01-05', extra: [['Mode', 'Monthly']] }]);
+    expect(file.policies).toEqual([
+      { code: 'AOBGFSL1', carrier: 'AETNA', premiumCents: 4210, faceCents: 1_000_000, sold: '2026-01-05', quoted: false, extra: [['Mode', 'Monthly']] },
+      { code: 'QUOTE1', carrier: '', premiumCents: 9900, faceCents: null, sold: '', quoted: true, extra: [] },
+    ]);
     expect(file.notes).toMatchObject([{ body: 'Draft from ••••9012', masked: true, by: 'Sam', at: '2026-02-01' }]);
     const shown = await call('POST', `/api/clients/5552010001/notes/${file.notes[0]!.id}/reveal`, { cookie: agent.cookie, body: {} });
     expect(shown.json()).toEqual({ body: 'Draft from 123456789012' });
