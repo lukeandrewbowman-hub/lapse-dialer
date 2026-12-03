@@ -55,7 +55,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await page.getByRole('button', { name: 'Transfer', exact: true }).click();
   await page.screenshot({ path: 'test-results/transfer.png' });
   await page.getByRole('button', { name: 'Sam Seller' }).click();
-  await expect.poll(() => ctmCalls(page)).toContainEqual(['transfer', { what: 'agent', dial: 12 }]);
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['transfer', { object: 'agent', what: 'agent', dial: 12 }]);
   await emit(page, 'ctm:end-activity');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 

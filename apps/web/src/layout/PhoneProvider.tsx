@@ -42,6 +42,8 @@ export function usePhone() {
 
 export const dialerBusy = (s: SnapshotFrom<typeof dialerMachine>) => !(s.matches('idle') || s.matches('paused') || s.matches('finished'));
 
+const CHECK = 'Press the blue button to start the phone';
+
 export function PhoneProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -49,6 +51,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   const [ctm, setCtm] = useState<CtmPhone | null>(null);
   const [drawer, setDrawer] = useState<{ open: boolean; why: string }>({ open: false, why: '' });
   const openDrawer = useCallback((why = '') => setDrawer({ open: true, why }), []);
+  const [checking, setChecking] = useState(true);
   const navigate = useNavigate();
   const [callerId, setCallerId] = useState(() => localStorage.getItem('npd.callerId') ?? '');
   useEffect(() => localStorage.setItem('npd.callerId', callerId), [callerId]);
@@ -151,12 +154,22 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let stop = () => {};
     let cancelled = false;
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const askForCheck = () => {
+      setChecking(true);
+      openDrawer(CHECK);
+    };
     void loadCtmScript().then(() => {
       if (cancelled || !element.current) return;
       const adapter = new CtmPhone(element.current as HTMLElement & Record<string, unknown>);
       stop = adapter.listen((event) => {
         // When the agent is Away or Offline, signing the phone in again would flip them back online.
         if (event.type === 'CTM.TOKEN_NEEDED' && !isAway(phone.getSnapshot().context.status)) adapter.signIn();
+        if (event.type === 'CTM.CHECK' && event.needed) askForCheck();
+        if (event.type === 'CTM.READY' || (event.type === 'CTM.CHECK' && !event.needed)) {
+          setChecking(false);
+          setDrawer((d) => (d.why === CHECK ? { open: false, why: '' } : d));
+        }
         if (event.type === 'CTM.INCOMING' && !adapter.has('answer')) openDrawer('Press Answer here');
         if (event.type === 'CTM.START' && phone.getSnapshot().context.direction === 'in') setDrawer((d) => ({ ...d, open: false }));
         phone.send(event);
@@ -165,9 +178,12 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
       adapter.signIn();
       adapter.autoLaunch();
+      // CTM can announce the check before its panel is listening.
+      late = setTimeout(() => phone.getSnapshot().matches('starting') && askForCheck(), 12_000);
     });
     return () => {
       cancelled = true;
+      clearTimeout(late);
       stop();
     };
   }, [phone, openDrawer]);
@@ -203,7 +219,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           <span className="flex-1 truncate text-ink-2">{drawer.why}</span>
           <button className="btn h-7 px-2" aria-label="Hide CTM phone" onClick={() => setDrawer({ open: false, why: '' })}>✕</button>
         </div>
-        <div className="min-h-0 flex-1">
+        {/* CTM adds its own <ctm-device-embed> beside the phone. The check's button is in there, so it goes on top until the phone starts. */}
+        <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto *:block *:shrink-0 ${checking ? '[&>ctm-device-embed]:order-first' : ''}`}>
           <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" />
         </div>
       </div>

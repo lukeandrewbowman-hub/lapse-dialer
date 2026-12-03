@@ -1,4 +1,4 @@
-/* global window, CustomEvent, HTMLElement, setTimeout, customElements */
+/* global window, document, CustomEvent, HTMLElement, setTimeout, customElements */
 // Stands in for CTM's <ctm-phone-embed>. Records every method call in window.__ctm.calls and lets
 // tests fire CTM's events with window.__ctm.emit(name, detail).
 (() => {
@@ -11,7 +11,11 @@
   class FakePhone extends HTMLElement {
     connectedCallback() {
       ctm.el = this;
-      this.attachShadow({ mode: 'open' }).innerHTML = '<p>Fake CTM phone</p>';
+      this.attachShadow({ mode: 'open' }).innerHTML = '<p style="height:650px">Fake CTM phone</p>';
+      // CTM adds this beside its phone; the station check's button is inside it.
+      const device = document.createElement('ctm-device-embed');
+      device.innerHTML = '<button style="height:60px">Check Station to Get Started</button>';
+      setTimeout(() => this.after(device));
       setTimeout(() => {
         ctm.emit('ctm:ready');
         ctm.emit('ctm:status', { status: 'online' });

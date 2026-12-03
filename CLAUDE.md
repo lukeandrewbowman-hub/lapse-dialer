@@ -60,8 +60,12 @@ and record an outcome.
   `call(number, options)`, `hangup()`, `hold()`, `mute()`, `transfer({what, dial})`, `add({what, dial})`,
   plus `set dialFrom(id | {id})` (caller ID), `answer(id)`, `setStatus(status)`, `get statusList`,
   `callAgent(id)`, `setDialTo(number, {autoDial})`. Check each exists before calling; fall back to opening the panel.
-- **Unconfirmed on the live account:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent via
-  `transfer({what:'agent', dial: ctmUserId})`. Confirm with a real call before relying on them.
+- **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
+  for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
+  button visible (`ctm:stationCheck` announces it).
+- `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
+- **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
+  (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.
 - Events arrive on the element: `ctm:ready`, `ctm:status`, `ctm:requiresToken`, `ctm:incomingCall`,
   `ctm:connecting`, `ctm:start`, `ctm:live-activity`, `ctm:end-activity`, `ctm:failed`, `ctm:access_denied`.
   The caller's number has to be dug out of the event detail (fields vary); log details while testing.
