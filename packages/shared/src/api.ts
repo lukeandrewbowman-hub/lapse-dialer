@@ -299,8 +299,12 @@ export interface ClientFile {
 }
 
 export interface Stats {
+  /** Outbound calls; `answered` counts only these. */
   dials: number;
   answered: number;
+  /** Incoming calls this agent answered. */
+  inbound: number;
+  /** Outbound and inbound together. */
   talkSeconds: number;
 }
 

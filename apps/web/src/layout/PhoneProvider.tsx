@@ -66,7 +66,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   campaignRef.current = campaignId;
 
   const refresh = useCallback(() => {
-    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks']) void queryClient.invalidateQueries({ queryKey: [key] });
+    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks', 'parked']) void queryClient.invalidateQueries({ queryKey: [key] });
   }, [queryClient]);
 
   const dialer = useMemo(() => {
@@ -118,14 +118,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         toast('Incoming call');
       }
       // Answered: log the call and open the caller's file.
-      if (snap.matches('live') && was.matches('ringing') && snap.context.number) {
+      if (snap.matches('live') && !was.matches('live') && snap.context.direction === 'in' && snap.context.number) {
         const number = snap.context.number;
         otherCall.current = api<StartCallResult>('/calls', { method: 'POST', body: { source: 'inbound', phone: number } })
           .then((r) => (r.ok ? r.callId : null))
           .catch(() => null);
         void navigate({ to: '/clients/$phone', params: { phone: number } });
       }
-      if (snap.matches('ready') && (was.matches('dialing') || was.matches('live') || was.matches('ringing'))) {
+      if (snap.matches('ready') && (was.matches('dialing') || was.matches('live') || was.matches('ringing') || was.matches('answering'))) {
         const talkSeconds = snap.context.lastTalkSeconds;
         dialer.send({ type: 'CALL_ENDED', talkSeconds });
         void otherCall.current?.then((id) => id && api(`/calls/${id}`, { method: 'PATCH', body: { talkSeconds } })).catch(() => {}).finally(refresh);

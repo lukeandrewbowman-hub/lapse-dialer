@@ -10,7 +10,7 @@ Agents work lists of clients whose insurance policies are about to lapse (files 
 call them through **CallTrackingMetrics (CTM)**, see each client's file from **TLD** (Total Lead Domination CRM),
 and record an outcome.
 
-## Where things stand (Dec 2, 2026)
+## Where things stand (Dec 3, 2026)
 
 - **Live app today:** `index.html` at the repo root, served by GitHub Pages at
   https://lukeandrewbowman-hub.github.io/lapse-dialer/. It is in daily use: **do not break, move or delete it
@@ -19,10 +19,11 @@ and record an outcome.
   The page calls it over JSONP (`fn`, `k` shared key, `args`, `cb`); large imports use `doPost`.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
-- **New app:** Phases 0 and 1 are merged to `main`. Phase 2 (TLD file, carrier file import, caller ID, transfer to a
-  teammate, product names, client page) is merged too. Phase 3 (team board, callbacks, Do Not Call, settings, change log)
-  is on branch `phase-3`, with the Resume fix, waiting for Luke's next batch deploy. See `README.md` for commands. `legacy/index.html` is a
-  snapshot of the live page; the live copy is the root `index.html`.
+- **New app:** Phases 0–3 and the hold/Resume fix are merged to `main` and live at https://north-point-dialer.onrender.com.
+  Merging doesn't update the live app: in Render, use Manual Deploy > Deploy latest commit. Merge and deploy in batches.
+  Next: real-call tests (caller ID, hold and Resume, transfer to a teammate), then Phase 4 (moving agents off the old dialer).
+  See `README.md` for commands. `legacy/index.html` is a snapshot of the live page; the live copy is the root `index.html`.
+- The old dialer probably has the same transfer and Resume bugs. Don't change it unless Luke asks.
 - **Nothing is copied from Google Sheets**, the Do Not Call list included (Luke's decision). Don't build an import script.
 - Phase 3 choices: the dialer skips clients outside calling hours where they live, and admins can only shorten the legal
   8 AM–9 PM. Any agent can add to Do Not Call; only an admin can remove, which puts the client back in the queue.
@@ -69,7 +70,14 @@ and record an outcome.
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
 - `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
-  agent's own token (`CtmPhone.resume`).
+  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. Without the session id it failed
+  on a real call (Dec 3, 2026); the fix still needs a real call.
+- Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
+  teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
+- Offline flipping back to Online: CTM's phone does this itself when the team's "Limit Agent Statuses" is on without Offline in the
+  list (likely cause of Luke's Dec 3 report; not confirmed in his CTM settings). Our code can't override it.
+- Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
+  `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
   (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.

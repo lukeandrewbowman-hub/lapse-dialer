@@ -112,6 +112,8 @@ describe('client files', () => {
     const started = await call('POST', '/api/calls', { cookie: agent.cookie, body: { source: 'inbound', phone: '5552010001' } });
     await call('PATCH', `/api/calls/${started.json().callId}`, { cookie: agent.cookie, body: { talkSeconds: 33 } });
     expect((await get('/api/activity'))[0]).toMatchObject({ direction: 'in', name: 'Rosa Diaz', phone: '5552010001', talkSeconds: 33 });
+    const since = encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString());
+    expect(await get(`/api/stats/me?since=${since}`)).toMatchObject({ inbound: 1, talkSeconds: 33 });
   });
 
   it('lets admins rename products for everyone', async () => {

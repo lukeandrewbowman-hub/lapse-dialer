@@ -49,6 +49,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   let works = false;
   await page.route('**/api/v1/accounts/1/calls/991/**', (r) => {
     const url = new URL(r.request().url()).pathname;
+    if (r.request().headers().authentication !== 'ID fake session') return r.fulfill({ status: 401, headers, json: {} }); // CTM wants both parts
     if (url.endsWith('participants.json')) return r.fulfill({ headers, json: { participants: [{ sid: 'me', moderator: true }, { sid: 'client', held: true }, { sid: 'other', held: false }] } });
     resumed.push(url.split('/').pop()!);
     return r.fulfill({ headers, json: { success: works } });
@@ -64,6 +65,10 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   expect(resumed).toEqual(['client', 'client']);
+  // Park acts on the agent's own line, and CTM then ends the call for them.
+  await page.getByRole('button', { name: 'Park', exact: true }).click();
+  await expect(page.getByText('Call parked')).toBeVisible();
+  expect(resumed.at(-1)).toBe('me');
   await emit(page, 'ctm:end-activity');
 
   // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.
@@ -86,9 +91,19 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Not interested');
 
   // An inbound call (here, a self-call) answered in our softphone and hung up leaves nothing stuck.
-  await emit(page, 'ctm:incomingCall', { id: 'ring-1', caller_number: '+15559998888', tracking_number: '+18885550100' });
+  const ring = { parameters: { CallSid: 'CA1', From: '+15559998888', To: 'client:agent', Params: 'account_id=1&call_id=4417' } };
+  await page.route('**/api/v1/accounts/1/calls/4417.json', (r) => r.fulfill({ headers, json: { tracking_number: '+18775550100' } }));
+  await emit(page, 'ctm:incomingCall', ring);
+  await expect(page.getByTestId('line')).toHaveText('Customer service');
+  await expect(page.getByRole('region', { name: 'Phone' })).toContainText('(555) 999-8888');
+  await emit(page, 'ctm:resize'); // a teammate answered
+  await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeHidden();
+  await emit(page, 'ctm:incomingCall', ring);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await expect(page.getByLabel('Number to call')).toBeVisible();
+  await emit(page, 'ctm:incomingCall', ring);
   await page.getByRole('button', { name: 'Answer', exact: true }).click();
-  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', 'ring-1']);
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '4417']);
   await emit(page, 'ctm:start');
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   // Answering opens the caller's file.
@@ -98,6 +113,19 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('link', { name: 'Back to Aetna December' }).click();
   await expect(page.getByTestId('dialer-state')).toHaveText('Paused');
   await expect(sheet).toBeHidden();
+
+  await expect(page.getByTestId('phone-today')).toContainText('1Inbound');
+
+  // The keypad stays folded until asked for, and a parked call can be picked up.
+  await expect(page.getByRole('button', { name: /5\s*JKL/ })).toBeHidden();
+  await page.getByRole('button', { name: 'Keypad' }).click();
+  await expect(page.getByRole('button', { name: /5\s*JKL/ })).toBeVisible();
+  await page.route(/\/accounts\/1\/calls\?call_status=hold/, (r) => r.fulfill({ headers, json: { calls: [{ id: 552, name: 'Pat Parked', caller_number: '+15552018888' }] } }));
+  await page.getByRole('button', { name: 'Parked' }).click();
+  await expect(page.getByLabel('Parked calls')).toContainText('(555) 201-8888');
+  await page.screenshot({ path: 'test-results/parked.png' });
+  await page.getByLabel('Parked calls').getByRole('button', { name: 'Answer' }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '552']);
 
   // A call from the dial pad, outside the dialer, is logged and the phone goes back to ready.
   await page.getByLabel('Number to call').fill('555 201 7777');

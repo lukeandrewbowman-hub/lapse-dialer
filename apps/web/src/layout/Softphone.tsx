@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { initials, mmss } from '../lib/format';
-import { clientQuery, directoryQuery } from '../lib/queries';
-import { isAway } from '../phone/ctm';
+import { clientQuery, directoryQuery, statsQuery } from '../lib/queries';
+import { isAway, type ParkedCall } from '../phone/ctm';
 import { useToast } from './toast';
-import { useDialerState, usePhone, usePhoneState } from './PhoneProvider';
+import { dialerBusy, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
 
 const PAD = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']] as const;
 
@@ -69,10 +69,40 @@ function CallFrom() {
   );
 }
 
+const spent = (seconds: number) => (seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`);
+
+function Today() {
+  const s = useQuery(statsQuery).data;
+  const tile = (value: string | number, label: string) => (
+    <div className="py-2 text-center"><b className="block font-mono text-[14px] font-semibold">{value}</b><span className="text-[11.5px] text-ink-3">{label}</span></div>
+  );
+  return (
+    <div className="grid grid-cols-3 border-b border-line" data-testid="phone-today" title="Today">
+      {tile(s?.dials ?? 0, 'Outbound')}{tile(s?.inbound ?? 0, 'Inbound')}{tile(spent(s?.talkSeconds ?? 0), 'Talk time')}
+    </div>
+  );
+}
+
 function DialPad() {
-  const { callNumber } = usePhone();
+  const { callNumber, ctm, dialer, openDrawer } = usePhone();
+  const ready = usePhoneState((s) => s.matches('ready'));
   const [value, setValue] = useState('');
+  const [panel, setPanel] = useState<'' | 'keypad' | 'parked'>('');
+  const parked = useQuery({ queryKey: ['parked'], queryFn: () => ctm!.parked(), enabled: !!ctm && ready, refetchInterval: 30_000, retry: false });
   const toast = useToast();
+  const pickUp = (call: ParkedCall) => {
+    if (dialerBusy(dialer.getSnapshot())) return toast('Pause dialing first');
+    if (!ctm?.answer(call.id)) return openDrawer('Pick up the parked call here');
+    toast(`Picking up ${call.name || formatPhone(call.number)}`);
+    setPanel('');
+  };
+  const toggle = (name: 'keypad' | 'parked') => {
+    if (name === 'parked' && panel !== name) void parked.refetch();
+    setPanel(panel === name ? '' : name);
+  };
+  const tab = (name: 'keypad' | 'parked', label: string) => (
+    <button className={`btn h-9 ${panel === name ? 'bg-navy text-white hover:bg-navy-hi' : ''}`} aria-expanded={panel === name} onClick={() => toggle(name)}>{label}</button>
+  );
   const go = () => {
     const number = normalizePhone(value);
     if (!number) return toast('Enter a 10-digit number');
@@ -85,17 +115,49 @@ function DialPad() {
           value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }} />
         <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" onClick={() => setValue(value.slice(0, -1))}>⌫</button>
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        {PAD.map(([digit, letters]) => (
-          <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-white shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setValue(value + digit)}>
-            <b className="text-[16px] font-medium">{digit}</b><small className="text-[9px] tracking-wider text-ink-3">{letters}</small>
-          </button>
-        ))}
-      </div>
       <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={go}>Call</button>
+      <div className="grid grid-cols-2 gap-2">
+        {tab('keypad', 'Keypad')}
+        {tab('parked', parked.data?.length ? `Parked (${parked.data.length})` : 'Parked')}
+      </div>
+      {panel === 'keypad' && (
+        <div className="grid grid-cols-3 gap-2">
+          {PAD.map(([digit, letters]) => (
+            <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-white shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setValue(value + digit)}>
+              <b className="text-[16px] font-medium">{digit}</b><small className="text-[9px] tracking-wider text-ink-3">{letters}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {panel === 'parked' && (
+        <div className="max-h-52 overflow-auto rounded-[10px] shadow-[0_0_0_1px_var(--color-line)]" aria-label="Parked calls">
+          {parked.error ? <p className="px-3 py-2 text-ink-3">Couldn't load parked calls.</p>
+            : !parked.data?.length && <p className="px-3 py-2 text-ink-3">{parked.isFetching ? 'Loading…' : 'No parked calls.'}</p>}
+          {!parked.error && parked.data?.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 px-3 py-2">
+              <div className="min-w-0 flex-1">
+                {c.name && <b className="block truncate font-medium">{c.name}</b>}
+                <span className="font-mono text-ink-2">{c.number ? formatPhone(c.number) : 'Unknown number'}</span>
+              </div>
+              <button className="btn h-8 bg-good text-white hover:bg-[#1a7f49]" disabled={!ready} onClick={() => pickUp(c)}>Answer</button>
+            </div>
+          ))}
+        </div>
+      )}
       <CallFrom />
     </div>
   );
+}
+
+/** Who calls which of our numbers: clients call the 877 one, lead vendors call the others. */
+const lineName = (dialed: string) => (dialed.startsWith('877') ? 'Customer service' : 'Lead vendor');
+
+function Line() {
+  const { ctm } = usePhone();
+  const { direction, ringId } = usePhoneState((s) => s.context);
+  const { data } = useQuery({ queryKey: ['line', ringId], queryFn: () => ctm!.dialedNumber(ringId!), enabled: !!ctm && direction === 'in' && !!ringId, staleTime: Infinity });
+  if (direction !== 'in' || !data) return null;
+  return <span className="rounded-full bg-tint px-3 py-1 text-[12.5px] font-semibold text-navy" data-testid="line">{lineName(data)}</span>;
 }
 
 function OnCall() {
@@ -108,6 +170,7 @@ function OnCall() {
   const [panel, setPanel] = useState<'' | 'transfer' | 'add'>('');
   const [number, setNumber] = useState('');
   const [resuming, setResuming] = useState(false);
+  const [parking, setParking] = useState(false);
   const live = state === 'live';
   const known = useQuery(clientQuery(target ? '' : c.number)).data?.client?.name;
   const agents = useQuery(directoryQuery).data?.agents ?? [];
@@ -122,16 +185,24 @@ function OnCall() {
     if (ok) phone.send({ type: 'TOGGLE_HOLD' });
     else openDrawer('Still on hold: press Take off Hold here');
   }
+  async function park() {
+    setParking(true);
+    const ok = await ctm?.park();
+    setParking(false);
+    if (ok) toast('Call parked');
+    else openDrawer('Not parked: press Park here');
+  }
 
   if (state === 'ringing') {
     return (
       <div className="flex flex-col items-center gap-3 p-5">
+        <Line />
         <div className="grid size-14 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
         <b className="text-[15px]">{name}</b>
         <span className="text-ink-2">{shown && `${shown} · `}Incoming call…</span>
         <div className="grid w-full grid-cols-2 gap-2">
-          <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => run(ctm?.hangup(), 'Decline here')}>Decline</button>
-          <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => run(ctm?.answer(c.ringId), 'Press Answer here')}>Answer</button>
+          <button className="btn h-11 bg-bad text-white hover:bg-[#bf3b3b]" onClick={() => phone.send({ type: 'DECLINE' })}>Decline</button>
+          <button className="btn h-11 bg-good text-white hover:bg-[#1a7f49]" onClick={() => (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))}>Answer</button>
         </div>
       </div>
     );
@@ -155,10 +226,11 @@ function OnCall() {
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex flex-col items-center gap-1 py-1">
+        <Line />
         <div className="grid size-14 place-items-center rounded-full bg-navy text-[17px] font-semibold text-white">{initials(name)}</div>
         <b className="mt-1 text-[15px]">{name}</b>
         {shown && <span className="font-mono text-ink-2">{shown}</span>}
-        <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : 'Calling…'}</span>
+        <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
       </div>
       <div className="grid grid-cols-3 gap-2">
         <button className={`${control} ${c.muted ? on : ''}`} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{c.muted ? 'Unmute' : 'Mute'}</button>
@@ -166,7 +238,7 @@ function OnCall() {
         <button className={control} onClick={() => openDrawer('Use the keypad here to press menu options')}>Keypad</button>
         <button className={`${control} ${panel === 'transfer' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')}>Transfer</button>
         <button className={`${control} ${panel === 'add' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')}>Add call</button>
-        <button className={control} onClick={() => openDrawer()}>CTM</button>
+        <button className={control} disabled={!live || parking} onClick={park}>Park</button>
       </div>
       {panel && (
         <>
@@ -193,13 +265,14 @@ function OnCall() {
 }
 
 export function Softphone() {
-  const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('dialing') || s.matches('live')));
+  const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   return (
     <section className="card bg-white" aria-label="Phone">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <b className="text-[14px]">Phone</b>
         <StatusMenu />
       </div>
+      <Today />
       {idle ? <DialPad /> : <OnCall />}
     </section>
   );

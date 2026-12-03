@@ -20,6 +20,8 @@ export interface PhoneContext {
 export type PhoneMachineEvent =
   | PhoneEvent
   | { type: 'DIAL'; number: string }
+  | { type: 'ANSWER' }
+  | { type: 'DECLINE' }
   | { type: 'TOGGLE_MUTE' }
   | { type: 'TOGGLE_HOLD' };
 
@@ -30,6 +32,8 @@ export const phoneMachine = setup({
   types: { context: {} as PhoneContext, events: {} as PhoneMachineEvent },
   actions: {
     endCall: assign(({ context }) => ({ ...fresh, lastTalkSeconds: talk(context, Date.now()) })),
+    /** Keeps the caller for a few seconds: if this agent answered in CTM's own panel, the call goes live right after. */
+    stopRinging: assign({ lastTalkSeconds: 0 }),
     connect: assign({ connectedAt: () => Date.now() }),
     keepNumber: assign({ number: ({ context, event }) => ('number' in event && event.number ? event.number : context.number) }),
   },
@@ -45,6 +49,7 @@ export const phoneMachine = setup({
     starting: { on: { 'CTM.READY': 'ready' } },
     denied: { on: { 'CTM.READY': 'ready' } },
     ready: {
+      after: { 10_000: { actions: assign(fresh) } },
       on: {
         DIAL: { target: 'dialing', actions: assign({ direction: 'out', number: ({ event }) => event.number }) },
         // A call placed from CTM's own panel.
@@ -55,6 +60,22 @@ export const phoneMachine = setup({
       },
     },
     ringing: {
+      after: { 60_000: { target: 'ready', actions: 'stopRinging' } },
+      on: {
+        ANSWER: 'answering',
+        // CTM's phone can't be told to reject a ringing call, so this only closes our popup; teammates can still answer.
+        DECLINE: { target: 'ready', actions: 'endCall' },
+        'CTM.CHANGED': { target: 'ready', actions: 'stopRinging' },
+        'CTM.INCOMING': { target: 'ringing', reenter: true, actions: assign({ number: ({ event }) => event.number, ringId: ({ event }) => event.ringId }) },
+        'CTM.START': { target: 'live', actions: 'connect' },
+        'CTM.LIVE': { target: 'live', actions: 'connect' },
+        'CTM.END': { target: 'ready', actions: 'endCall' },
+        'CTM.FAILED': { target: 'ready', actions: 'endCall' },
+      },
+    },
+    // Pressed Answer; a teammate may still have been faster.
+    answering: {
+      after: { 8_000: { target: 'ready', actions: 'stopRinging' } },
       on: {
         'CTM.START': { target: 'live', actions: 'connect' },
         'CTM.LIVE': { target: 'live', actions: 'connect' },
