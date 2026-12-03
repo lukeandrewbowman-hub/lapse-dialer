@@ -66,7 +66,7 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       .leftJoin(doNotCall, eq(doNotCall.phone, clients.phone))
       .leftJoin(users, eq(users.id, entries.callbackBy))
       .where(and(eq(entries.status, 'callback'), isNull(campaigns.archivedAt), isNull(doNotCall.phone)))
-      .orderBy(asc(entries.callbackAt));
+      .orderBy(asc(entries.callbackAt), sql`${entries.lastDialedAt} desc nulls last`);
     if (!rows.length) return [];
     // Callbacks agreed before we kept who agreed them: the last caller.
     const made = await db.selectDistinctOn([calls.entryId], { entryId: calls.entryId, userId: calls.userId, by: users.name, notes: calls.notes })
@@ -74,7 +74,13 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       .where(inArray(calls.entryId, rows.map((r) => r.entry.id)))
       .orderBy(calls.entryId, desc(calls.startedAt));
     const maker = new Map(made.map((m) => [m.entryId, m]));
-    return rows.filter((r) => r.entry.callbackAt).map(({ entry, client, campaign, by }) => {
+    // Someone in several campaigns has the same callback in each: list it once, where they were called.
+    const seen = new Set<string>();
+    const first = ({ entry }: (typeof rows)[number]) => {
+      const key = `${entry.callbackAt?.getTime()} ${entry.outcomeAt?.getTime() ?? entry.id}`;
+      return !seen.has(key) && !!seen.add(key);
+    };
+    return rows.filter((r) => r.entry.callbackAt && first(r)).map(({ entry, client, campaign, by }) => {
       const m = entry.callbackBy ? { userId: entry.callbackBy, by, notes: entry.callbackNote } : maker.get(entry.id);
       return {
         entryId: entry.id, campaignId: entry.campaignId, campaign, name: fullName(client), phone: client.phone,

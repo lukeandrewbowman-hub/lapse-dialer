@@ -84,6 +84,12 @@ export async function queueEntries(db: Db, campaignId: string, sort: Sort, userI
   }));
 }
 
+/** How many times this agent calls each client: their own choice, or else the campaign's. */
+export async function triesFor(db: Db | Tx, userId: string | null, campaignTries: number) {
+  const [user] = userId ? await db.select({ own: users.maxTries }).from(users).where(eq(users.id, userId)) : [];
+  return user?.own ?? campaignTries;
+}
+
 /** An agent holds one client at a time. */
 export async function claim(tx: Tx, entryId: string, userId: string, minutes: number, now: Date) {
   await tx.update(entries).set({ claimedBy: null, claimedUntil: null }).where(and(eq(entries.claimedBy, userId), ne(entries.id, entryId)));
@@ -105,6 +111,7 @@ export async function takeFromQueue(
   return withClaimLock(db, async (tx) => {
     const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!campaign) throw new HttpError(404, 'No such campaign.');
+    const maxTries = await triesFor(tx, userId, campaign.maxTries);
     const now = new Date();
     const rows = await listQueue(tx, campaignId, sort, userId, now);
     const items = rows.map((r) => {
@@ -113,7 +120,7 @@ export async function takeFromQueue(
     });
     const picked: QueuePick = 'beforeEntryId' in how
       ? pickPrevious(items, how.beforeEntryId)
-      : pickNext(items, { maxTries: campaign.maxTries, now, startId: how.startEntryId, afterId: how.afterEntryId });
+      : pickNext(items, { maxTries, now, startId: how.startEntryId, afterId: how.afterEntryId });
     if (picked.kind === 'end') return picked;
     const row = rows.find((r) => r.entry.id === picked.item.id)!;
     const who = { entryId: row.entry.id, name: fullName(row.client) };

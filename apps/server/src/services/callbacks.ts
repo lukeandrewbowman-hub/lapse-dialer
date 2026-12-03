@@ -6,6 +6,7 @@ import { auditLog, campaignEntries as entries, campaigns, clientNotes, clients, 
 import { HttpError } from '../http';
 import { release, withClaimLock, type Tx } from './queue';
 import { loadSettings } from './settings';
+import { shareOutcome } from './sharing';
 
 /** Holds callbacks for people who aren't in any other list. */
 const OWN_LIST = 'Callbacks';
@@ -32,7 +33,7 @@ export async function scheduleCallback(db: Db, userId: string, input: z.output<t
       .onConflictDoUpdate({ target: clients.phone, set: { firstName: sql`coalesce(clients.first_name, excluded.first_name)`, lastName: sql`coalesce(clients.last_name, excluded.last_name)` } })
       .returning({ id: clients.id });
     const clientId = client!.id;
-    const [entry] = await tx.select({ id: entries.id, campaignId: entries.campaignId }).from(entries).innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
+    const [entry] = await tx.select({ id: entries.id, campaignId: entries.campaignId, outcomeAt: entries.outcomeAt }).from(entries).innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
       .where(and(eq(entries.clientId, clientId), isNull(campaigns.archivedAt), input.entryId ? eq(entries.id, input.entryId) : notInArray(entries.status, ['converted', 'dnc'])))
       .orderBy(desc(campaigns.createdAt)).limit(1);
     const [outcome] = await tx.select({ id: outcomes.id }).from(outcomes).where(and(eq(outcomes.needsCallbackTime, true), eq(outcomes.active, true))).orderBy(outcomes.sortOrder).limit(1);
@@ -45,8 +46,9 @@ export async function scheduleCallback(db: Db, userId: string, input: z.output<t
       const campaignId = await ownList(tx, userId, maxTries);
       const [{ last }] = (await tx.select({ last: sql<number>`coalesce(max(${entries.position}), 0)::int` }).from(entries).where(eq(entries.campaignId, campaignId))) as [{ last: number }];
       [place] = await tx.insert(entries).values({ campaignId, clientId, position: last + 1, ...callback })
-        .onConflictDoUpdate({ target: [entries.campaignId, entries.clientId], set: callback }).returning({ id: entries.id, campaignId: entries.campaignId });
+        .onConflictDoUpdate({ target: [entries.campaignId, entries.clientId], set: callback }).returning({ id: entries.id, campaignId: entries.campaignId, outcomeAt: entries.outcomeAt });
     }
+    await shareOutcome(tx, userId, { ...place!, clientId }, { name: '', isFinal: true, movesTo: null }, callback);
     await release(tx, place!.id, userId);
     if (input.notes) await tx.insert(clientNotes).values({ clientId, userId, body: input.notes });
     return { entryId: place!.id, campaignId: place!.campaignId };

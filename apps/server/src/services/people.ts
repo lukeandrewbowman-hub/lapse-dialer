@@ -6,7 +6,7 @@ export type Wanted = FindPhonesBody['people'][number];
 
 const SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
 /** First and last name only: files and TLD disagree on middle initials. */
-function firstAndLast(name: string) {
+export function firstAndLast(name: string) {
   const words = name.toLowerCase().replace(/['’.]/g, '').split(/[^a-z]+/).filter((w) => w.length > 1 && !SUFFIX.test(w));
   return words.length > 1 ? `${words[0]} ${words.at(-1)}` : '';
 }

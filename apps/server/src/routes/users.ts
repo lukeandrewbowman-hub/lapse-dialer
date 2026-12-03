@@ -1,7 +1,7 @@
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createUserSchema, updateUserSchema } from '@npd/shared';
+import { createUserSchema, mySettingsSchema, updateUserSchema } from '@npd/shared';
 import type { AuthKit } from '../auth';
 import type { Db } from '../db';
 import { accounts, auditLog, sessions, users, verifications } from '../db/schema';
@@ -17,6 +17,12 @@ export function userRoutes(app: FastifyInstance, db: Db, { passwordLink }: AuthK
   };
   const audit = (userId: string, action: string, targetId: string, detail?: unknown) =>
     db.insert(auditLog).values({ userId, action, targetType: 'user', targetId, detail });
+
+  app.patch('/api/me', async (req) => {
+    const { id } = await requireUser(req);
+    const [row] = await db.update(users).set(mySettingsSchema.parse(req.body)).where(eq(users.id, id)).returning();
+    return toUser(row!);
+  });
 
   app.get('/api/users', async (req) => {
     await requireUser(req, 'admin');

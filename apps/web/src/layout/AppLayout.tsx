@@ -74,6 +74,24 @@ function useDueCallbacks(me: string) {
   return (callbacks ?? []).filter((c) => new Date(c.at) <= new Date());
 }
 
+/** Each person's own number of calls to a client before the dialer moves on. */
+function MyTries({ tries }: { tries: number | null }) {
+  const client = useQueryClient();
+  const toast = useToast();
+  async function save(value: string) {
+    await api('/me', { method: 'PATCH', body: { maxTries: value ? Number(value) : null } }).catch((e: Error) => toast(e.message));
+    for (const key of ['me', 'campaigns']) void client.invalidateQueries({ queryKey: [key] });
+  }
+  return (
+    <label className={`${nav} cursor-pointer justify-between`} title="How many times the dialer calls each client for you before moving on">My tries
+      <select aria-label="My tries per client" className="cursor-pointer bg-transparent text-right outline-none" value={tries ?? ''} onChange={(e) => save(e.target.value)}>
+        <option value="" className="text-ink">Standard</option>
+        {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n} className="text-ink">{n}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function Sidebar() {
   const me = useSuspenseQuery(meQuery).data!;
   const campaigns = useQuery(campaignsQuery).data ?? [];
@@ -108,6 +126,7 @@ function Sidebar() {
         {hasRole(me.role, 'admin') && <Link to="/settings" className={nav} activeProps={active}>Settings</Link>}
       </nav>
       <nav className="mt-auto flex flex-col gap-1">
+        <MyTries tries={me.maxTries} />
         <button className={`${nav} cursor-pointer`} onClick={() => openDrawer()}>CTM phone</button>
       </nav>
       <div className="mt-2.5 flex items-center gap-2 border-t border-white/10 px-2 pt-3">

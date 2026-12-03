@@ -20,6 +20,9 @@ export const updateUserSchema = z
   .partial()
   .strict();
 
+/** What people choose for themselves. */
+export const mySettingsSchema = z.object({ maxTries: z.number().int().min(1).max(5).nullable() });
+
 export const userSchema = z.object({
   id: z.string(),
   email: z.string(),
@@ -27,6 +30,7 @@ export const userSchema = z.object({
   role: z.enum(ROLES),
   active: z.boolean(),
   ctmUserId: z.string().nullable(),
+  maxTries: z.number().nullable(),
   hasPassword: z.boolean().optional(),
 });
 

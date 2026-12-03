@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { eq, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { NextResult, Outcome, QueueEntry, StartCallResult } from '@npd/shared';
+import type { Callback, NextResult, Outcome, QueueEntry, StartCallResult } from '@npd/shared';
 import { calls, campaignEntries, clients } from '../src/db/schema';
 import { syncTalkTime } from '../src/services/calls';
 import type { Ctm } from '../src/services/ctm';
@@ -203,6 +204,58 @@ describe('talk time from CTM', () => {
     expect((await queue()).find((e) => e.id === entry!.id)!.status).toBe('answered');
     const [client] = await t.database.db.select().from(clients).where(eq(clients.phone, '5552010002'));
     expect(client).toBeTruthy();
+  });
+});
+
+describe('someone in two campaigns', () => {
+  it('gets the same outcome in both, under another number too, but namesakes do not', async () => {
+    const other = (await call('POST', '/api/campaigns', { cookie: manager.cookie, body: { name: 'Cigna Dec' } })).json().id as string;
+    const here = await addClient('Avion Armstrong', '5552010030');
+    const there: string[] = [];
+    for (const [phone, state] of [['5552010030', 'FL'], ['5552010031', 'FL'], ['5552010032', 'TX']]) {
+      there.push((await call('POST', '/api/entries', { cookie: manager.cookie, body: { campaignId: other, name: 'AVION T ARMSTRONG', phone } })).json().id);
+      await t.database.db.update(clients).set({ state }).where(eq(clients.phone, phone!));
+    }
+    const decide = (name: string, extra: object = {}) => call('POST', `/api/entries/${here}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcome(name), ...extra } });
+    const found = async () => {
+      const list = (await call('GET', `/api/campaigns/${other}/entries`, { cookie: ann.cookie })).json() as QueueEntry[];
+      return there.map((id) => list.find((e) => e.id === id)!.outcome);
+    };
+    await decide('No answer');
+    expect(await found()).toEqual([null, null, null]);
+    await decide('Wrong number');
+    expect(await found()).toEqual(['Wrong number', null, null]);
+    await decide('Payment fixed');
+    expect(await found()).toEqual(['Payment fixed', 'Payment fixed', null]);
+    await decide('Callback scheduled', { callbackAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect(await found()).toEqual(['Callback scheduled', 'Callback scheduled', null]);
+    const waiting = async () => ((await call('GET', '/api/callbacks', { cookie: ann.cookie })).json() as Callback[]).filter((c) => /avion/i.test(c.name));
+    expect(await waiting()).toHaveLength(1);
+    await decide('No answer');
+    expect(await waiting()).toHaveLength(0);
+
+    // Outcomes saved before this worked are carried over once.
+    await decide('Will pay');
+    await t.database.db.update(campaignEntries).set({ status: 'new', outcomeId: null, outcomeAt: null }).where(eq(campaignEntries.id, there[0]!));
+    const steps = readFileSync(new URL('../src/db/migrations/0006_own_tries.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
+    await t.database.db.execute(sql.raw(steps[1]!));
+    expect((await found())[0]).toBe('Will pay');
+  });
+});
+
+describe('own number of tries', () => {
+  it('moves on sooner for that agent and leaves the rest to teammates', async () => {
+    const set = (maxTries: number | null) => call('PATCH', '/api/me', { cookie: ann.cookie, body: { maxTries } });
+    expect((await set(9)).statusCode).toBe(400);
+    expect((await set(1)).json()).toMatchObject({ maxTries: 1 });
+    const id = await addClient('Once Only', '5552010040');
+    const c = await dial(ann, id);
+    expect(c).toMatchObject({ tryNo: 1, maxTries: 1 });
+    expect((await end(ann, c.callId, 0)).json()).toMatchObject({ lastTry: true });
+    expect((await save(ann, c.callId, 'No answer')).json().action).toBe('next');
+    expect((await queue()).find((e) => e.id === id)).toMatchObject({ status: 'in_progress', tries: 1, claimedBy: null });
+    expect(await dial(bob, id)).toMatchObject({ tryNo: 2, maxTries: 3 });
+    await set(null);
   });
 });
 

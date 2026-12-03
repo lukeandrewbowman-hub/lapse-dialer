@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatPhone, productLabel, timeIn, withinCallingHours, type OutcomeColor, type QueueEntry, type Sort } from '@npd/shared';
@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { daysUntil, mmss, timeOrDate } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
 import { campaignsQuery, entriesQuery, outcomesQuery, productNamesQuery, rulesQuery } from '../lib/queries';
+import { meQuery } from '../lib/session';
 
 type Filter = 'all' | 'todo' | 'ans' | 'done';
 
@@ -33,7 +34,7 @@ function label(e: QueueEntry, maxTries: number, onCall: boolean, colors: Colors)
   if (e.status === 'callback' && e.callbackAt) return toned(new Date(e.callbackAt) <= new Date() ? 'Callback due' : `Callback ${timeOrDate(e.callbackAt)}`, 'yellow');
   if (e.status === 'converted' || e.status === 'answered') return toned(e.outcome ?? 'Answered', colors.get(e.outcome ?? ''));
   if (e.status === 'skipped') return toned('Skipped');
-  if (e.status === 'done') return toned(e.outcome ?? 'No answer', colors.get(e.outcome ?? ''));
+  if (e.status === 'done' || (e.status === 'in_progress' && e.tries >= maxTries)) return toned(e.outcome ?? 'No answer', colors.get(e.outcome ?? ''));
   if (e.status === 'in_progress') return toned(`Try ${e.tries}/${maxTries}`);
   return toned('New');
 }
@@ -213,7 +214,7 @@ export function CampaignPage() {
     answered: (calling && !ctx.markedAnswered) || (mine && state.matches('redialing')),
   };
   const send = dialer.send.bind(dialer);
-  const maxTries = campaign?.maxTries ?? 3;
+  const maxTries = useSuspenseQuery(meQuery).data?.maxTries ?? campaign?.maxTries ?? 3;
   /** Moves on, so that Start doesn't call someone who has just been dealt with. */
   function selectNext(entryId: string) {
     const at = entries!.findIndex((e) => e.id === entryId);

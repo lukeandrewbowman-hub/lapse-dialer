@@ -25,6 +25,8 @@ export const users = pgTable('users', {
   image: text(),
   role: roleEnum().notNull().default('agent'),
   ctmUserId: text(),
+  /** Calls to each client before moving on. Empty means whatever the campaign says. */
+  maxTries: integer(),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
