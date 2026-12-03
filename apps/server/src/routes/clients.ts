@@ -13,6 +13,11 @@ import { fullName } from '../services/queue';
 import { loadSettings } from '../services/settings';
 import { hideNumbers, tldFile, type Tld } from '../services/tld';
 
+/** Empty when we don't know it. */
+const nameOf = (c: { firstName: string | null; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
+/** The other person's number on a call. Calls made before we knew someone are found by it. */
+const party = sql`case when ${calls.direction} = 'in' then ${calls.fromNumber} else ${calls.toNumber} end`;
+
 function phoneIn(params: unknown) {
   const phone = normalizePhone(z.object({ phone: z.string() }).parse(params).phone);
   if (!phone) throw new HttpError(400, 'Enter a 10-digit number');
@@ -125,11 +130,11 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
         .where(eq(clientNotes.clientId, client.id)).orderBy(desc(clientNotes.createdAt)).limit(50),
       db.select({ c: calls, by: users.name, outcome: outcomes.name }).from(calls)
         .leftJoin(users, eq(users.id, calls.userId)).leftJoin(outcomes, eq(outcomes.id, calls.outcomeId))
-        .where(eq(calls.clientId, client.id)).orderBy(desc(calls.startedAt)).limit(30),
+        .where(or(eq(calls.clientId, client.id), eq(party, phone))).orderBy(desc(calls.startedAt)).limit(30),
     ]);
     return {
       phone, dnc,
-      client: { id: client.id, name: fullName(client), email: client.email, address: client.address, city: client.city, state: client.state, zip: client.zip },
+      client: { id: client.id, name: nameOf(client), email: client.email, address: client.address, city: client.city, state: client.state, zip: client.zip },
       policies: policies.map(({ p, campaign }) => ({
         id: p.id, code: p.productCode, kind: p.productKind, premiumCents: p.premiumCents, lapseDate: p.lapseDate, paidTo: p.paidTo,
         lastPayment: p.lastPayment, paymentStatus: p.paymentStatus, campaign,
@@ -160,15 +165,15 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
   app.get('/api/activity', async (req): Promise<Activity[]> => {
     const user = await requireUser(req);
     const rows = await db
-      .select({ c: calls, firstName: clients.firstName, lastName: clients.lastName, clientId: clients.id, outcome: outcomes.name })
+      .select({ c: calls, firstName: clients.firstName, lastName: clients.lastName, outcome: outcomes.name })
       .from(calls)
-      .leftJoin(clients, eq(clients.id, calls.clientId))
+      .leftJoin(clients, eq(clients.phone, party))
       .leftJoin(outcomes, eq(outcomes.id, calls.outcomeId))
       .where(eq(calls.userId, user.id))
       .orderBy(desc(calls.startedAt))
       .limit(40);
     return rows.map((r) => ({
-      id: r.c.id, at: r.c.startedAt.toISOString(), name: r.clientId ? fullName(r) : null,
+      id: r.c.id, at: r.c.startedAt.toISOString(), name: nameOf(r) || null,
       phone: (r.c.direction === 'in' ? r.c.fromNumber : r.c.toNumber) ?? '', direction: r.c.direction, talkSeconds: r.c.talkSeconds, outcome: r.outcome,
     }));
   });

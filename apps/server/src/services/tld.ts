@@ -252,6 +252,13 @@ export async function tldFile(db: Db, tld: Tld | null, phone: string): Promise<T
   await db.delete(tldCache).where(lt(tldCache.fetchedAt, fresh));
   await db.insert(tldCache).values({ phone, payload: file }).onConflictDoUpdate({ target: tldCache.phone, set: { payload: file, fetchedAt: new Date() } });
   if (file.state === 'found') {
+    // So their calls show a name everywhere. A name we already have stays.
+    const [firstName, ...rest] = file.client.name.split(/\s+/);
+    const name = { firstName: firstName || null, lastName: rest.join(' ') || null };
+    if (firstName) {
+      await db.insert(clients).values({ phone, ...name })
+        .onConflictDoUpdate({ target: clients.phone, set: name, setWhere: and(isNull(clients.firstName), isNull(clients.lastName)) });
+    }
     // Knowing where a client lives lets calling hours follow their clock.
     const state = stateCode(file.client.state);
     const timezone = timeZoneFor(state, file.client.zip);
