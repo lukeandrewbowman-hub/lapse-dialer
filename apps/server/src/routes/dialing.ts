@@ -21,14 +21,14 @@ export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, 
 
   app.post('/api/campaigns/:id/next', async (req) => {
     const user = await requireUser(req);
-    const { sort, ...how } = nextSchema.parse(req.body);
-    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, how);
+    const { sort, timeZone, ...how } = nextSchema.parse(req.body);
+    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, timeZone, how);
   });
 
   app.post('/api/campaigns/:id/prev', async (req) => {
     const user = await requireUser(req);
     const { sort, beforeEntryId } = prevSchema.parse(req.body);
-    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, { beforeEntryId });
+    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, undefined, { beforeEntryId });
   });
 
   app.post('/api/entries/:id/release', async (req) => {

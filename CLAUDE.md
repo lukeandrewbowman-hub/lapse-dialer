@@ -20,9 +20,14 @@ and record an outcome.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
 - **New app:** Phases 0 and 1 are merged to `main`. Phase 2 (TLD file, carrier file import, caller ID, transfer to a
-  teammate, product names, client page) is on branch `phase-2`. See `README.md` for commands. `legacy/index.html` is a
+  teammate, product names, client page) is merged too. Phase 3 (team board, callbacks, Do Not Call, settings, change log)
+  is on branch `phase-3`, with the Resume fix, waiting for Luke's next batch deploy. See `README.md` for commands. `legacy/index.html` is a
   snapshot of the live page; the live copy is the root `index.html`.
 - **Nothing is copied from Google Sheets**, the Do Not Call list included (Luke's decision). Don't build an import script.
+- Phase 3 choices: the dialer skips clients outside calling hours where they live, and admins can only shorten the legal
+  8 AM–9 PM. Any agent can add to Do Not Call; only an admin can remove, which puts the client back in the queue.
+  The outcome that saves itself is marked `outcomes.auto_save`, not found by name. Every admin change goes in `audit_log`;
+  a new action needs its wording in `describe` (`apps/web/src/pages/Settings.tsx`).
 - Phase 2 choices: TLD answers are cached 10 minutes (`tld_cache`); long numbers in notes are masked and revealing one
   is logged; carrier files are read in the browser and only clean rows are sent; Haiku sees headings and a few sample
   rows, and only when the rules can't place a column.
@@ -63,6 +68,8 @@ and record an outcome.
 - **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
+- `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
+  agent's own token (`CtmPhone.resume`).
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
   (`dial: ctmUserId`). CTM's script accepts both; confirm with a real call before relying on them.

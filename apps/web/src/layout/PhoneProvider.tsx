@@ -66,7 +66,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   campaignRef.current = campaignId;
 
   const refresh = useCallback(() => {
-    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client']) void queryClient.invalidateQueries({ queryKey: [key] });
+    for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks']) void queryClient.invalidateQueries({ queryKey: [key] });
   }, [queryClient]);
 
   const dialer = useMemo(() => {
@@ -75,7 +75,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         take: fromPromise(async ({ input }) => {
           const { beforeEntryId, ...rest } = input;
           const path = `/campaigns/${campaignRef.current}/${beforeEntryId ? 'prev' : 'next'}`;
-          return api<NextResult>(path, { method: 'POST', body: beforeEntryId ? { beforeEntryId } : rest });
+          return api<NextResult>(path, { method: 'POST', body: beforeEntryId ? { beforeEntryId } : { ...rest, timeZone: myTimeZone() } });
         }),
         startCall: fromPromise(({ input }) => api<StartCallResult>('/calls', { method: 'POST', body: { source: 'dialer', entryId: input.entryId, timeZone: myTimeZone() } })),
         endCall: fromPromise(({ input }) => api<EndCallResult>(`/calls/${input.callId}`, { method: 'PATCH', body: { talkSeconds: input.talkSeconds, movedOn: input.movedOn } })),
@@ -212,7 +212,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-hidden={!drawer.open}
-        className={`fixed top-0 right-0 z-40 flex h-full w-[380px] flex-col bg-white shadow-2xl transition-transform ${drawer.open ? '' : 'translate-x-full'}`}
+        className={`fixed top-0 right-0 z-40 flex h-full w-[380px] flex-col bg-white transition-transform ${drawer.open ? 'shadow-2xl' : 'translate-x-full'}`}
       >
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <b>CTM phone</b>

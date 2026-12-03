@@ -1,0 +1,74 @@
+import { execFileSync } from 'node:child_process';
+import { database, expect, newAdmin, test } from './fixtures';
+
+/** Two weeks of calls by a small team, put straight into the test database. */
+const seed = `
+  insert into users (email, name, role) values ('tia@example.com', 'Tia Brooks', 'agent'), ('omar@example.com', 'Omar Haddad', 'agent'), ('june@example.com', 'June Park', 'manager');
+  insert into campaigns (name, max_tries) values ('Team Page December', 3);
+  insert into clients (phone, first_name, last_name, timezone) select '55577700' || lpad(i::text, 2, '0'), (array['Grace','Hector','Ivy','Jonas','Kira','Leon'])[1 + i % 6], 'Teamtest' || i, 'America/New_York' from generate_series(1, 12) i;
+  insert into campaign_entries (campaign_id, client_id, position, status, callback_at)
+    select c.id, k.id, row_number() over (order by k.phone), 'callback', now() + (row_number() over (order by k.phone) - 4) * interval '5 hours'
+    from campaigns c, clients k where c.name = 'Team Page December' and k.phone like '55577700%' order by k.phone limit 9;
+  insert into calls (entry_id, client_id, user_id, direction, to_number, source, started_at, ended_at, talk_seconds, outcome_id, notes)
+    select e.id, e.client_id, u.id, 'out', '5557770001', 'dialer', now() - d * interval '1 day' - n * interval '1 second', now() - d * interval '1 day', (n * 37 + d * 11) % 240,
+      (select id from outcomes o where o.name = case when n % 9 = 0 then 'Payment fixed' when n % 3 = 0 then 'Will pay' else 'No answer' end),
+      'Asked us to ring back once their daughter is home with the bank card'
+    from users u, generate_series(0, 13) d, generate_series(1, 40) n, campaign_entries e
+    where u.email in ('tia@example.com', 'omar@example.com') and e.position = 1 + n % 9 and e.campaign_id = (select id from campaigns where name = 'Team Page December')
+      and n <= 12 + (d * 7 + length(u.name) * 3) % 28;`;
+
+test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await newAdmin(page, baseURL!, 'boss@example.com', 'Bea Boss');
+  execFileSync('node', ['--input-type=module', '-e', `import pg from 'pg'; const c = new pg.Client({ connectionString: process.env.DB }); await c.connect(); await c.query(process.env.SEED); await c.end();`],
+    { cwd: 'apps/server', env: { ...process.env, DB: database, SEED: seed } });
+  await page.reload();
+
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  const tia = page.getByTestId('agent-row').filter({ hasText: 'Tia Brooks' });
+  await expect(tia).toContainText('Last call');
+  await page.getByRole('button', { name: /dials$/ }).nth(5).hover();
+  await page.screenshot({ path: 'test-results/team.png' });
+
+  // A callback opens its campaign with that client chosen.
+  await page.getByRole('link', { name: /^Callbacks/ }).click();
+  await expect(page.getByRole('heading', { name: /Due now/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Callbacks');
+  await page.screenshot({ path: 'test-results/callbacks.png' });
+  const callback = page.getByTestId('callback-row').filter({ hasText: 'Teamtest3' });
+  await callback.getByRole('link', { name: 'Open' }).click();
+  await expect(page.getByTestId('client-name')).toContainText('Teamtest3');
+  await expect(page.getByText(/[AP]M there/).first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/callback-open.png' });
+
+  await page.getByRole('link', { name: 'Do Not Call' }).click();
+  await page.getByLabel('Phone numbers').fill('(555) 777-0011\n555.777.0012');
+  await page.getByLabel('Reason').fill('Asked in writing');
+  await page.getByRole('button', { name: 'Add to list' }).click();
+  const blocked = page.getByTestId('dnc-row').filter({ hasText: 'Asked in writing' });
+  await expect(blocked).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/dnc.png' });
+  page.on('dialog', (d) => void d.accept());
+  await blocked.first().getByRole('button', { name: 'Remove' }).click();
+  await expect(blocked).toHaveCount(1);
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('tab', { name: 'Outcomes' }).click();
+  await page.getByLabel('New outcome').fill('Moved away');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByTestId('outcome-row')).toHaveCount(10);
+  await page.screenshot({ path: 'test-results/outcomes.png' });
+  await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
+  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Calling rules' }).click();
+  await page.getByLabel('Grace days').fill('30');
+  await page.screenshot({ path: 'test-results/rules.png' });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByLabel('Grace days').fill('31');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('tab', { name: 'Change log' }).click();
+  await expect(page.getByTestId('log-row').filter({ hasText: 'Grace days in carrier files: 31 to 30' })).toContainText('Bea Boss');
+  await page.screenshot({ path: 'test-results/log.png' });
+});

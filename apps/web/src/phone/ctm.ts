@@ -4,6 +4,7 @@
  */
 import { normalizePhone } from '@npd/shared';
 
+const CTM_API = 'https://app.calltrackingmetrics.com/api/v1';
 export const CTM_SCRIPT = 'https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js';
 
 export type PhoneEvent =
@@ -63,6 +64,8 @@ const ctmId = (id: string) => (/^\d{1,15}$/.test(id) ? Number(id) : id);
 
 export class CtmPhone {
   constructor(private el: Embed) {}
+  /** CTM's id for the call in progress. */
+  private activityId = '';
 
   /** Calls `listener` with each CTM event, already typed. Returns a function that stops listening. */
   listen(listener: (event: PhoneEvent) => void): () => void {
@@ -86,6 +89,8 @@ export class CtmPhone {
     const handlers = Object.entries(map).map(([name, toEvent]) => {
       const handler = (e: Event) => {
         const detail = (e as CustomEvent).detail;
+        if (name === 'ctm:end-activity' || name === 'ctm:failed') this.activityId = '';
+        else if (name === 'ctm:start' || name === 'ctm:live-activity') this.activityId = String(detail?.activity?.id ?? detail?.call?.id ?? this.activityId);
         if (import.meta.env.DEV) console.debug('[ctm]', name, detail); // field names vary; logged while testing
         const event = toEvent(detail);
         if (event) listener(event);
@@ -123,6 +128,29 @@ export class CtmPhone {
   hangup = () => this.run('hangup');
   mute = () => this.run('mute');
   hold = () => this.run('hold');
+  /**
+   * Takes everyone off hold. CTM's `hold()` only ever puts people on hold, so this makes the same requests as the
+   * "Take off Hold" buttons in CTM's own panel, as the signed-in agent. False when someone may still be on hold.
+   */
+  async resume(): Promise<boolean> {
+    const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string } };
+    if (!this.activityId || !user?.account || !accessToken?.token) return false;
+    const url = `${CTM_API}/accounts/${user.account}/calls/${this.activityId}`;
+    const request = async (path: string, method = 'GET') => {
+      const response = await fetch(url + path, { method, headers: { Authentication: `ID ${accessToken.token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error(`CTM answered ${response.status}`);
+      return response.json() as Promise<{ success?: boolean; participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>;
+    };
+    try {
+      const { participants = [] } = await request('/participants.json?v2=1');
+      const held = participants.filter((p) => p.held && !p.moderator);
+      const results = await Promise.all(held.map((p) => request(`/holdwait/${p.sid}`, 'POST')));
+      return participants.length > 0 && results.every((r) => r.success === true);
+    } catch (error) {
+      console.error('[ctm] resume', error);
+      return false;
+    }
+  }
   answer = (ringId: string | null) => this.run('answer', ringId ?? undefined);
   transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });
   /** Unconfirmed on the live account. */

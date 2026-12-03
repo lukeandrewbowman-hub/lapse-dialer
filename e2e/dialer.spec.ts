@@ -42,6 +42,28 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('button', { name: 'Mute' }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['mute']);
   await page.screenshot({ path: 'test-results/dialer-live.png' });
+
+  // CTM's hold() can't take anyone off hold: Resume asks CTM for each person being held.
+  const resumed: string[] = [];
+  const headers = { 'access-control-allow-origin': '*' };
+  let works = false;
+  await page.route('**/api/v1/accounts/1/calls/991/**', (r) => {
+    const url = new URL(r.request().url()).pathname;
+    if (url.endsWith('participants.json')) return r.fulfill({ headers, json: { participants: [{ sid: 'me', moderator: true }, { sid: 'client', held: true }, { sid: 'other', held: false }] } });
+    resumed.push(url.split('/').pop()!);
+    return r.fulfill({ headers, json: { success: works } });
+  });
+  await emit(page, 'ctm:live-activity', { activity: { id: 991 } });
+  await page.getByRole('button', { name: 'Hold', exact: true }).click();
+  await expect(page.getByTestId('call-state')).toContainText('On hold');
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByText('Still on hold: press Take off Hold here')).toBeInViewport(); // never claims they're back when they aren't
+  await expect(page.getByTestId('call-state')).toContainText('On hold');
+  await page.getByRole('button', { name: 'Hide CTM phone' }).click();
+  works = true;
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByTestId('call-state')).toContainText('Connected');
+  expect(resumed).toEqual(['client', 'client']);
   await emit(page, 'ctm:end-activity');
 
   // Short call: "No answer" is suggested and counts down; picking another outcome stops the timer.

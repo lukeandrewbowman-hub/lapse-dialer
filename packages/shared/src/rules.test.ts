@@ -55,7 +55,7 @@ describe('picking the next client', () => {
   });
   it('continues below the client just called', () => {
     expect(pickNext([item('a'), item('b'), item('c')], { ...o, afterId: 'b' })).toMatchObject({ item: { id: 'c' } });
-    expect(pickNext([item('a'), item('b')], { ...o, afterId: 'b' })).toEqual({ kind: 'end' });
+    expect(pickNext([item('a'), item('b')], { ...o, afterId: 'b' })).toEqual({ kind: 'end', resting: 0 });
   });
   it('starts on the chosen client even if finished, but not on a busy or blocked one', () => {
     expect(pickNext([item('a'), item('b', { status: 'answered' })], { ...o, startId: 'b' })).toMatchObject({ kind: 'client', item: { id: 'b' } });
@@ -64,7 +64,7 @@ describe('picking the next client', () => {
   });
   it('goes back past do-not-call clients', () => {
     expect(pickPrevious([item('a'), item('b', { dnc: true }), item('c')], 'c')).toMatchObject({ item: { id: 'a' } });
-    expect(pickPrevious([item('a')], 'a')).toEqual({ kind: 'end' });
+    expect(pickPrevious([item('a')], 'a')).toEqual({ kind: 'end', resting: 0 });
   });
 });
 

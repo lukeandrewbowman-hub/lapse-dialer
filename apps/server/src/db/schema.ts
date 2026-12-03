@@ -119,6 +119,7 @@ export const outcomes = pgTable('outcomes', {
   countsAsAnswered: boolean().notNull(),
   movesTo: movesTo(),
   needsCallbackTime: boolean().notNull().default(false),
+  autoSave: boolean().notNull().default(false),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
 });

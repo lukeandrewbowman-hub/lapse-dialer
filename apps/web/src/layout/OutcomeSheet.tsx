@@ -1,7 +1,7 @@
 /** Asks for an outcome after every dialer call. With no answer it saves itself after 30 seconds unless touched. */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatPhone, type CallState } from '@npd/shared';
+import { formatPhone, hourLabel, timeIn, withinCallingHours, type CallState } from '@npd/shared';
 import { api } from '../lib/api';
 import { mmss } from '../lib/format';
 import { outcomesQuery, rulesQuery } from '../lib/queries';
@@ -28,9 +28,10 @@ export function OutcomeSheet() {
   const saving = useDialerState((s) => s.matches('saving'));
   const { target, wrap, callId, notice, markedAnswered } = useDialerState((s) => s.context);
   const outcomes = useQuery(outcomesQuery).data ?? [];
-  const autoSave = useQuery(rulesQuery).data?.outcomeAutoSaveSeconds ?? 30;
+  const rules = useQuery(rulesQuery).data;
+  const autoSave = rules?.outcomeAutoSaveSeconds ?? 30;
   const answered = !!wrap?.answered || markedAnswered;
-  const noAnswer = outcomes.find((o) => o.name === 'No answer');
+  const noAnswer = outcomes.find((o) => o.autoSave);
 
   const [pick, setPick] = useState('');
   const [notes, setNotes] = useState('');
@@ -76,12 +77,16 @@ export function OutcomeSheet() {
   const chosen = outcomes.find((o) => o.id === pick);
   const counting = open && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
+  const callbackTime = new Date(day);
+  callbackTime.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
+  const zone = target?.timezone;
+  const tooEarlyOrLate = !!zone && !!rules && !withinCallingHours(zone, callbackTime, rules.callingHours);
+
   function save() {
     if (!chosen) return toast('Pick an outcome first');
     let callbackAt: string | undefined;
     if (chosen.needsCallbackTime) {
-      const d = new Date(day);
-      d.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
+      const d = callbackTime;
       if (d.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
       callbackAt = d.toISOString();
     }
@@ -145,6 +150,11 @@ export function OutcomeSheet() {
               </select>
               <button className="btn" onClick={() => { const d = new Date(Date.now() + 3_600_000); setDay(d.toDateString()); setMinute(roundUp(d)); }}>In 1 hour</button>
               <button className="btn" onClick={() => { const d = new Date(Date.now() + 864e5); setDay(d.toDateString()); setMinute(9 * 60); }}>Tomorrow 9 AM</button>
+              {zone && (
+                <p className={`col-span-4 ${tooEarlyOrLate ? 'text-bad' : 'text-ink-2'}`}>
+                  {timeIn(zone, callbackTime)} for the client.{tooEarlyOrLate && rules ? ` Calls are allowed ${hourLabel(rules.callingHours.start)}–${hourLabel(rules.callingHours.end)} their time.` : ''}
+                </p>
+              )}
             </div>
           )}
           <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
@@ -152,7 +162,7 @@ export function OutcomeSheet() {
           {notice && <p className="text-bad">{notice}</p>}
         </div>
         <div className="flex items-center gap-2 border-t border-line px-5 py-3">
-          <span className="flex-1 text-ink-2" data-testid="countdown">{left ? `No answer: saving that in ${left}s. Click anything to stop the timer.` : ''}</span>
+          <span className="flex-1 text-ink-2" data-testid="countdown">{left ? `${noAnswer?.name}: saving that in ${left}s. Click anything to stop the timer.` : ''}</span>
           <button className="btn" onClick={() => dialer.send({ type: 'CANCEL_OUTCOME' })}>Cancel</button>
           <button className="btn-primary" disabled={saving} onClick={save}>Save &amp; continue</button>
         </div>

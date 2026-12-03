@@ -1,0 +1,129 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry } from '@npd/shared';
+import { clients } from '../src/db/schema';
+import { testServer } from './helpers';
+
+const { t, call, user } = testServer();
+type Who = { id: string; cookie: string };
+let admin: Who;
+let ann: Who;
+let campaignId = '';
+let list: Outcome[] = [];
+const outcomeId = (name: string) => list.find((o) => o.name === name)!.id;
+const hourUtc = new Date().getUTCHours();
+const zoneAt = (hour: number) => {
+  const ahead = (hour - hourUtc + 24) % 24;
+  const offset = ahead <= 12 ? ahead : ahead - 24;
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+};
+const noon = zoneAt(12);
+
+const get = async <T>(path: string, who = admin) => (await call('GET', path, { cookie: who.cookie })).json() as T;
+async function add(name: string, phone: string, timezone = noon) {
+  const { id } = (await call('POST', '/api/entries', { cookie: admin.cookie, body: { campaignId, name, phone } })).json();
+  await t.database.db.update(clients).set({ timezone }).where(eq(clients.phone, phone));
+  return id as string;
+}
+async function talk(who: Who, entryId: string, outcome: string, talkSeconds: number, extra: object = {}) {
+  const { callId } = (await call('POST', '/api/calls', { cookie: who.cookie, body: { source: 'dialer', entryId, timeZone: noon } })).json();
+  await call('PATCH', `/api/calls/${callId}`, { cookie: who.cookie, body: { talkSeconds } });
+  const res = await call('POST', `/api/calls/${callId}/outcome`, { cookie: who.cookie, body: { outcomeId: outcomeId(outcome), ...extra } });
+  expect(res.statusCode).toBe(200);
+}
+
+beforeAll(async () => {
+  admin = await user('ada@example.com', 'admin', 'Ada Admin');
+  ann = await user('ann@example.com', 'agent', 'Ann Agent');
+  list = await get('/api/outcomes');
+  campaignId = (await call('POST', '/api/campaigns', { cookie: admin.cookie, body: { name: 'Team test' } })).json().id;
+});
+
+describe('calling hours where the client lives', () => {
+  it('skips sleeping clients, says how many are left, and still says why if one is picked', async () => {
+    const asleep = await add('Asleep Already', '5553010001', zoneAt(2));
+    await add('Wide Awake', '5553010002');
+    const next = async (body: object) => (await call('POST', `/api/campaigns/${campaignId}/next`, { cookie: ann.cookie, body })).json() as NextResult;
+    const first = await next({ timeZone: noon });
+    expect(first).toMatchObject({ kind: 'client', target: { name: 'Wide Awake', timezone: noon } });
+    if (first.kind !== 'client') return;
+    expect(await next({ timeZone: noon, afterEntryId: first.target.entryId })).toEqual({ kind: 'end', resting: 1 });
+    const res = await call('POST', '/api/calls', { cookie: ann.cookie, body: { source: 'dialer', entryId: asleep, timeZone: noon } });
+    expect(res.json()).toMatchObject({ ok: false, reason: 'hours' });
+    expect(res.json().message).toMatch(/^It's [23]:\d\d AM for this client\. Calls are allowed 8 AM–9 PM their time\.$/);
+  });
+});
+
+describe('dashboard and callbacks', () => {
+  it("shows each agent's day, who is on a call, and callbacks waiting", async () => {
+    await talk(ann, await add('Pat Paid', '5553010003'), 'Payment fixed', 90);
+    await talk(ann, await add('Nora None', '5553010004'), 'No answer', 3);
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    await talk(ann, await add('Cal Back', '5553010005'), 'Callback scheduled', 40, { callbackAt: later, notes: 'After lunch' });
+    await call('POST', '/api/calls', { cookie: ann.cookie, body: { source: 'softphone', phone: '5553010003' } });
+
+    const board = await get<Dashboard>(`/api/dashboard?timeZone=${encodeURIComponent(noon)}`, ann);
+    expect(board.results).toEqual([{ userId: ann.id, day: board.today, dials: 4, answered: 2, talkSeconds: 133, saved: 1 }]);
+    expect(board.agents.find((a) => a.id === ann.id)).toMatchObject({ onCall: { name: 'Pat Paid', direction: 'out' }, callbacks: 1 });
+    expect(board.agents.find((a) => a.id === admin.id)).toMatchObject({ onCall: null, lastCallAt: null, callbacks: 0 });
+
+    expect(await get<Callback[]>('/api/callbacks', ann)).toMatchObject([
+      { name: 'Cal Back', campaign: 'Team test', at: later, by: 'Ann Agent', notes: 'After lunch', timezone: noon },
+    ]);
+  });
+});
+
+describe('Do Not Call list', () => {
+  it('takes many numbers, keeps callbacks off, and only an admin removes one', async () => {
+    const res = await call('POST', '/api/dnc', { cookie: ann.cookie, body: { phones: ['(555) 301-0005', '5553010005', '+1 555 301 0099'], reason: 'Asked by email' } });
+    expect(res.json()).toEqual({ added: 2, already: 0 });
+    expect((await call('POST', '/api/dnc', { cookie: ann.cookie, body: { phones: ['123'] } })).statusCode).toBe(400);
+    expect(await get<Callback[]>('/api/callbacks')).toEqual([]);
+    expect(await get<DncPage>('/api/dnc?q=cal')).toMatchObject({ total: 2, rows: [{ phone: '5553010005', name: 'Cal Back', reason: 'Asked by email', by: 'Ann Agent' }] });
+    expect((await get<DncPage>('/api/dnc?q=301-0099')).rows).toHaveLength(1);
+    expect((await call('DELETE', '/api/dnc/5553010005', { cookie: ann.cookie })).statusCode).toBe(403);
+  });
+
+  it('puts a removed number back in the queue', async () => {
+    const id = await add('Oops Wrong', '5553010006');
+    await talk(ann, id, 'Do not call', 30);
+    const status = async () => (await get<QueueEntry[]>(`/api/campaigns/${campaignId}/entries`)).find((e) => e.id === id);
+    expect(await status()).toMatchObject({ status: 'dnc', dnc: true });
+    expect((await call('DELETE', '/api/dnc/5553010006', { cookie: admin.cookie })).statusCode).toBe(200);
+    expect(await status()).toMatchObject({ status: 'new', tries: 0, dnc: false });
+  });
+});
+
+describe('settings', () => {
+  const patch = (path: string, body: object, who = admin) => call('PATCH', path, { cookie: who.cookie, body });
+
+  it('keeps calling hours inside the legal ones, and logs the change', async () => {
+    expect((await patch('/api/rules', { maxTries: 2 }, ann)).statusCode).toBe(403);
+    expect((await patch('/api/rules', { callingHours: { start: 7, end: 22 } })).statusCode).toBe(400);
+    expect((await patch('/api/rules', { callingHours: { start: 9, end: 20 }, maxTries: 3 })).json()).toMatchObject({ callingHours: { start: 9, end: 20 } });
+    await patch('/api/rules', { callingHours: { start: 9, end: 20 } }); // nothing new, so nothing logged
+    const log = await get<{ rows: AuditRow[] }>('/api/audit');
+    expect(log.rows[0]).toMatchObject({ by: 'Ada Admin', action: 'setting.update', target: 'callingHours', detail: { from: { start: 8, end: 21 }, to: { start: 9, end: 20 } } });
+    expect(log.rows.filter((r) => r.action === 'setting.update')).toHaveLength(1);
+    expect((await call('GET', '/api/audit', { cookie: ann.cookie })).statusCode).toBe(403);
+  });
+
+  it('adds, renames, reorders and turns off outcomes', async () => {
+    const { id } = (await call('POST', '/api/outcomes', { cookie: admin.cookie, body: { name: 'Left with spouse', kind: 'retry' } })).json();
+    expect((await call('POST', '/api/outcomes', { cookie: admin.cookie, body: { name: 'no ANSWER', kind: 'done' } })).statusCode).toBe(409);
+    const ids = [id, ...list.map((o) => o.id)];
+    await call('POST', '/api/outcomes/order', { cookie: admin.cookie, body: { ids } });
+    expect((await get<Outcome[]>('/api/outcomes', ann))[0]).toMatchObject({ name: 'Left with spouse', isFinal: false });
+    await patch(`/api/outcomes/${id}`, { active: false });
+    expect((await get<Outcome[]>('/api/outcomes', ann)).some((o) => o.id === id)).toBe(false);
+    expect((await get<Outcome[]>('/api/outcomes/all')).at(-1)).toMatchObject({ id, active: false });
+  });
+
+  it('keeps the outcomes the dialer cannot work without', async () => {
+    const none = outcomeId('No answer');
+    expect((await patch(`/api/outcomes/${none}`, { active: false })).statusCode).toBe(400);
+    expect((await patch(`/api/outcomes/${none}`, { name: 'Nobody picked up' })).statusCode).toBe(200);
+    expect((await get<Outcome[]>('/api/outcomes')).find((o) => o.autoSave)).toMatchObject({ id: none, name: 'Nobody picked up' });
+    expect((await patch(`/api/outcomes/${outcomeId('Do not call')}`, { kind: 'done' })).statusCode).toBe(400);
+  });
+});

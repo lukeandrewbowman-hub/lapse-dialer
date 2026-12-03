@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { formatPhone, productLabel, type QueueEntry, type Sort } from '@npd/shared';
+import { formatPhone, productLabel, timeIn, withinCallingHours, type QueueEntry, type Sort } from '@npd/shared';
 import { ClientDetails } from '../components/ClientDetails';
 import { useTitle } from '../layout/AppLayout';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { daysUntil, initials, mmss, shortDate, timeOrDate } from '../lib/format';
-import { campaignsQuery, entriesQuery, productNamesQuery } from '../lib/queries';
+import { campaignsQuery, entriesQuery, productNamesQuery, rulesQuery } from '../lib/queries';
 
 type Filter = 'all' | 'todo' | 'ans' | 'done';
 
@@ -169,7 +169,9 @@ export function CampaignPage() {
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('npd.sort') as Sort) || 'urgent');
   useEffect(() => localStorage.setItem('npd.sort', sort), [sort]);
   const entries = useQuery(entriesQuery(id, sort)).data;
-  const [selected, setSelected] = useState<string | null>(null);
+  const { client: asked } = useSearch({ from: '/app/campaigns/$id' });
+  const [selected, setSelected] = useState<string | null>(asked ?? null);
+  const hours = useQuery(rulesQuery).data?.callingHours;
 
   const state = useDialerState((s) => s);
   const ctx = state.context;
@@ -186,16 +188,16 @@ export function CampaignPage() {
     if (entries?.length && (!selected || !entries.some((e) => e.id === selected))) setSelected(entries[0]!.id);
   }, [entries, selected]);
   useEffect(() => {
-    if (mine && ctx.target) setSelected(ctx.target.entryId);
-  }, [mine, ctx.target]);
+    if (busy && ctx.target) setSelected(ctx.target.entryId);
+  }, [busy, ctx.target]);
   useEffect(() => {
     if (mine && ctx.notice) toast(ctx.notice);
   }, [mine, ctx.notice, toast]);
 
   const focus = useMemo(() => {
-    if (mine && ctx.target && busy) return { name: ctx.target.name, phone: ctx.target.phone };
+    if (mine && ctx.target && busy) return { name: ctx.target.name, phone: ctx.target.phone, timezone: ctx.target.timezone };
     const e = entries?.find((x) => x.id === selected);
-    return e ? { name: e.name, phone: e.phone } : null;
+    return e ? { name: e.name, phone: e.phone, timezone: e.timezone } : null;
   }, [mine, ctx.target, busy, entries, selected]);
 
   const can = {
@@ -231,6 +233,8 @@ export function CampaignPage() {
 
   if (campaigns && !campaign) return <p className="text-ink-2">That campaign no longer exists. <Link to="/" className="text-navy underline">Home</Link></p>;
 
+  const asleep = !!focus?.timezone && !!hours && !withinCallingHours(focus.timezone, new Date(), hours);
+  const picked = can.resume && selected && selected !== ctx.target?.entryId;
   const [pill, pillTone] = !mine ? ['Ready', '']
     : calling ? (phoneLive ? ['Live call', 'text-good shadow-[0_0_0_1px_#5bbd85] bg-[#f1faf4]'] : ['Dialing', 'text-[#0f56a8] shadow-[0_0_0_1px_#9cbbe6] bg-[#eef4fd]'])
     : state.matches('wrapUp') || state.matches('saving') || state.matches('ending') ? ['Wrap-up', '']
@@ -256,7 +260,11 @@ export function CampaignPage() {
             </div>
             <div className="min-w-[170px] flex-1">
               <h2 className="truncate text-[17px] font-semibold" data-testid="client-name">{focus?.name ?? 'Select a client'}</h2>
-              <div className="mt-0.5 font-mono text-ink-2">{focus ? formatPhone(focus.phone) : ' '}</div>
+              <div className="mt-0.5 font-mono text-ink-2">{focus ? formatPhone(focus.phone) : ' '}
+                {focus?.timezone && (
+                  <span className={`ml-2.5 font-sans whitespace-nowrap ${asleep ? 'text-bad' : 'text-ink-3'}`} title={asleep ? 'Outside calling hours where they live' : undefined}>{timeIn(focus.timezone, new Date())} there</span>
+                )}
+              </div>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <button className={icon} title="Back (←)" aria-label="Back" disabled={!can.move} onClick={() => send({ type: 'BACK' })}>‹</button>
@@ -266,7 +274,10 @@ export function CampaignPage() {
               {can.pause ? (
                 <button className={`${big} bg-white text-bad shadow-[inset_0_0_0_1.5px_var(--color-bad)] hover:bg-[#fdf3f3]`} onClick={() => send({ type: 'PAUSE' })}>Pause dialing</button>
               ) : state.matches('paused') && mine ? (
-                <button className={primary} disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}>Resume</button>
+                <>
+                  {picked && <button className={`${icon} w-auto px-3`} onClick={startHere}>Call selected</button>}
+                  <button className={primary} disabled={!can.resume} onClick={() => send({ type: 'RESUME' })}>Resume</button>
+                </>
               ) : (
                 <button className={primary} disabled={!can.start} onClick={startHere}>Start dialing</button>
               )}

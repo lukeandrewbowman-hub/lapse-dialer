@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate } from '@tanstack/react-router';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { hasRole } from '@npd/shared';
 import { api } from '../lib/api';
-import { campaignsQuery, statsQuery } from '../lib/queries';
+import { callbacksQuery, campaignsQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Activity } from './Activity';
 import { OutcomeSheet } from './OutcomeSheet';
 import { PhoneProvider, usePhone, usePhoneState } from './PhoneProvider';
 import { Softphone } from './Softphone';
-import { ToastProvider } from './toast';
+import { ToastProvider, useToast } from './toast';
 
 const TitleContext = createContext<(title: string) => void>(() => {});
 export function useTitle(title: string) {
@@ -59,10 +59,26 @@ function Kpis() {
   );
 }
 
+/** Callbacks due now. Says so once when one this agent promised comes due. */
+function useDueCallbacks(me: string) {
+  const toast = useToast();
+  const callbacks = useQuery(callbacksQuery).data;
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!callbacks) return;
+    const mine = callbacks.filter((c) => c.userId === me && new Date(c.at) <= new Date());
+    const fresh = known.current && mine.find((c) => !known.current!.has(c.entryId + c.at));
+    if (fresh) toast(`Callback due: ${fresh.name}`);
+    known.current = new Set(mine.map((c) => c.entryId + c.at));
+  });
+  return (callbacks ?? []).filter((c) => new Date(c.at) <= new Date());
+}
+
 function Sidebar() {
   const me = useSuspenseQuery(meQuery).data!;
   const campaigns = useQuery(campaignsQuery).data ?? [];
   const { dialerCampaign, openDrawer } = usePhone();
+  const due = useDueCallbacks(me.id);
   const client = useQueryClient();
   const navigate = useNavigate();
   async function signOut() {
@@ -81,9 +97,14 @@ function Sidebar() {
           <option value="" className="text-ink">Campaigns…</option>
           {campaigns.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id} className="text-ink">{c.name}</option>)}
         </select>
+        <Link to="/callbacks" className={nav} activeProps={active}>Callbacks
+          {due.length > 0 && <span className="ml-auto rounded-full bg-[#f0a63a] px-2 font-mono text-[11.5px] font-semibold text-ink" title="Callbacks due now">{due.length}</span>}
+        </Link>
+        <Link to="/dashboard" className={nav} activeProps={active}>Team</Link>
+        <Link to="/do-not-call" className={nav} activeProps={active}>Do Not Call</Link>
         {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}>Manage campaigns</Link>}
         {hasRole(me.role, 'manager') && <Link to="/import" className={nav} activeProps={active}>Import a file</Link>}
-        {hasRole(me.role, 'admin') && <Link to="/settings" className={nav} activeProps={active}>Users</Link>}
+        {hasRole(me.role, 'admin') && <Link to="/settings" className={nav} activeProps={active}>Settings</Link>}
       </nav>
       <nav className="mt-auto flex flex-col gap-1">
         <button className={`${nav} cursor-pointer`} onClick={() => openDrawer()}>CTM phone</button>

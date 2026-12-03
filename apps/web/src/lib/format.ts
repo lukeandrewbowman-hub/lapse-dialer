@@ -40,3 +40,5 @@ export const shortDate = (date: string) => {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 };
+
+export const shortDay = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
