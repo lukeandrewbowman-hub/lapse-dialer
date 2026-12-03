@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { ClientDetails } from '../components/ClientDetails';
+import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { initials } from '../lib/format';
@@ -27,6 +28,7 @@ export function ClientPage() {
           <div className="mt-0.5 font-mono text-ink-2">{formatPhone(phone)}</div>
         </div>
         {campaign && <Link to="/campaigns/$id" params={{ id: campaign.id }} className="btn">Back to {campaign.name}</Link>}
+        {!file?.dnc && <ScheduleCallback client={{ name: (tld?.state === 'found' && tld.client.name) || file?.client?.name || '', phone }} />}
         <button className="btn-primary" disabled={!ready || file?.dnc} title={file?.dnc ? 'On the Do Not Call list' : undefined} onClick={() => callNumber(phone)}>Call</button>
       </div>
       <ClientDetails key={phone} phone={phone} />

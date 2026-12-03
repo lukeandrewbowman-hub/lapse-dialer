@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { formatPhone, hourLabel, OUTCOME_KINDS, outcomeKind, type AuditRow, type Outcome, type OutcomeKind, type Settings, type User } from '@npd/shared';
+import { formatPhone, hourLabel, OUTCOME_COLORS, OUTCOME_KINDS, outcomeKind, type AuditRow, type Outcome, type OutcomeKind, type Settings, type User } from '@npd/shared';
 import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
@@ -31,7 +31,7 @@ export function SettingsPage() {
 }
 
 const kinds = Object.entries(OUTCOME_KINDS) as [OutcomeKind, { label: string }][];
-const columns = 'grid grid-cols-[76px_minmax(0,1.2fr)_minmax(0,1fr)_96px] items-center gap-3 px-4';
+const columns = 'grid grid-cols-[76px_minmax(0,1.2fr)_minmax(0,1fr)_130px_96px] items-center gap-3 px-4';
 
 function OutcomesTab() {
   const client = useQueryClient();
@@ -64,7 +64,7 @@ function OutcomesTab() {
         <button className="btn-primary">Add</button>
       </form>
       <div className="card overflow-hidden bg-white">
-        <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}><span>Order</span><span>Name</span><span>What it means</span><span /></div>
+        <div className={`${columns} h-9 border-b border-line text-[11.5px] text-ink-3`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span /></div>
         {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
         {list.data?.map((o, i) => (
           <div key={o.id} data-testid="outcome-row" className={`${columns} h-12 border-b border-line last:border-0 ${o.active ? '' : 'opacity-60'}`}>
@@ -79,6 +79,10 @@ function OutcomesTab() {
                 else if (name !== o.name) edit(o.id, { name });
               }} />
             {select({ 'aria-label': `What ${o.name} means`, value: outcomeKind(o), disabled: o.autoSave, onChange: (e: { target: { value: string } }) => edit(o.id, { kind: e.target.value }) })}
+            <select className="field" aria-label={`Color of ${o.name}`} value={o.color ?? ''} onChange={(e) => edit(o.id, { color: e.target.value || null })}>
+              <option value="">None</option>
+              {Object.entries(OUTCOME_COLORS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+            </select>
             {o.autoSave
               ? <span className="text-[12px] text-ink-3" title="Saved by itself when the agent doesn't pick an outcome">Automatic</span>
               : <button className="btn" onClick={() => edit(o.id, { active: !o.active })}>{o.active ? 'Turn off' : 'Turn on'}</button>}
@@ -178,6 +182,7 @@ function describe({ action, target, detail }: AuditRow): string {
       const kind = d.kind as { to: OutcomeKind } | undefined;
       if (name) return `Renamed outcome ${name.from} to ${name.to}`;
       if (kind) return `Outcome ${who} now means "${OUTCOME_KINDS[kind.to].label}"`;
+      if (d.color !== undefined) return `Changed the color of outcome ${who}`;
       return `Turned ${d.active ? 'on' : 'off'} outcome ${who}`;
     }
     default: return `${action} ${target ?? ''}`;

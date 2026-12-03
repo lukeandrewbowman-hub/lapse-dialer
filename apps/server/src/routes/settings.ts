@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  newOutcomeSchema, OUTCOME_KINDS, outcomeEditSchema, outcomeKind, outcomeOrderSchema, settingsSchema,
+  kindColor, newOutcomeSchema, OUTCOME_KINDS, outcomeEditSchema, outcomeKind, outcomeOrderSchema, settingsSchema,
   type AuditRow, type Outcome, type OutcomeKind, type Settings,
 } from '@npd/shared';
 import type { Db } from '../db';
@@ -53,7 +53,7 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
     const { name, kind } = newOutcomeSchema.parse(req.body);
     await nameTaken(name);
     const [row] = await db.insert(outcomes)
-      .values({ name, ...rulesOf(kind), sortOrder: sql`(select coalesce(max(sort_order), 0) + 1 from outcomes)` }).returning();
+      .values({ name, ...rulesOf(kind), color: kindColor(kind), sortOrder: sql`(select coalesce(max(sort_order), 0) + 1 from outcomes)` }).returning();
     await audit(user.id, 'outcome.create', 'outcome', row!.id, { name });
     reply.status(201);
     return { id: row!.id };
@@ -62,7 +62,7 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
   app.patch('/api/outcomes/:id', async (req) => {
     const user = await requireUser(req, 'admin');
     const { id } = params.parse(req.params);
-    const { kind, name, active } = outcomeEditSchema.parse(req.body);
+    const { kind, name, active, color } = outcomeEditSchema.parse(req.body);
     const [row] = await db.select().from(outcomes).where(eq(outcomes.id, id));
     if (!row) throw new HttpError(404, 'No such outcome.');
     const was = outcomeKind(row);
@@ -73,13 +73,14 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
       if (!others) throw new HttpError(400, 'Agents need one outcome that adds to the Do Not Call list.');
     }
     if (name) await nameTaken(name, id);
-    const set = { ...(name && { name }), ...(active !== undefined && { active }), ...(kind && kind !== was && rulesOf(kind)) };
+    const set = { ...(name && { name }), ...(active !== undefined && { active }), ...(color !== undefined && { color }), ...(kind && kind !== was && rulesOf(kind)) };
     if (!Object.keys(set).length) return { ok: true };
     await db.update(outcomes).set(set).where(eq(outcomes.id, id));
     await audit(user.id, 'outcome.update', 'outcome', id, {
       ...(name && name !== row.name && { name: { from: row.name, to: name } }),
       ...(kind && kind !== was && { kind: { from: was, to: kind } }),
       ...(active !== undefined && { active }),
+      ...(color !== undefined && { color }),
     });
     return { ok: true };
   });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OUTCOMES } from '@npd/shared';
@@ -20,6 +21,16 @@ describe('logins and roles', () => {
   it('seeds outcomes once, even when set up twice', async () => {
     await setupDatabase(t.database.db);
     expect(await t.database.db.$count(outcomes)).toBe(DEFAULT_OUTCOMES.length);
+  });
+
+  it('gives a team already dialing the new outcomes and colors', async () => {
+    const { db } = t.database;
+    await db.execute(sql`delete from outcomes where name in ('Already paid', 'Payment scheduled', 'Cancelled policy', 'Switched carriers', 'Not in service', 'Deceased')`);
+    await db.execute(sql`update outcomes set color = null`);
+    const steps = readFileSync(new URL('../src/db/migrations/0005_callbacks_and_outcomes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
+    for (const step of steps.slice(4)) await db.execute(sql.raw(step));
+    const rows = await db.select().from(outcomes).orderBy(outcomes.sortOrder);
+    expect(rows).toMatchObject([...DEFAULT_OUTCOMES]);
   });
 
   it('lets the first admin set a password and sign in', async () => {

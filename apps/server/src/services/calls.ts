@@ -155,7 +155,7 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
       .innerJoin(campaigns, eq(campaigns.id, entries.campaignId)).where(eq(entries.id, call.entryId)).for('update', { of: entries });
     if (!row) return { action: 'next', movedTo: outcome.movesTo } as const;
     const result = applyOutcome(outcome, row.entry.tries, row.maxTries);
-    await tx.update(entries).set({ status: result.status, tries: result.tries, callbackAt, outcomeId: outcome.id, outcomeAt: now }).where(eq(entries.id, row.entry.id));
+    await tx.update(entries).set({ status: result.status, tries: result.tries, callbackAt, callbackBy: callbackAt && userId, callbackNote: callbackAt && (input.notes || null), outcomeId: outcome.id, outcomeAt: now }).where(eq(entries.id, row.entry.id));
     if (result.action === 'next') await release(tx, row.entry.id, userId);
     return { action: result.action, movedTo: outcome.movesTo };
   });

@@ -1,3 +1,6 @@
+export const OUTCOME_COLORS = { green: 'Bright green', light: 'Light green', yellow: 'Yellow', red: 'Red', gray: 'Gray' } as const;
+export type OutcomeColor = keyof typeof OUTCOME_COLORS;
+
 export interface OutcomeDefault {
   name: string;
   isFinal: boolean;
@@ -6,6 +9,7 @@ export interface OutcomeDefault {
   needsCallbackTime: boolean;
   /** Saved by itself when the agent doesn't answer the question. Exactly one outcome has this. */
   autoSave: boolean;
+  color: OutcomeColor | null;
 }
 
 const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault => ({
@@ -15,17 +19,24 @@ const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault 
   movesTo: null,
   needsCallbackTime: false,
   autoSave: false,
+  color: null,
   ...o,
 });
 
 /** Seeded into the outcomes table; an admin can edit them afterward. Order is display order. */
 export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
-  outcome('Payment fixed', { movesTo: 'converted' }),
-  outcome('Will pay'),
-  outcome('Callback scheduled', { needsCallbackTime: true }),
-  outcome('Not interested'),
-  outcome('Wrong number'),
-  outcome('Do not call', { movesTo: 'dnc' }),
+  outcome('Payment fixed', { movesTo: 'converted', color: 'green' }),
+  outcome('Already paid', { color: 'green' }),
+  outcome('Payment scheduled', { color: 'light' }),
+  outcome('Will pay', { color: 'light' }),
+  outcome('Callback scheduled', { needsCallbackTime: true, color: 'yellow' }),
+  outcome('Not interested', { color: 'red' }),
+  outcome('Cancelled policy', { color: 'red' }),
+  outcome('Switched carriers', { color: 'red' }),
+  outcome('Do not call', { movesTo: 'dnc', color: 'red' }),
+  outcome('Not in service', { countsAsAnswered: false, color: 'gray' }),
+  outcome('Wrong number', { color: 'gray' }),
+  outcome('Deceased', { color: 'gray' }),
   outcome('Left voicemail', { isFinal: false, countsAsAnswered: false }),
   outcome('No answer', { isFinal: false, countsAsAnswered: false, autoSave: true }),
   outcome('Other'),
@@ -66,3 +77,6 @@ export function outcomeKind(o: Pick<OutcomeDefault, 'isFinal' | 'movesTo' | 'nee
   if (o.movesTo) return o.movesTo === 'dnc' ? 'dnc' : 'saved';
   return o.isFinal ? 'done' : 'retry';
 }
+
+/** A new outcome's color, until an admin picks another. */
+export const kindColor = (kind: OutcomeKind): OutcomeColor | null => ({ saved: 'green', callback: 'yellow', dnc: 'red', done: null, retry: null } as const)[kind];

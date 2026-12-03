@@ -2,6 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { formatPhone, timeIn, type Callback } from '@npd/shared';
+import { ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { ago } from '../lib/format';
 import { callbacksQuery } from '../lib/queries';
@@ -35,6 +36,7 @@ export function CallbacksPage() {
           ))}
         </div>
         <span className="text-ink-2">The dialer calls these first once they are due.</span>
+        <div className="ml-auto"><ScheduleCallback /></div>
       </div>
       {query.error && <p className="text-bad">{query.error.message}</p>}
       {query.data && !all.length && <p className="text-ink-2">No callbacks waiting.</p>}

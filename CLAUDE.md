@@ -25,6 +25,7 @@ and record an outcome.
   See `README.md` for commands. `legacy/index.html` is a snapshot of the live page; the live copy is the root `index.html`.
 - Aetna's policySummary: monthly price = yearly premium / 12 (its modal premium is quarterly). `entry_policies.paid_to` is set when the lapse date is
   only our estimate; then show "past due", never "Lapsed". Client page: show only buttons that do something now; keep it uncluttered (Luke, Dec 3).
+- Callbacks can be scheduled without a call (`services/callbacks.ts`); people in no list go in a campaign named "Callbacks", made when first needed.
 - The old dialer probably has the same transfer and Resume bugs. Don't change it unless Luke asks.
 - **Nothing is copied from Google Sheets**, the Do Not Call list included (Luke's decision). Don't build an import script.
 - Phase 3 choices: the dialer skips clients outside calling hours where they live, and admins can only shorten the legal
@@ -113,7 +114,7 @@ and record an outcome.
 - A client is claimed for 20 minutes by the agent dialing them.
 - New app (Luke, Dec 3): ask for an outcome only when someone answered or on the last try; otherwise count the try and redial after 3 seconds.
   Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
-- Outcomes: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
+- New app's outcomes and their colors: `DEFAULT_OUTCOMES` (admins can edit both). Old dialer: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
   Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.
 
 ## Testing approach
