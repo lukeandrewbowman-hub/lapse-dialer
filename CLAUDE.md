@@ -87,6 +87,8 @@ and record an outcome.
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).
   `PhoneProvider` sets the chosen status again up to 3 times, then tries another away status. Not yet confirmed on the real phone.
+- CTM also reports Offline by itself while dialing (its profile refresh, a missed call, a second session, the station check). Only a status the agent picked
+  (`kept` in `PhoneProvider`) pauses the dialer; three dials in a row that never connect while offline pause it too.
 - Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.

@@ -66,6 +66,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState<{ open: boolean; why: string }>({ open: false, why: '' });
   const openDrawer = useCallback((why = '') => setDrawer({ open: true, why }), []);
   const [checking, setChecking] = useState(true);
+  const checkingRef = useRef(checking);
+  checkingRef.current = checking;
   const navigate = useNavigate();
   const [outcomeFor, setOutcomeFor] = useState<Listed | null>(null);
   const [callerId, setCallerId] = useState(() => localStorage.getItem('npd.callerId') ?? '');
@@ -126,12 +128,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   // Phone events drive the dialer: a call ending, an inbound ring, the agent stepping away.
   const otherCall = useRef<Promise<string | null> | null>(null);
   const tookCall = useRef(false);
+  const deadDials = useRef(0);
   useEffect(() => {
     let previous = phone.getSnapshot();
     const sub = phone.subscribe((snap) => {
       const was = previous;
       previous = snap;
       if (snap.value === was.value && snap.context.status === was.context.status) return;
+      if (snap.matches('live')) deadDials.current = 0;
       if (snap.matches('ringing') && !was.matches('ringing')) {
         tookCall.current = false;
         dialer.send({ type: 'INBOUND' });
@@ -148,6 +152,13 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       }
       if (snap.matches('ready') && (was.matches('dialing') || was.matches('live') || was.matches('ringing') || was.matches('answering'))) {
         const talkSeconds = snap.context.lastTalkSeconds;
+        // A phone that really is offline would use up every client's tries.
+        const d = dialer.getSnapshot();
+        if (was.matches('dialing') && d.matches('calling') && d.context.running && /offline|not.?ready/i.test(snap.context.status) && ++deadDials.current >= 3) {
+          deadDials.current = 0;
+          dialer.send({ type: 'PAUSE' });
+          toast("CTM's phone is offline and calls aren't connecting. Close any other CTM phone, then reload this page.");
+        }
         dialer.send({ type: 'CALL_ENDED', talkSeconds });
         void otherCall.current?.then((id) => id && api(`/calls/${id}`, { method: 'PATCH', body: { talkSeconds } })).catch(() => {}).finally(refresh);
         // The dialer asks after its own calls. Any other long one is worth an outcome too.
@@ -160,8 +171,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         otherCall.current = null;
         refresh();
       }
-      // Only the agent's own choice, or a phone that can't dial. CTM also sets statuses such as Busy by itself.
-      const stepped = isAway(snap.context.status) && (!!kept.current.status || /offline|not.?ready/i.test(snap.context.status));
+      // Only the agent's own choice. CTM also reports Busy or Offline by itself, even in the middle of dialing.
+      const stepped = isAway(snap.context.status) && !!kept.current.status;
       const { running, interrupted } = dialer.getSnapshot().context;
       if (snap.context.status !== was.context.status && stepped && (running || interrupted)) {
         dialer.send({ type: 'PAUSE' });
@@ -264,12 +275,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       const adapter = new CtmPhone(element.current as HTMLElement & Record<string, unknown>);
       stop = adapter.listen((event) => {
         // When the agent is Away or Offline, signing the phone in again would flip them back online.
-        if (event.type === 'CTM.TOKEN_NEEDED' && !kept.current.status && !isAway(phone.getSnapshot().context.status)) adapter.signIn();
+        const dialing = dialerRef.current.getSnapshot().context.running;
+        if (event.type === 'CTM.TOKEN_NEEDED' && !kept.current.status && (dialing || !isAway(phone.getSnapshot().context.status))) adapter.signIn();
         if (event.type === 'CTM.STATUS') {
           if (isOnline(event.status) && undoOnline()) return;
-          // Picked in CTM's own panel: keep that too.
+          // Picked in CTM's own panel: keep that too. The station check and calls change the status by themselves.
           const wasOnline = isOnline(phone.getSnapshot().context.status);
-          if (drawerOpen.current && isAway(event.status) && (wasOnline || kept.current.status)) kept.current = { status: event.status, at: Date.now(), tries: kept.current.tries, waiting: false };
+          const picked = drawerOpen.current && !checkingRef.current && phone.getSnapshot().matches('ready');
+          if (picked && isAway(event.status) && (wasOnline || kept.current.status)) kept.current = { status: event.status, at: Date.now(), tries: kept.current.tries, waiting: false };
         }
         if (event.type === 'CTM.CHECK' && event.needed) askForCheck();
         if (event.type === 'CTM.READY' || (event.type === 'CTM.CHECK' && !event.needed)) {

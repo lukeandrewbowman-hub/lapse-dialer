@@ -43,6 +43,9 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await emit(page, 'ctm:stationCheck', { mode: 'on' });
   await expect(page.getByText('Press the blue button to start the phone')).toBeInViewport();
   await expect(check).toBeInViewport({ ratio: 1 });
+  await emit(page, 'ctm:status', { status: 'offline' }); // the check does this itself, so it isn't the agent's choice
+  await emit(page, 'ctm:status', { status: 'online' });
+  await expect(page.getByTestId('phone-status')).toContainText('online');
   await emit(page, 'ctm:stationCheck', { mode: 'off' });
   await expect(check).not.toBeInViewport();
 
@@ -53,6 +56,12 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('dialer-state')).toHaveText('Dialing');
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010002']);
   await emit(page, 'ctm:connecting', { to: '+15552010002' });
+  // CTM can report an agent offline by itself: the call and the dialer carry on.
+  await emit(page, 'ctm:status', { status: 'offline' });
+  await expect(page.getByTestId('phone-status')).toContainText('offline');
+  await expect(page.getByTestId('dialer-state')).toHaveText('Dialing');
+  expect(await ctmCalls(page)).not.toContainEqual(['hangup']);
+  await emit(page, 'ctm:status', { status: 'online' });
   await emit(page, 'ctm:start');
   await expect(page.getByTestId('dialer-state')).toHaveText('Live call');
   await expect(page.getByTestId('call-state')).toContainText('Connected');
