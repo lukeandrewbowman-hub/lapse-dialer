@@ -14,12 +14,14 @@ import { ctmRoutes } from './routes/ctm';
 import { dialingRoutes } from './routes/dialing';
 import { importRoutes } from './routes/imports';
 import { createCtm, type Ctm } from './services/ctm';
+import { createTranscriber, type Transcribe } from './services/listener';
 import { createMatcher, type Matcher } from './services/matcher';
 import { createTld, type Tld } from './services/tld';
 import { authRoutes } from './routes/auth';
 import { settingsRoutes } from './routes/settings';
 import { teamRoutes } from './routes/team';
 import { userRoutes } from './routes/users';
+import { voicemailRoutes } from './routes/voicemail';
 
 interface Options {
   db: Db;
@@ -30,10 +32,12 @@ interface Options {
   tld?: Tld | null;
   matcher?: Matcher | null;
   jobs?: Jobs;
+  transcribe?: Transcribe | null;
 }
 
 export async function buildApp({
   db, env, webRoot, logger = false, jobs = noJobs, ctm = createCtm(env), tld = createTld(env), matcher = createMatcher(env),
+  transcribe = createTranscriber(env),
 }: Options) {
   const app = Fastify({
     logger: logger && {
@@ -82,6 +86,7 @@ export async function buildApp({
   teamRoutes(app, db, requireUser);
   settingsRoutes(app, db, requireUser);
   ctmRoutes(app, requireUser, ctm);
+  voicemailRoutes(app, requireUser, transcribe);
 
   const serveWeb = webRoot !== undefined && existsSync(webRoot);
   if (serveWeb) await app.register(fastifyStatic, { root: webRoot });

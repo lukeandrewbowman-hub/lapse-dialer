@@ -7,7 +7,7 @@ import { endCall, hearOutcome, syncTalkTime } from '../src/services/calls';
 import type { Ctm } from '../src/services/ctm';
 import { testServer } from './helpers';
 
-const { t, call, user } = testServer();
+const { t, env, call, user } = testServer({ transcribe: async (sound) => `${sound.type} ${await sound.text()}` });
 let manager: { id: string; cookie: string };
 let ann: { id: string; cookie: string };
 let bob: { id: string; cookie: string };
@@ -204,6 +204,31 @@ describe('talk time from CTM', () => {
     expect((await queue()).find((e) => e.id === entry!.id)!.status).toBe('answered');
     const [client] = await t.database.db.select().from(clients).where(eq(clients.phone, '5552010002'));
     expect(client).toBeTruthy();
+  });
+});
+
+describe('voicemail', () => {
+  it('turns the sound of a call into text, for signed-in agents', async () => {
+    const hear = (cookie: string) => t.server.app.inject({
+      method: 'POST', url: '/api/voicemail', payload: Buffer.from('leave a message'), headers: { origin: env.APP_URL, 'content-type': 'audio/webm', cookie },
+    });
+    expect((await hear(ann.cookie)).json()).toEqual({ said: 'audio/webm leave a message' });
+    expect((await hear('')).statusCode).toBe(401);
+    expect((await call('GET', '/api/voicemail', { cookie: ann.cookie })).json()).toEqual({ on: true });
+  });
+
+  it('counts as a try nobody answered, however long the greeting was', async () => {
+    const id = await addClient('Gus Greeting', '5552010060');
+    const { callId } = await dial(ann, id);
+    const ended = await call('PATCH', `/api/calls/${callId}`, { cookie: ann.cookie, body: { talkSeconds: 24, voicemail: true } });
+    expect(ended.json()).toMatchObject({ answered: false, lastTry: false });
+    const fake: Ctm = {
+      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+      findTalkTime: async () => ({ ctmCallId: 'ctm-vm', talkSeconds: 24 }), recording: async () => null,
+    };
+    await syncTalkTime(t.database.db, fake, callId);
+    expect((await queue()).find((e) => e.id === id)).toMatchObject({ status: 'in_progress', outcome: null });
+    expect(await dial(ann, id)).toMatchObject({ ok: true, tryNo: 2 });
   });
 });
 

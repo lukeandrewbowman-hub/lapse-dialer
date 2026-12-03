@@ -28,6 +28,8 @@ export interface DialerContext {
   interrupted: boolean;
   pending: 'redial' | 'next' | null;
   markedAnswered: boolean;
+  /** This call reached a voicemail, and the dialer hung up. */
+  voicemail: boolean;
   wrap: (EndCallResult & { measured: number }) | null;
   message: string;
   notice: string;
@@ -43,6 +45,7 @@ export type DialerEvent =
   | { type: 'BACK' }
   | { type: 'REDIAL' }
   | { type: 'MARK_ANSWERED' }
+  | { type: 'VOICEMAIL' }
   | { type: 'CALL_ENDED'; talkSeconds: number }
   | { type: 'INBOUND' }
   | { type: 'SAVE'; outcome: SavedOutcome }
@@ -52,15 +55,18 @@ export type DialerEvent =
 
 const blank: DialerContext = {
   target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, interrupted: false, pending: null,
-  markedAnswered: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '', resting: 0,
+  markedAnswered: false, voicemail: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '', resting: 0,
 };
+
+/** Voicemails are hung up on until the last try, when the agent can leave a message. */
+export const canScreen = (c: DialerContext) => c.running && !c.markedAnswered && !!c.target && c.target.tryNo < c.maxTries;
 
 export const dialerMachine = setup({
   types: { context: {} as DialerContext, events: {} as DialerEvent },
   actors: {
     take: fromPromise<NextResult, Pick>(async () => ({ kind: 'end', resting: 0 })),
     startCall: fromPromise<StartCallResult, Target>(async () => ({ ok: false, reason: 'hours', message: '' })),
-    endCall: fromPromise<EndCallResult, { callId: string; talkSeconds: number; movedOn: boolean; ask?: boolean }>(async () => ({ answered: false, lastTry: false, talkSeconds: 0, auto: false })),
+    endCall: fromPromise<EndCallResult, { callId: string; talkSeconds: number; movedOn: boolean; ask?: boolean; voicemail?: boolean }>(async () => ({ answered: false, lastTry: false, talkSeconds: 0, auto: false })),
     saveOutcome: fromPromise<OutcomeResult, { callId: string; outcome: SavedOutcome }>(async () => ({ action: 'next', movedTo: null })),
     release: fromPromise<void, string>(async () => {}),
   },
@@ -144,7 +150,7 @@ export const dialerMachine = setup({
       ],
     },
     placing: {
-      entry: ['carryOn', assign({ markedAnswered: false, wrap: null, callId: null, message: '' })],
+      entry: ['carryOn', assign({ markedAnswered: false, voicemail: false, wrap: null, callId: null, message: '' })],
       invoke: {
         src: 'startCall',
         input: ({ context }) => context.target!,
@@ -183,6 +189,7 @@ export const dialerMachine = setup({
         PAUSE: { actions: [assign({ running: false, message: 'Paused: finish this call; nothing new will be dialed.' }), 'cancelDial'] },
         RESUME: { actions: assign({ running: true, message: 'Resumed: continues when this call ends.' }) },
         MARK_ANSWERED: { actions: assign({ markedAnswered: true }) },
+        VOICEMAIL: { guard: ({ context }) => canScreen(context), actions: [assign({ voicemail: true }), 'hangup'] },
         CALL_ENDED: { target: 'ending' },
         // Moving on mid-call hangs up; the call is still saved.
         NEXT: { target: 'movingOn', actions: ['toNext', 'hangup'] },
@@ -206,7 +213,7 @@ export const dialerMachine = setup({
       entry: assign({ message: '' }),
       invoke: {
         src: 'endCall',
-        input: ({ context, event }) => ({ callId: context.callId!, talkSeconds: (event as { talkSeconds: number }).talkSeconds, movedOn: false, ask: context.markedAnswered }),
+        input: ({ context, event }) => ({ callId: context.callId!, talkSeconds: (event as { talkSeconds: number }).talkSeconds, movedOn: false, ask: context.markedAnswered, voicemail: context.voicemail }),
         onDone: [
           // The recording decides the outcome, so there is nothing to wait for.
           {
@@ -231,7 +238,7 @@ export const dialerMachine = setup({
     },
     redialing: {
       // Nobody answered and tries are left, so there is nothing to ask. The wait is for an agent whose short call was a real one.
-      entry: assign({ message: 'No answer, calling again. Someone picked up? Press Answered.' }),
+      entry: assign({ message: ({ context }) => `${context.voicemail ? 'Voicemail' : 'No answer'}, calling again. Someone picked up? Press Answered.` }),
       always: { guard: 'stopped', target: 'releasing', actions: assign({ message: 'Paused. Press Resume to continue.' }) },
       on: {
         MARK_ANSWERED: { target: 'wrapUp', actions: assign({ markedAnswered: true, pending: null, message: '' }) },

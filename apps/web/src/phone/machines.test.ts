@@ -112,20 +112,21 @@ const target = (n: number): Target => ({ entryId: `e${n}`, name: `Client ${n}`, 
 function dialer(queue: NextResult[], o: { action?: 'next' | 'redial'; tries?: number; auto?: boolean } = {}) {
   const dialed: string[] = [];
   const cancelled: string[] = [];
+  let hangups = 0;
   const picks: unknown[] = [];
   const saved: unknown[] = [];
   const machine = dialerMachine.provide({
     actors: {
       take: fromPromise(async ({ input }) => (picks.push(input), queue.shift() ?? { kind: 'end', resting: 0 })),
-      startCall: fromPromise(async ({ input }) => ({ ok: true as const, callId: `call-${input.entryId}`, tryNo: input.tryNo, maxTries: 3 })),
-      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: dialed.length >= (o.tries ?? 3), talkSeconds: input.talkSeconds, auto: !!o.auto && !input.ask })),
+      startCall: fromPromise(async ({ input }) => ({ ok: true as const, callId: `call-${input.entryId}`, tryNo: dialed.length + 1, maxTries: 3 })),
+      endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20 && !input.voicemail, lastTry: dialed.length >= (o.tries ?? 3), talkSeconds: input.talkSeconds, auto: !!o.auto && !input.ask })),
       saveOutcome: fromPromise(async ({ input }) => (saved.push(input), { action: o.action ?? 'next', movedTo: null })),
       release: fromPromise(async () => {}),
     },
-    actions: { dial: (_, params) => void dialed.push(params.number), cancelDial: () => void cancelled.push(dialed.at(-1)!) },
+    actions: { dial: (_, params) => void dialed.push(params.number), cancelDial: () => void cancelled.push(dialed.at(-1)!), hangup: () => void hangups++ },
     delays: { gap: 0, redial: 20 },
   });
-  return { actor: createActor(machine).start(), dialed, cancelled, picks, saved };
+  return { actor: createActor(machine).start(), dialed, cancelled, picks, saved, hangups: () => hangups };
 }
 const client = (n: number): NextResult => ({ kind: 'client', target: target(n) });
 
@@ -167,6 +168,22 @@ describe('dialer machine', () => {
     actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
     await waitFor(actor, (s) => s.matches('wrapUp'));
     expect(saved).toEqual([]);
+  });
+
+  it('hangs up on voicemail and calls again, but not on the last try', async () => {
+    const { actor, dialed, hangups } = dialer([client(1)]);
+    actor.send({ type: 'START' });
+    for (const dials of [1, 2]) {
+      await waitFor(actor, (s) => s.matches('calling') && dialed.length === dials);
+      actor.send({ type: 'VOICEMAIL' });
+      expect(hangups()).toBe(dials);
+      actor.send({ type: 'CALL_ENDED', talkSeconds: 22 });
+    }
+    await waitFor(actor, (s) => s.matches('calling') && dialed.length === 3);
+    actor.send({ type: 'VOICEMAIL' });
+    expect(hangups()).toBe(2);
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 22 });
+    await waitFor(actor, (s) => s.matches('wrapUp'));
   });
 
   it('lets the agent say a short call was answered', async () => {

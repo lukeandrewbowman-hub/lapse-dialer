@@ -6,6 +6,7 @@ import { myTimeZone, startOfToday } from './format';
 export const campaignsQuery = queryOptions({ queryKey: ['campaigns'], queryFn: () => api<Campaign[]>('/campaigns'), refetchInterval: 30_000 });
 export const foldersQuery = queryOptions({ queryKey: ['folders'], queryFn: () => api<Folder[]>('/folders') });
 export const outcomesQuery = queryOptions({ queryKey: ['outcomes'], queryFn: () => api<Outcome[]>('/outcomes'), staleTime: 5 * 60_000 });
+export const voicemailQuery = queryOptions({ queryKey: ['voicemail'], queryFn: () => api<{ on: boolean }>('/voicemail'), staleTime: Infinity });
 export const rulesQuery = queryOptions({
   queryKey: ['rules'],
   queryFn: () => api<Settings>('/rules'),

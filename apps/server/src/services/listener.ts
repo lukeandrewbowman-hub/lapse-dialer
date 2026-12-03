@@ -8,25 +8,34 @@ export interface Listener {
   outcome(recording: Blob, choices: string[]): Promise<number>;
 }
 
-const answer = z.object({ choice: z.number() });
+/** Turns sound into text. */
+export type Transcribe = (sound: Blob) => Promise<string>;
 
-/** Null until both the Deepgram and the Claude key are set. */
-export function createListener(env: Env): Listener | null {
-  const { DEEPGRAM_API_KEY: key, ANTHROPIC_API_KEY: apiKey } = env;
-  if (!key || !apiKey) return null;
-  const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
-
-  async function transcribe(recording: Blob) {
+/** Null until the Deepgram key is set. */
+export function createTranscriber({ DEEPGRAM_API_KEY: key }: Env): Transcribe | null {
+  if (!key) return null;
+  return async (sound) => {
     const response = await fetch('https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&mip_opt_out=true', {
       method: 'POST',
-      headers: { authorization: `Token ${key}`, 'content-type': recording.type || 'audio/mpeg' },
-      body: recording,
+      headers: { authorization: `Token ${key}`, 'content-type': sound.type || 'audio/mpeg' },
+      body: sound,
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error(`Deepgram answered ${response.status}`);
     const data = (await response.json()) as { results?: { channels?: { alternatives?: { transcript?: string }[] }[] } };
     return (data.results?.channels ?? []).map((c) => c.alternatives?.[0]?.transcript ?? '').join('\n').trim();
-  }
+  };
+}
+
+const answer = z.object({ choice: z.number() });
+
+/** Null until both the Deepgram and the Claude key are set. */
+export function createListener(env: Env): Listener | null {
+  const transcribe = createTranscriber(env);
+  const apiKey = env.ANTHROPIC_API_KEY;
+  if (!transcribe || !apiKey) return null;
+  const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
+
 
   return {
     async outcome(recording, choices) {
