@@ -57,6 +57,12 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(page.getByText(/[AP]M there/).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/callback-open.png' });
 
+  // Results from every campaign, per agent.
+  await page.getByRole('link', { name: 'Tracking' }).click();
+  await page.getByRole('button', { name: 'Bea Boss, Payment fixed: 1' }).click();
+  await expect(page.getByTestId('tracked-client')).toContainText('Zoe Later');
+  await page.screenshot({ path: 'test-results/tracking.png' });
+
   await page.getByRole('link', { name: 'Do Not Call' }).click();
   await page.getByLabel('Phone numbers').fill('(555) 777-0011\n555.777.0012');
   await page.getByLabel('Reason').fill('Asked in writing');
@@ -72,7 +78,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByRole('tab', { name: 'Outcomes' }).click();
   await page.getByLabel('New outcome').fill('Moved away');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByTestId('outcome-row')).toHaveCount(16);
+  await expect(page.getByTestId('outcome-row')).toHaveCount(18);
   await page.screenshot({ path: 'test-results/outcomes.png' });
   await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);

@@ -36,7 +36,7 @@ export function SettingsPage() {
 }
 
 const kinds = Object.entries(OUTCOME_KINDS) as [OutcomeKind, { label: string }][];
-const columns = 'grid grid-cols-[76px_minmax(0,1.2fr)_minmax(0,1fr)_130px_96px] items-center gap-3 px-4';
+const columns = 'grid grid-cols-[76px_minmax(0,1.2fr)_minmax(0,1fr)_130px_44px_96px] items-center gap-3 px-4';
 
 function OutcomesTab() {
   const client = useQueryClient();
@@ -69,7 +69,7 @@ function OutcomesTab() {
         <button className="btn-primary">Add</button>
       </form>
       <div className="card overflow-hidden bg-white">
-        <div className={`${columns} table-head`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span /></div>
+        <div className={`${columns} table-head`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span title="Counted on the Tracking page">Track</span><span /></div>
         {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
         {list.data?.map((o, i) => (
           <div key={o.id} data-testid="outcome-row" className={`${columns} h-12 border-b border-line last:border-0 ${o.active ? '' : 'opacity-60'}`}>
@@ -88,6 +88,7 @@ function OutcomesTab() {
               <option value="">None</option>
               {Object.entries(OUTCOME_COLORS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
             </select>
+            <span className="text-center">{o.isFinal && <input type="checkbox" className="size-4 cursor-pointer accent-navy" aria-label={`Track ${o.name}`} checked={o.tracked} onChange={(e) => edit(o.id, { tracked: e.target.checked })} />}</span>
             {o.autoSave
               ? <span className="text-[12px] text-ink-3" title="Saved by itself when the agent doesn't pick an outcome">Automatic</span>
               : <button className="btn" onClick={() => edit(o.id, { active: !o.active })}>{o.active ? 'Turn off' : 'Turn on'}</button>}
@@ -188,6 +189,7 @@ function describe({ action, target, detail }: AuditRow): string {
       if (name) return `Renamed outcome ${name.from} to ${name.to}`;
       if (kind) return `Outcome ${who} now means "${OUTCOME_KINDS[kind.to].label}"`;
       if (d.color !== undefined) return `Changed the color of outcome ${who}`;
+      if (d.tracked !== undefined) return `${d.tracked ? 'Started' : 'Stopped'} tracking outcome ${who}`;
       return `Turned ${d.active ? 'on' : 'off'} outcome ${who}`;
     }
     default: return `${action} ${target ?? ''}`;

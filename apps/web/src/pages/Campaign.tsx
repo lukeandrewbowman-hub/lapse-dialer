@@ -160,6 +160,9 @@ function useTimer(running: boolean) {
   return since ? Math.floor((Date.now() - since) / 1000) : 0;
 }
 
+/** The client last open in each campaign, to come back to. */
+const lastOpen = new Map<string, string>();
+
 export function CampaignPage() {
   const { id } = useParams({ from: '/app/campaigns/$id' });
   const { useCampaign, hearCalls, dialer, dialerCampaign, setOutcomeFor } = usePhone();
@@ -190,8 +193,10 @@ export function CampaignPage() {
   const elapsed = useTimer(calling && phoneLive);
 
   useEffect(() => {
-    if (entries?.length && (!selected || !entries.some((e) => e.id === selected))) setSelected(entries[0]!.id);
-  }, [entries, selected]);
+    if (!entries?.length) return;
+    if (selected && entries.some((e) => e.id === selected)) lastOpen.set(id, selected);
+    else setSelected((entries.find((e) => e.id === lastOpen.get(id)) ?? entries[0]!).id);
+  }, [entries, selected, id]);
   useEffect(() => {
     if (busy && ctx.target) setSelected(ctx.target.entryId);
   }, [busy, ctx.target]);

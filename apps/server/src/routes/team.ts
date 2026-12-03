@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, type Callback, type Dashboard, type DncPage } from '@npd/shared';
+import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomes, users } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomeLog, outcomes, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
 import { scheduleCallback } from '../services/callbacks';
 import { fullName } from '../services/queue';
@@ -53,6 +53,27 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
           callbacks: due.filter((c) => c.userId === p.id).length,
         };
       }),
+    };
+  });
+
+  app.get('/api/tracker', async (req): Promise<Tracker> => {
+    await requireUser(req);
+    const { since, until } = trackerQuery.parse(req.query);
+    const [tracked, people, rows] = await Promise.all([
+      db.select({ id: outcomes.id, name: outcomes.name, color: outcomes.color }).from(outcomes).where(eq(outcomes.tracked, true)).orderBy(asc(outcomes.sortOrder)),
+      db.select({ id: users.id, name: users.name, active: users.active }).from(users).orderBy(asc(users.name)),
+      db.select({ log: outcomeLog, firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone, campaign: campaigns.name })
+        .from(outcomeLog).innerJoin(clients, eq(clients.id, outcomeLog.clientId)).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
+        .leftJoin(campaigns, eq(campaigns.id, outcomeLog.campaignId))
+        .where(and(eq(outcomes.tracked, true), gte(outcomeLog.at, new Date(since)), until ? lt(outcomeLog.at, new Date(until)) : undefined))
+        .orderBy(desc(outcomeLog.at)),
+    ]);
+    return {
+      outcomes: tracked,
+      agents: people.filter((p) => p.active || rows.some((r) => r.log.userId === p.id)).map(({ id, name }) => ({ id, name })),
+      rows: rows.map((r) => ({
+        id: r.log.id, at: r.log.at.toISOString(), userId: r.log.userId, outcomeId: r.log.outcomeId, client: fullName(r), phone: r.phone, campaign: r.campaign,
+      })),
     };
   });
 

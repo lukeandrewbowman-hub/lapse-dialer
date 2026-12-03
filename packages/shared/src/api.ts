@@ -120,7 +120,7 @@ export const settingsSchema = z.object({
 const kind = z.enum(Object.keys(OUTCOME_KINDS) as [OutcomeKind, ...OutcomeKind[]]);
 export const newOutcomeSchema = z.object({ name: z.string().trim().min(1).max(40), kind });
 const color = z.enum(Object.keys(OUTCOME_COLORS) as [OutcomeColor, ...OutcomeColor[]]).nullable();
-export const outcomeEditSchema = newOutcomeSchema.extend({ active: z.boolean(), color }).partial().strict();
+export const outcomeEditSchema = newOutcomeSchema.extend({ active: z.boolean(), color, tracked: z.boolean() }).partial().strict();
 export const outcomeOrderSchema = z.object({ ids: z.array(id).min(1).max(100) });
 
 export const addDncSchema = z.object({
@@ -128,6 +128,14 @@ export const addDncSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 });
 export const dashboardQuery = z.object({ timeZone });
+export const trackerQuery = z.object({ since: z.iso.datetime({ offset: true }), until: z.iso.datetime({ offset: true }).optional() });
+
+/** Everyone's tracked outcomes, from every campaign and from calls outside them. Newest first. */
+export interface Tracker {
+  outcomes: Pick<Outcome, 'id' | 'name' | 'color'>[];
+  agents: { id: string; name: string }[];
+  rows: { id: string; at: string; userId: string; outcomeId: string; client: string; phone: string; campaign: string | null }[];
+}
 
 /** Today's day is `today`; each agent and day with calls has one result. */
 export interface Dashboard {
@@ -238,6 +246,7 @@ export interface Outcome {
   autoSave: boolean;
   color: OutcomeColor | null;
   active: boolean;
+  tracked: boolean;
 }
 
 export interface Folder {

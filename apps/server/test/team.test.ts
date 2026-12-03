@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry } from '@npd/shared';
+import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry, Tracker } from '@npd/shared';
 import { clients } from '../src/db/schema';
 import { testServer } from './helpers';
 
@@ -70,6 +70,26 @@ describe('dashboard and callbacks', () => {
     expect(await get<Callback[]>('/api/callbacks', ann)).toMatchObject([
       { name: 'Cal Back', campaign: 'Team test', at: later, by: 'Ann Agent', notes: 'After lunch', timezone: noon },
     ]);
+  });
+});
+
+describe('tracking', () => {
+  it("counts each agent's results, also without a call, and a correction only once", async () => {
+    const paid = await add('Sky Scheduled', '5553010040');
+    await talk(ann, paid, 'Payment scheduled', 60);
+    const set = (id: string, name: string) => call('POST', `/api/entries/${id}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId(name) } });
+    await set(paid, 'Payment fixed');
+    await set(await add('Ria Renewed', '5553010041'), 'Renewal');
+    await call('POST', '/api/clients/5553010042/outcome', { cookie: admin.cookie, body: { outcomeId: outcomeId('Marketplace transfer'), name: 'Max Market' } });
+    const since = (ms: number) => `/api/tracker?since=${encodeURIComponent(new Date(Date.now() - ms).toISOString())}`;
+    const board = await get<Tracker>(since(3_600_000), ann);
+    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Payment scheduled', 'Renewal', 'Marketplace transfer']);
+    const said = board.rows.map((r) => [r.client, board.outcomes.find((o) => o.id === r.outcomeId)!.name, board.agents.find((a) => a.id === r.userId)!.name, r.campaign]);
+    expect(said).toEqual([
+      ['Max Market', 'Marketplace transfer', 'Ada Admin', null], ['Ria Renewed', 'Renewal', 'Ann Agent', 'Team test'],
+      ['Sky Scheduled', 'Payment fixed', 'Ann Agent', 'Team test'], ['Pat Paid', 'Payment fixed', 'Ann Agent', 'Team test'],
+    ]);
+    expect((await get<Tracker>(since(-3_600_000))).rows).toEqual([]);
   });
 });
 

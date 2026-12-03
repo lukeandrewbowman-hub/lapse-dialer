@@ -9,7 +9,7 @@ import { callbacksQuery, campaignsQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Activity } from './Activity';
 import { OutcomeSheet } from './OutcomeSheet';
-import { PhoneProvider, usePhone, usePhoneState } from './PhoneProvider';
+import { PhoneProvider, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
 import { Softphone } from './Softphone';
 import { ToastProvider, useToast } from './toast';
 
@@ -51,6 +51,23 @@ function PhoneProblem() {
       {state === 'denied' ? 'Phone login refused' : !slow ? 'Phone starting…' : micBlocked ? 'Allow the microphone, then reload' : 'Phone did not start'}
     </div>
   );
+}
+
+/** On any other page while dialing or talking: back to the campaign, or to the client on the phone. */
+function BackToWork() {
+  const { dialerCampaign } = usePhone();
+  const { id, phone } = useParams({ strict: false });
+  const campaign = useQuery(campaignsQuery).data?.find((c) => c.id === dialerCampaign);
+  const started = useDialerState((s) => !s.matches('idle') && !s.matches('finished'));
+  const dialerCall = useDialerState((s) => s.matches('calling') || s.matches('movingOn'));
+  const talkingTo = usePhoneState((s) => (s.matches('dialing') || s.matches('answering') || s.matches('live') ? s.context.number : ''));
+  const look = 'btn max-w-[260px] min-w-0 shrink-0';
+  if (talkingTo && !dialerCall) {
+    return phone === talkingTo ? null : <Link to="/clients/$phone" params={{ phone: talkingTo }} className={look}><Icon name="back" className="size-4" />Back to your call</Link>;
+  }
+  // A client's page already has this link as its title.
+  if (!started || !campaign || id === campaign.id || phone) return null;
+  return <Link to="/campaigns/$id" params={{ id: campaign.id }} className={look}><Icon name="back" className="size-4" /><span className="truncate">Back to {campaign.name}</span></Link>;
 }
 
 function Kpis() {
@@ -113,6 +130,7 @@ function Sidebar() {
           {due.length > 0 && <span className="ml-auto rounded-full bg-[#3b6cc4] px-2 font-mono text-[12px] font-semibold text-white" title="Callbacks due now">{due.length}</span>}
         </Link>
         <Link to="/dashboard" className={nav} activeProps={active}><Icon name="people" />Team</Link>
+        <Link to="/tracking" className={nav} activeProps={active}><Icon name="check" />Tracking</Link>
         <Link to="/do-not-call" className={nav} activeProps={active}><Icon name="block" />Do Not Call</Link>
         {rule}
         {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}><Icon name="chart" />Manage campaigns</Link>}
@@ -148,6 +166,7 @@ export function AppLayout() {
                 {back === undefined ? <h1 className="truncate text-[19px] font-semibold tracking-[-0.015em]">{title}</h1>
                   : back ? <Link to="/campaigns/$id" params={{ id: back }} className={backLink}><Icon name="back" className="size-5" /><span className="truncate">{title}</span></Link>
                   : <Link to="/" className={backLink}><Icon name="back" className="size-5" />{title}</Link>}
+                <BackToWork />
                 <Kpis />
                 <PhoneProblem />
               </header>

@@ -5,7 +5,7 @@ import {
   type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type clientOutcomeSchema, type outcomeSchema, type startCallSchema, type StartCallResult,
 } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomeLog, outcomes } from '../db/schema';
 import { HttpError } from '../http';
 import { scheduleCallback } from './callbacks';
 import type { Ctm } from './ctm';
@@ -213,6 +213,15 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
   return db.transaction(async (tx) => {
     if (call.id) await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || call.notes }).where(eq(calls.id, call.id));
     if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
+    if (call.clientId) {
+      // Changing an outcome within a day corrects it; later, it is a new result.
+      await tx.delete(outcomeLog).where(and(
+        eq(outcomeLog.userId, userId), eq(outcomeLog.clientId, call.clientId), gt(outcomeLog.at, new Date(now.getTime() - 864e5)),
+        call.id ? eq(outcomeLog.callId, call.id) : isNull(outcomeLog.callId),
+      ));
+      const [place] = call.entryId ? await tx.select({ campaignId: entries.campaignId }).from(entries).where(eq(entries.id, call.entryId)) : [];
+      if (outcome.isFinal) await tx.insert(outcomeLog).values({ userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId, at: now });
+    }
     const number = call.direction === 'in' ? call.fromNumber : call.toNumber;
     if (outcome.movesTo === 'dnc' && number) {
       await tx.insert(doNotCall).values({ phone: number, reason: outcome.name, addedBy: userId }).onConflictDoNothing();

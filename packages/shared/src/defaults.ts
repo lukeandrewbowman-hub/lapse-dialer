@@ -10,6 +10,8 @@ export interface OutcomeDefault {
   /** Saved by itself when the agent doesn't answer the question. Exactly one outcome has this. */
   autoSave: boolean;
   color: OutcomeColor | null;
+  /** Counted for each agent on the Tracking page. */
+  tracked: boolean;
 }
 
 const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault => ({
@@ -20,14 +22,15 @@ const outcome = (name: string, o: Partial<OutcomeDefault> = {}): OutcomeDefault 
   needsCallbackTime: false,
   autoSave: false,
   color: null,
+  tracked: false,
   ...o,
 });
 
 /** Seeded into the outcomes table; an admin can edit them afterward. Order is display order. */
 export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
-  outcome('Payment fixed', { movesTo: 'converted', color: 'green' }),
+  outcome('Payment fixed', { movesTo: 'converted', color: 'green', tracked: true }),
   outcome('Already paid', { color: 'green' }),
-  outcome('Payment scheduled', { color: 'light' }),
+  outcome('Payment scheduled', { color: 'light', tracked: true }),
   outcome('Will pay', { color: 'light' }),
   outcome('Callback scheduled', { needsCallbackTime: true, color: 'yellow' }),
   outcome('Not interested', { color: 'red' }),
@@ -40,6 +43,8 @@ export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
   outcome('Left voicemail', { isFinal: false, countsAsAnswered: false }),
   outcome('No answer', { isFinal: false, countsAsAnswered: false, autoSave: true }),
   outcome('Other'),
+  outcome('Renewal', { movesTo: 'converted', color: 'green', tracked: true }),
+  outcome('Marketplace transfer', { color: 'green', tracked: true }),
 ];
 
 /** With automatic outcomes on, the agent is only asked after calls at least this long. */

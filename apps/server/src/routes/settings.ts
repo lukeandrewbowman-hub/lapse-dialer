@@ -62,7 +62,7 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
   app.patch('/api/outcomes/:id', async (req) => {
     const user = await requireUser(req, 'admin');
     const { id } = params.parse(req.params);
-    const { kind, name, active, color } = outcomeEditSchema.parse(req.body);
+    const { kind, name, active, color, tracked } = outcomeEditSchema.parse(req.body);
     const [row] = await db.select().from(outcomes).where(eq(outcomes.id, id));
     if (!row) throw new HttpError(404, 'No such outcome.');
     const was = outcomeKind(row);
@@ -73,7 +73,7 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
       if (!others) throw new HttpError(400, 'Agents need one outcome that adds to the Do Not Call list.');
     }
     if (name) await nameTaken(name, id);
-    const set = { ...(name && { name }), ...(active !== undefined && { active }), ...(color !== undefined && { color }), ...(kind && kind !== was && rulesOf(kind)) };
+    const set = { ...(name && { name }), ...(active !== undefined && { active }), ...(color !== undefined && { color }), ...(tracked !== undefined && { tracked }), ...(kind && kind !== was && rulesOf(kind)) };
     if (!Object.keys(set).length) return { ok: true };
     await db.update(outcomes).set(set).where(eq(outcomes.id, id));
     await audit(user.id, 'outcome.update', 'outcome', id, {
@@ -81,6 +81,7 @@ export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
       ...(kind && kind !== was && { kind: { from: was, to: kind } }),
       ...(active !== undefined && { active }),
       ...(color !== undefined && { color }),
+      ...(tracked !== undefined && { tracked }),
     });
     return { ok: true };
   });

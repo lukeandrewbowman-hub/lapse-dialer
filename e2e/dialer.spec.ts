@@ -188,5 +188,9 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect.poll(() => ctmCalls(page)).toContainEqual(['hangup']);
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010003']);
   await expect(page.getByTestId('client-name')).toHaveText('Ana Lopez');
+  // Any other page has a button back to where they were.
+  await page.getByRole('link', { name: 'Callbacks' }).click();
+  await page.getByRole('link', { name: 'Back to Aetna December' }).click();
+  await expect(page.getByTestId('client-name')).toHaveText('Ana Lopez');
   await page.screenshot({ path: 'test-results/dialer.png' });
 });

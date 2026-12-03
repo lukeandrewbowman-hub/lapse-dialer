@@ -14,6 +14,7 @@ import { ImportPage } from './pages/Import';
 import { ManageCampaigns } from './pages/ManageCampaigns';
 import { SettingsPage } from './pages/Settings';
 import { TeamPage } from './pages/Team';
+import { TrackingPage } from './pages/Tracking';
 import { Login } from './routes/login';
 import { Reset } from './routes/reset';
 import './styles.css';
@@ -43,6 +44,7 @@ const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage, validateSearch: (s: Record<string, unknown>): { client?: string } => (typeof s.client === 'string' ? { client: s.client } : {}) }),
     createRoute({ getParentRoute: () => app, path: '/clients/$phone', component: ClientPage }),
     createRoute({ getParentRoute: () => app, path: '/dashboard', component: TeamPage }),
+    createRoute({ getParentRoute: () => app, path: '/tracking', component: TrackingPage }),
     createRoute({ getParentRoute: () => app, path: '/callbacks', component: CallbacksPage }),
     createRoute({ getParentRoute: () => app, path: '/do-not-call', component: DoNotCallPage }),
     createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),
