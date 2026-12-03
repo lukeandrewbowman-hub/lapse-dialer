@@ -111,6 +111,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   // Moves on to the next client by itself.
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15552010001']);
   await page.getByTitle('Mark answered (A)').click();
+  await page.getByRole('button', { name: 'Pause dialing' }).click();
   await emit(page, 'ctm:failed');
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();

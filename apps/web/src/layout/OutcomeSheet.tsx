@@ -156,7 +156,7 @@ export function OutcomeSheet() {
         </div>
         <div className="flex items-center gap-2 border-t border-line px-5 py-3">
           <span className="flex-1 text-ink-2" data-testid="countdown">{left ? `${noAnswer?.name}: saving that in ${left}s. Click anything to stop the timer.` : ''}</span>
-          <button className="btn" onClick={cancel}>Cancel</button>
+          <button className="btn" onClick={cancel}>{!listed && dialed.running ? 'Skip' : 'Cancel'}</button>
           <button className="btn-primary" disabled={saving} onClick={save}>{listed ? 'Save' : 'Save & continue'}</button>
         </div>
       </div>

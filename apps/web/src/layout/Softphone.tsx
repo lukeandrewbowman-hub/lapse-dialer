@@ -5,7 +5,7 @@ import { formatPhone, normalizePhone } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
 import { Title } from '../components/Title';
 import { initials, mmss } from '../lib/format';
-import { clientQuery, directoryQuery, statsQuery } from '../lib/queries';
+import { clientQuery, directoryQuery, statsQuery, tldQuery } from '../lib/queries';
 import { isAway, type ParkedCall } from '../phone/ctm';
 import { useToast } from './toast';
 import { dialerBusy, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
@@ -204,9 +204,11 @@ function OnCall() {
   const [resuming, setResuming] = useState(false);
   const [parking, setParking] = useState(false);
   const live = state === 'live';
-  const known = useQuery(clientQuery(target ? '' : c.number)).data?.client?.name;
+  const file = useQuery(clientQuery(target ? '' : c.number)).data;
+  const tld = useQuery(tldQuery(target ? '' : c.number)).data;
+  const known = (tld?.state === 'found' && tld.client.name) || file?.client?.name;
   const agents = useQuery(directoryQuery).data?.agents ?? [];
-  const name = target?.name ?? known ?? (c.number ? formatPhone(c.number) : 'Unknown caller');
+  const name = target?.name ?? (known || (c.number ? formatPhone(c.number) : 'Unknown caller'));
   const shown = target ? formatPhone(target.phone) : known ? formatPhone(c.number) : '';
   const run = (ok: boolean | undefined, why: string) => ok || openDrawer(why);
   async function hold() {

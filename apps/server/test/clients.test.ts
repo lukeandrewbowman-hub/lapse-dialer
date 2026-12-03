@@ -11,6 +11,7 @@ const tld = {
   people: async (_firstName: string, lastName: string) => (lastName === 'Smith' ? peopleIn([smith(2, 'Mary A'), smith(3, 'John Q'), smith(4, 'John', 'TX'), smith(5, 'William')]) : []),
   lookup: async (phone: string) => {
     lookups.push(phone);
+    if (phone === '5552010009') return { leads: [{ first_name: 'Tess', last_name: 'Only', phone }], policies: [], notes: [] };
     if (phone !== '5552010001') return { leads: [], policies: [], notes: [] };
     return {
       leads: [{ lead_id: 9, first_name: 'Rosa', last_name: 'Diaz / FE', phone, state: 'FL', zip: '32501', date_modified: '2026-11-01' }, { lead_id: 4, phone, email: 'rosa@example.com' }],
@@ -108,6 +109,10 @@ describe('client files', () => {
     expect(await t.database.db.select().from(auditLog).where(eq(auditLog.action, 'note.reveal'))).toMatchObject([{ userId: agent.id, detail: { phone: '5552010001' } }]);
     expect(lookups).toEqual(['5552010001']);
     expect(await get('/api/clients/5550000000/tld')).toEqual({ state: 'missing' });
+    // Someone only TLD knows: their name and earlier calls show up once they are looked up.
+    const { callId } = (await call('POST', '/api/calls', { cookie: agent.cookie, body: { source: 'softphone', phone: '5552010009' } })).json();
+    await get('/api/clients/5552010009/tld');
+    expect(await get('/api/clients/5552010009')).toMatchObject({ client: { name: 'Tess Only' }, calls: [{ id: callId }] });
   });
 
   it('keeps notes on a caller we had no file for, and hides numbers in them too', async () => {

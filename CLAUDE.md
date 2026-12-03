@@ -119,6 +119,8 @@ and record an outcome.
 - A client is claimed for 20 minutes by the agent dialing them.
 - New app (Luke, Dec 3): ask for an outcome only when someone answered or on the last try; otherwise count the try and redial after 3 seconds.
   Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
+- Only Pause, going Away, an error or the end of the list stops the dialer (Luke, Dec 3). Next, Back, Hang up and Skip (the outcome box) keep it going, and it
+  continues by itself 5 seconds after an incoming call ends (`interrupted`).
 - Automatic outcomes (Luke, Dec 3), on once `DEEPGRAM_API_KEY` is set: after calls under 2 minutes the dialer moves on without asking; `hearOutcome` sends CTM's
   recording to Deepgram, and Haiku picks the outcome. Unclear ones show "Needs outcome" in the queue. Pressing Answered during the call still asks. Untested on real recordings
   (CTM's `audio` field). Transcripts aren't stored.
