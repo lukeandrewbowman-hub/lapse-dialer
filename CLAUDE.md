@@ -1,0 +1,85 @@
+# North Point Dialer — context for Claude Code
+
+Read `docs/PLAN.md` first: it is the agreed build plan (architecture, stack, database, API, phases).
+This file holds the context and lessons that the plan doesn't.
+
+## What this is
+
+A team auto-dialer and light CRM for **lapse-save calls** at North Point Insurance Services (owner: Luke Bowman).
+Agents work lists of clients whose insurance policies are about to lapse (files exported from carrier portals),
+call them through **CallTrackingMetrics (CTM)**, see each client's file from **TLD** (Total Lead Domination CRM),
+and record an outcome.
+
+## Where things stand (Dec 2, 2026)
+
+- **Live app today:** `index.html` at the repo root, served by GitHub Pages at
+  https://lukeandrewbowman-hub.github.io/lapse-dialer/. It is in daily use: **do not break, move or delete it
+  until cutover** (Phase 4). Small fixes to it are pushed straight to `main`.
+- **Back end today:** Google Sheets + Apps Script (`legacy/LapseDialer.gs`), deployed by Luke by hand as a web app.
+  The page calls it over JSONP (`fn`, `k` shared key, `args`, `cb`); large imports use `doPost`.
+  Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
+  back-end changes to the legacy app unless necessary.
+- **Next:** build the new app per `docs/PLAN.md`, starting with Phase 0. `legacy/index.html` is a snapshot of the
+  live page for reference; the live copy is the root `index.html`.
+
+## Working with Luke
+
+- He wants results, not narration. Short replies, plain words.
+- He prefers dense, multi-column layouts that fit the screen evenly. No wasted space.
+- Design: the navy-sidebar / blue-grey canvas / white-card look (light theme only), softphone and
+  Recent activity on the right. Keep it.
+- He removed the AI notes summarizer: don't bring it back. Don't show TLD lead numbers. Hide quoted policies.
+- Keep redeploys to a minimum and tell him plainly when one is needed and why.
+
+## Hard rules
+
+- **Never write API keys, secrets or passwords into files, commits or chat.** Keys live in Render environment
+  variables (new app) or Apps Script properties set through the sheet's menu (legacy). `.env.example` holds names only.
+- Don't ask Luke to rotate keys he has chosen not to rotate.
+- TLD is **read-only**: only `GET /api/egress/*`. Never write to TLD.
+- Ask before anything destructive (deleting data, dropping tables, force-pushing).
+
+## CTM: what we learned the hard way
+
+- Call audio only works through CTM's `<ctm-phone-embed>` web component (script
+  `https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js`). CTM's REST API cannot carry audio.
+  We keep it mounted, hidden in a drawer, and drive it from our own softphone UI.
+- Methods on the element (read from CTM's script, Dec 2, 2026; only the first six are publicly documented):
+  `call(number, options)`, `hangup()`, `hold()`, `mute()`, `transfer({what, dial})`, `add({what, dial})`,
+  plus `set dialFrom(id | {id})` (caller ID), `answer(id)`, `setStatus(status)`, `get statusList`,
+  `callAgent(id)`, `setDialTo(number, {autoDial})`. Check each exists before calling; fall back to opening the panel.
+- **Unconfirmed on the live account:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent via
+  `transfer({what:'agent', dial: ctmUserId})`. Confirm with a real call before relying on them.
+- Events arrive on the element: `ctm:ready`, `ctm:status`, `ctm:requiresToken`, `ctm:incomingCall`,
+  `ctm:connecting`, `ctm:start`, `ctm:live-activity`, `ctm:end-activity`, `ctm:failed`, `ctm:access_denied`.
+  The caller's number has to be dug out of the event detail (fields vary); log details while testing.
+- When the agent is Away/Offline, **don't** re-sign the phone on `ctm:requiresToken`: it flipped them back online.
+- A call the dialer didn't place (self-call, outbound from the dial pad, inbound) must still reset the dialer's
+  state when it ends. Forgetting this caused the "stuck On a call" bug. In the rebuild this is the XState phone machine's job.
+- Phone sign-in: server posts to `{APP}/accounts/{account}/phone_access` with the agent's email, first and last name, and session_id.
+  In the new app the email must come from the logged-in session, never from the browser.
+- Texting needs CTM A2P 10DLC registration (Trust Center); until then sends fail.
+
+## TLD notes
+
+- Base `https://mkck.tldcrm.com`, headers `tld-api-id` / `tld-api-key`. Leads: `/api/egress/leads?phone=`.
+  Policies: `/api/egress/policies?lead_id=`. Policy rows lack `lead_id`, so match on `lead_first_name` / `lead_last_name`.
+- Responses come in several shapes; normalize to an array of rows (see `rowsOf_` in the legacy script).
+- Ask for columns with `columns=`; discover them from `/api/egress/{endpoint}/docs`.
+- Quoted policies (no sold date) are hidden. "Total benefit package" = sum of sold monthly premiums.
+- Hide zero-value extras and a "converted" date equal to the sold date. Product codes (e.g. AOBGFSL1) can be renamed.
+
+## Dialer rules (from the legacy app)
+
+- Up to 3 tries per client (configurable 1–5). Dials more than 15 minutes apart start a new attempt count.
+- 20+ seconds of talk = answered. Calling hours 8 am–9 pm (rebuild: in the client's time zone).
+- A client is claimed for 20 minutes by the agent dialing them.
+- Always ask for an outcome after a call; auto-save after 30 seconds. Final outcomes never redial.
+- Outcomes: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,
+  Wrong number, Do not call (→ DNC), Left voicemail, No answer, Other.
+
+## Testing approach
+
+- Mock the CTM phone: a fake `<ctm-phone-embed>` element that records calls to `call`/`transfer`/`answer` etc.
+  and lets tests dispatch `ctm:*` events. Playwright screenshots catch layout problems.
+- Test the event sequences above, especially calls that didn't come from the dialer.

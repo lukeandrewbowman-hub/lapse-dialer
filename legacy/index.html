@@ -1,0 +1,2114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lapse Dialer</title>
+<script>
+/* ---------- config: API URL + private key arrive in the link's #hash once, then live in this browser ---------- */
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('api') && h.get('k')) {
+    try { localStorage.setItem('ld_conf', JSON.stringify({ api: h.get('api'), k: h.get('k') })); } catch (e) {}
+    window.__conf = { api: h.get('api'), k: h.get('k') };
+    history.replaceState(null, '', location.pathname);
+  } else {
+    try { window.__conf = JSON.parse(localStorage.getItem('ld_conf') || 'null'); } catch (e) { window.__conf = null; }
+  }
+  try { window.__agent = JSON.parse(localStorage.getItem('ld_agent') || 'null'); } catch (e) { window.__agent = null; }
+  var th = null; try { th = localStorage.getItem('ld_theme'); } catch (e) {}
+  th = 'light';  // the North Point design is a light theme
+  document.documentElement.setAttribute('data-theme', th);
+})();
+
+/* ---------- talk to the Google Sheet (Apps Script) ---------- */
+var __seq = 0;
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1), C = window.__conf;
+  return new Promise(function (ok, no) {
+    if (!C) return no(new Error('Open the dialer from the sheet first.'));
+    var cb = '__cb' + (++__seq) + '_' + Date.now(), s = document.createElement('script');
+    var to = setTimeout(function () { clean(); no(new Error('The sheet did not answer.')); }, 45000);
+    function clean() { clearTimeout(to); try { delete window[cb]; } catch (e) { window[cb] = undefined; } s.remove(); }
+    window[cb] = function (r) { clean(); if (r && r.error) no(new Error(r.error)); else ok(r ? r.ok : undefined); };
+    s.onerror = function () { clean(); no(new Error('Could not reach the sheet.')); };
+    s.src = C.api + '?fn=' + fn + '&k=' + encodeURIComponent(C.k) + '&cb=' + cb + '&args=' + encodeURIComponent(JSON.stringify(args));
+    document.head.appendChild(s);
+  });
+}
+
+/* ---------- the CTM phone asks this page for a login at /ctm-phone-access: answer it from the sheet ---------- */
+(function () {
+  var isAccess = function (u) { return /ctm-phone-(access|refresh)/.test(String(u && u.url || u)); };
+  var note = function (t) { var el = document.getElementById('ps'); if (el) el.textContent = t; };
+  var getAccess = function () {
+    note('Logging in to CTM…');
+    if (!window.__agent || !window.__agent.email) { note('Set up your profile (⚙ Settings)'); return Promise.resolve({ status: 'error', message: 'No profile yet' }); }
+    return api('phoneAccess', window.__agent).then(function (d) {
+      window.__ctmLogin = d && d.status;
+      note(d && d.status === 'error' ? 'CTM refused the login: ' + (d.message || d.error || 'unknown') : 'Login OK, connecting…');
+      return d || { status: 'error' };
+    }, function (e) { note('Login error: ' + e.message); throw e; });
+  };
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (u, o) {
+    if (!isAccess(u)) return realFetch(u, o);
+    return getAccess().then(function (d) {
+      return new Response(JSON.stringify(d), { status: d.status === 'error' ? 400 : 200, headers: { 'Content-Type': 'application/json' } });
+    });
+  };
+  var OX = window.XMLHttpRequest;
+  class PX extends OX {
+    open(m, u) { this._ctm = isAccess(u); if (!this._ctm) return super.open.apply(this, arguments); }
+    setRequestHeader() { if (!this._ctm) return super.setRequestHeader.apply(this, arguments); }
+    send(b) {
+      if (!this._ctm) return super.send(b);
+      var x = this;
+      getAccess().then(function (d) {
+        var txt = JSON.stringify(d), def = function (k, v) { Object.defineProperty(x, k, { value: v, configurable: true }); };
+        def('readyState', 4); def('status', d.status === 'error' ? 400 : 200); def('responseText', txt);
+        def('response', x.responseType === 'json' ? d : txt);
+        ['readystatechange', 'load', 'loadend'].forEach(function (e) { x.dispatchEvent(new Event(e)); });
+      }).catch(function () { x.dispatchEvent(new Event('error')); });
+    }
+  }
+  window.XMLHttpRequest = PX;
+})();
+</script>
+<script src="https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Navy theme built from the CTM softphone color #2a344c, so the dialer and the phone read as one product. */
+:root{
+  --bg:#2a344c; --pane:#242d42; --top:#212a3e; --sheet:#2f3a55; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.06);
+  --t1:#f4f6fa; --t2:#aab1c0; --t3:#878d99; --sel:#36425f; --chip:rgba(255,255,255,.05); --chip2:rgba(255,255,255,.07); --well:rgba(0,0,0,.18);
+  --orange:#f0a43a; --red:#f2726b; --green:#008000; --live:#3fae4f; --up:#5cc46b; --btnhi:rgba(255,255,255,.06);
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --bg:#f5f6f8; --pane:#ffffff; --top:#ffffff; --sheet:#ffffff; --line:rgba(15,23,42,.10); --line2:rgba(15,23,42,.07);
+  --t1:#111827; --t2:#4b5563; --t3:#6b7280; --sel:#e8edf6; --chip:rgba(15,23,42,.04); --chip2:rgba(15,23,42,.06); --well:rgba(15,23,42,.04);
+  --orange:#b45309; --red:#c0392b; --live:#15803d; --up:#15803d; --btnhi:rgba(255,255,255,.9);
+  color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%}
+body{font-family:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;color:var(--t1);background:var(--bg);
+  -webkit-font-smoothing:antialiased;letter-spacing:-0.005em;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{background:none;border:0;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #5b8def;outline-offset:2px;border-radius:6px}
+.mono,kbd,.kpi b,.tile .tv,td{font-family:"Geist Mono",ui-monospace,monospace}
+.mono{letter-spacing:-0.02em}
+.hide{display:none!important}
+svg{display:block;flex:none}
+.app{display:grid;grid-template-rows:52px 1fr;height:100vh}
+/* subtle grain, as in the mockups */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:200;opacity:.05;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+[data-theme=light] body::after{display:none}
+
+/* ---------- top bar ---------- */
+.top{background:var(--top);display:flex;align-items:center;gap:4px;padding:0 14px 0 20px;border-bottom:1px solid var(--line);box-shadow:inset 0 -1px 0 rgba(0,0,0,.25);white-space:nowrap}
+.brand{font-weight:600;font-size:14px;letter-spacing:-0.02em;margin-right:12px;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pop{display:flex;align-items:center;height:30px;padding:0 4px 0 10px;border-radius:7px}
+.pop:hover{background:var(--chip)}
+.pop .lbl{color:var(--t2);margin-right:6px}
+.pop select{appearance:none;background:transparent;border:0;font-weight:500;padding:0 18px 0 0;max-width:220px;cursor:pointer;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23878d99' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 3px center}
+.pop select option{background:var(--pane);color:var(--t1)}
+.sep{width:1px;height:18px;background:var(--line);margin:0 8px}
+.tbtn{height:30px;padding:0 10px;display:flex;align-items:center;gap:6px;border-radius:7px;color:var(--t2);font-weight:500}
+.tbtn:hover,.icon-btn:hover{background:var(--chip);color:var(--t1)}
+.kpis{margin-left:auto;display:flex;gap:20px;align-items:baseline;margin-right:16px}
+.kpi{display:flex;align-items:baseline;gap:6px;color:var(--t2)}
+.kpi b{color:var(--t1);font-weight:500;font-size:13px;letter-spacing:-0.03em}
+.ready{display:flex;align-items:center;gap:7px;color:var(--t2);font-weight:500;margin-right:8px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.ready .dot{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none}
+.ready.ok .dot{background:#22a33a}.ready.bad .dot{background:var(--red)}.ready.bad{color:var(--red)}
+.icon-btn{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--t2)}
+.avatar{width:28px;height:28px;border-radius:50%;background:#3a4563;color:#f4f6fa;font-weight:600;font-size:11px;display:grid;place-items:center;margin-left:6px}
+@media (max-width:1380px){.kpi:nth-child(4){display:none}.brand{max-width:150px}}
+@media (max-width:1240px){.kpis{display:none}}
+
+/* ---------- layout ---------- */
+.main{display:grid;grid-template-columns:330px minmax(0,1fr) 361px;min-height:0}
+@media (max-width:1240px){.main{grid-template-columns:290px minmax(0,1fr) 330px}}
+
+/* ---------- queue ---------- */
+.queue{background:var(--pane);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(0,0,0,.2);display:flex;flex-direction:column;min-height:0}
+.qhead{padding:20px 18px 10px}
+.qtitle{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:600;letter-spacing:-0.02em}
+.qtitle .n{color:var(--t3);font-weight:500}
+.qtitle .add{margin-left:auto;color:var(--t2);font-size:12px;font-weight:500;padding:3px 8px;border-radius:6px}
+.qtitle .add:hover{background:var(--chip);color:var(--t1)}
+.search{margin-top:14px;height:32px;border-radius:8px;background:var(--chip);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--t3);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.search input{flex:1;background:transparent;border:0;outline:0;color:var(--t1)}
+.search input::placeholder{color:var(--t3)}
+.seg{margin-top:10px;display:grid;grid-template-columns:repeat(4,1fr);background:var(--well);border-radius:8px;padding:2px;height:30px}
+.seg button{display:flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:6px;color:var(--t2);font-weight:500;font-size:12px}
+.seg .on{background:#3a4563;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+[data-theme=light] .seg .on{background:#fff;color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg .c{color:var(--t3);font-weight:400;margin-left:4px;font-family:"Geist Mono";font-size:11px}
+.seg .on .c{color:rgba(255,255,255,.7)}[data-theme=light] .seg .on .c{color:var(--t3)}
+.sort{margin-top:10px;display:flex;justify-content:space-between;align-items:center;color:var(--t2);font-size:12px}
+.sort select{appearance:none;background:transparent;border:0;color:var(--t1);font-weight:500;font-size:12px;text-align:right;cursor:pointer;padding-right:12px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M1 1l3 3 3-3' fill='none' stroke='%23aab1c0' stroke-width='1.4' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right center}
+.sort select option{background:var(--pane);color:var(--t1)}
+.list{padding:2px 8px 12px;overflow-y:auto;flex:1}
+.row{padding:11px 12px 11px 22px;border-radius:9px;position:relative;cursor:pointer}
+.row+.row::before{content:"";position:absolute;left:22px;right:12px;top:0;height:1px;background:var(--line)}
+.row.sel+.row::before,.row.sel::before,.row.cur+.row::before,.row.cur::before{display:none}
+.row:hover{background:var(--chip)}
+.r1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.name{font-weight:600;letter-spacing:-0.012em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{color:var(--t2);font-size:12px;white-space:nowrap;flex:none}
+.r2{margin-top:3px;color:var(--t2);font-size:12px;display:flex;align-items:center;gap:8px}
+.r2 .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flag{position:absolute;left:9px;top:17px;width:6px;height:6px;border-radius:50%}
+.row.sel,.row.cur{background:linear-gradient(180deg,#3a4664,#344059);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.25);color:#fff}
+[data-theme=light] .row.sel,[data-theme=light] .row.cur{background:var(--sel);box-shadow:none;color:var(--t1)}
+.row.sel .st,.row.sel .r2,.row.cur .st,.row.cur .r2{color:rgba(255,255,255,.82)}
+[data-theme=light] .row.sel .st,[data-theme=light] .row.sel .r2,[data-theme=light] .row.cur .st,[data-theme=light] .row.cur .r2{color:var(--t2)}
+.orange{color:var(--orange)!important}.red{color:var(--red)!important}.grn{color:var(--live)!important}
+.muted .name,.muted .r2{color:var(--t3)}
+.lapse{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+.lapse .d{font-family:"Geist Mono";font-size:11px;color:var(--t3);min-width:22px;text-align:right}
+.lapse .m{width:34px;height:3px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.lapse .m i{position:absolute;right:0;top:0;bottom:0;border-radius:2px;background:#8b93a6}
+.lapse.warn .m i{background:var(--orange)}.lapse.warn .d{color:var(--orange)}
+.lapse.crit .m i{background:#ff2d2d}.lapse.crit .d{color:#ff6b6b}
+.row.sel .lapse .d,.row.cur .lapse .d{color:rgba(255,255,255,.8)}.row.sel .lapse .m i,.row.cur .lapse .m i{background:#fff}
+[data-theme=light] .row.sel .lapse .m i,[data-theme=light] .row.cur .lapse .m i{background:var(--t1)}
+.empty{padding:40px 16px;text-align:center;color:var(--t3)}
+
+/* ---------- call ---------- */
+.call{display:flex;flex-direction:column;padding:34px 48px 22px;min-height:0;background:radial-gradient(900px 420px at 30% -10%,rgba(255,255,255,.045),transparent 70%)}
+.status{display:flex;align-items:center;gap:8px;color:var(--t2);font-weight:500;min-height:24px}
+.pill{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:5px;font-weight:600;background:var(--chip2);color:var(--t2)}
+.pill .ring{width:9px;height:9px;border:1.5px solid currentColor;border-radius:50%}
+.pill.live{background:var(--green);color:#fff}
+.pill.dial{background:rgba(91,141,239,.16);color:#9db8f5}[data-theme=light] .pill.dial{color:#1d4ed8;background:#dbeafe}
+.pill.dial .ring{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.dial .ring{animation:none}}
+.pill.pause{background:transparent;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.attempt{display:flex;gap:3px;margin-left:4px}
+.attempt i{width:14px;height:4px;border-radius:2px;background:var(--line)}
+.attempt i.f{background:#22a33a}.attempt i.n{background:#5b8def}
+.dotsep{color:var(--t3)}
+.headrow{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-top:2px}
+h1{margin-top:14px;font-weight:600;font-size:32px;letter-spacing:-0.035em;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{margin-top:6px;color:var(--t2);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count{min-width:250px;padding:14px 16px;border-radius:12px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line2),inset 0 1px 0 rgba(255,255,255,.04);flex:none}
+.count .top2{display:flex;align-items:baseline;gap:8px}
+.count .big{font-family:"Geist Mono";font-size:30px;font-weight:500;letter-spacing:-0.04em;color:var(--orange);line-height:1}
+.count.crit .big{color:#ff6b6b}.count.gone .big{color:var(--red)}
+.count .lbl{color:var(--t2);font-size:12.5px}.count .lbl b{color:var(--t1);font-weight:500}
+.track{display:grid;gap:2px;margin-top:10px}
+.track i{height:6px;border-radius:1.5px;background:var(--line)}
+.track i.p{background:#5f6880}.track i.t{background:var(--t1)}.track i.l{background:var(--orange)}
+.track-l{display:flex;justify-content:space-between;margin-top:6px;font-family:"Geist Mono";font-size:10.5px;color:var(--t3)}
+.scroll{flex:1;overflow-y:auto;margin:0 -8px;padding:0 8px}
+.sec{margin-top:30px;font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em}
+.kv{margin-top:8px}
+.kv .it{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px solid var(--line2);font-size:13.5px}
+.kv .it:first-child{border-top:1px solid var(--line2)}
+.kv .v{color:var(--t2);text-align:right;white-space:nowrap}
+.kv .v b{color:var(--t1);font-weight:500}
+.kv.note .v{font-size:12px;color:var(--t3)}
+.kv.more .it span:first-child{color:var(--t2)}
+.idle-hint{margin-top:30px;color:var(--t3)}
+.msg{margin-top:10px;color:var(--t3);font-size:12px;min-height:16px}
+.actions{display:flex;align-items:center;gap:8px;padding-top:16px;border-top:1px solid var(--line2);margin-top:6px}
+.btn{height:34px;padding:0 14px;border-radius:8px;background:var(--chip2);color:var(--t1);font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  box-shadow:inset 0 1px 0 var(--btnhi),0 1px 2px rgba(0,0,0,.2)}
+.btn:hover:not(:disabled){background:rgba(255,255,255,.11)}[data-theme=light] .btn:hover:not(:disabled){background:rgba(15,23,42,.09)}
+.spacer{flex:1}
+kbd{font-size:10.5px;font-weight:500;min-width:18px;height:18px;padding:0 5px;border-radius:4px;display:inline-grid;place-items:center;
+  color:var(--t2);background:var(--chip2);box-shadow:inset 0 -1px 0 rgba(0,0,0,.35),inset 0 0 0 1px var(--line)}
+.btn.stop{background:transparent;color:#fff;padding:0 16px;font-weight:600;box-shadow:inset 0 0 0 1.5px #ff2d2d}
+[data-theme=light] .btn.stop{color:#b91c1c}
+.btn.stop .sq{width:8px;height:10px;border-left:3px solid #ff2d2d;border-right:3px solid #ff2d2d}
+.btn.stop kbd{color:#ffb3b3;background:rgba(255,0,0,.12)}
+.btn.start{background:var(--green);color:#fff;padding:0 16px;font-weight:600}
+.btn.start:hover:not(:disabled){background:#0a8f0a}
+.btn.start kbd{color:#fff;background:rgba(255,255,255,.16);box-shadow:none}
+
+/* ---------- phone ---------- */
+.phone{background:#2a344c;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+ctm-phone-embed{display:block;width:100%;height:100%;position:relative}
+
+/* ---------- sheets (dialogs) ---------- */
+.scrim{position:fixed;inset:0;background:rgba(12,16,28,.62);backdrop-filter:blur(2px);display:grid;place-items:center;z-index:100;padding:20px}
+.sheet{background:var(--sheet);border-radius:14px;box-shadow:0 0 0 1px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.08),0 30px 80px rgba(0,0,0,.5);color:var(--t1);
+  width:min(640px,100%);max-height:92vh;display:flex;flex-direction:column}
+.sh-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 0}
+.sh-title{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.sh-sub{margin-top:4px;color:var(--t2);font-size:13px}
+.x{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--t3);background:var(--chip);flex:none}
+.x:hover{color:var(--t1)}
+.body{padding:0 24px;overflow-y:auto}
+.lab{font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;margin:22px 0 10px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opt{height:40px;border-radius:9px;background:var(--chip);display:flex;align-items:center;gap:10px;padding:0 12px;font-weight:500;color:var(--t1);text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.opt:hover{background:var(--chip2)}
+.opt kbd{margin-left:auto}
+.opt.on{background:rgba(0,128,0,.16);box-shadow:inset 0 0 0 1.5px #008000}
+.opt.on kbd{color:#bff0c5;background:rgba(0,128,0,.35)}
+.pick{display:flex;gap:8px;flex-wrap:wrap}
+.field{height:38px;border-radius:9px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--t1)}
+.field .k{color:var(--t3)}
+.field select,.field input{appearance:none;background:transparent;border:0;outline:0;color:var(--t1);font-weight:500;cursor:pointer;padding-right:4px}
+.field select option{background:var(--sheet)}
+.chipb{height:38px;border-radius:9px;display:flex;align-items:center;padding:0 12px;color:var(--t2);background:var(--chip)}
+.chipb:hover{color:var(--t1);background:var(--chip2)}
+.ta,.inp{width:100%;border-radius:9px;background:var(--well);border:0;box-shadow:inset 0 0 0 1px var(--line);padding:10px 12px;line-height:1.5;color:var(--t1);outline:0}
+.ta{min-height:86px;resize:vertical}
+.ta:focus,.inp:focus{box-shadow:inset 0 0 0 1.5px #5b8def}
+.inp{height:38px;padding:0 12px}
+.foot{display:flex;align-items:center;gap:8px;padding:18px 24px 20px;margin-top:22px;border-top:1px solid var(--line)}
+.go{background:#008000!important;color:#fff!important;font-weight:600}
+.go:hover:not(:disabled){background:#0a8f0a!important}
+.go kbd{color:#fff;background:rgba(255,255,255,.16);box-shadow:none}
+.hint{color:var(--t3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fl{display:grid;gap:6px;font-size:12px;color:var(--t2);font-weight:500}
+.fl small{color:var(--t3);font-weight:400}
+.segs{display:flex;background:var(--well);border-radius:8px;padding:2px;height:32px}
+.segs button{flex:1;border-radius:6px;color:var(--t2);font-weight:500}
+.segs button.on{background:#3a4563;color:#fff}[data-theme=light] .segs button.on{background:#fff;color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.checks{display:flex;gap:8px}.checks label{flex:1;display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:9px;background:var(--chip);cursor:pointer;font-weight:500}
+/* dashboard */
+.wide{width:min(1180px,100%)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px var(--line);margin-top:20px}
+.tile{background:var(--sheet);padding:16px 18px}
+.tile .tl{color:var(--t2);font-size:12px}
+.tile .tv{margin-top:6px;font-weight:500;letter-spacing:-0.04em;font-size:25px}
+.tile .td{margin-top:4px;font-size:12px;color:var(--t3)}
+.tile .td.up{color:var(--up)}.tile .td.dn{color:var(--red)}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;margin-top:22px;padding-bottom:22px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-family:"Geist Mono";font-size:11px;font-weight:500;color:var(--t3);text-transform:uppercase;letter-spacing:.04em;text-align:right;padding:0 0 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:11px 0 11px 10px;border-bottom:1px solid var(--line2);color:var(--t2);font-size:12.5px;letter-spacing:-0.02em;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:first-child{font-family:"Geist";font-size:13px;color:var(--t1);font-weight:500;letter-spacing:-0.005em;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+td b{color:var(--t1);font-weight:600}
+.bar{display:inline-block;width:56px;height:4px;border-radius:2px;background:var(--line);vertical-align:middle;margin-left:10px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#008000;border-radius:2px}
+.dseg{display:flex;background:var(--well);border-radius:8px;padding:2px;height:32px}
+.dseg button{padding:0 16px;border-radius:6px;color:var(--t2);font-weight:500}
+.dseg button.on{background:#3a4563;color:#fff}[data-theme=light] .dseg button.on{background:#fff;color:var(--t1)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#111827;color:#f4f6fa;padding:10px 16px;border-radius:9px;font-size:13px;z-index:150;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 30px rgba(0,0,0,.4)}
+#toast.show{opacity:1}
+#setup{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:120;text-align:center}
+#setup h2{font-size:22px;letter-spacing:-.02em}#setup p{margin-top:8px;color:var(--t2)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin-top:18px;padding:34px 16px;border:1.5px dashed var(--line2,rgba(255,255,255,.22));border-radius:10px;color:var(--t2);cursor:pointer;text-align:center;transition:background .15s,border-color .15s}
+.drop:hover,.drop.over{background:rgba(255,255,255,.04);border-color:var(--orange);color:var(--t1)}
+.drop b{color:var(--t1);font-weight:600}.drop small{color:var(--t3)}
+.imsum{margin-top:14px;color:var(--t2);font-size:13px;line-height:1.5}.imsum b{color:var(--t1)}
+.imap{display:grid;grid-template-columns:150px 1fr 1fr;gap:6px 12px;align-items:center;max-height:310px;overflow:auto;padding-right:4px}
+.imap .k{color:var(--t2);font-size:13px}.imap .k i{font-style:normal;color:var(--orange);font-size:10px;margin-left:6px;letter-spacing:.04em}
+.imap select{height:32px;font-size:13px}.imap .s{font-family:'Geist Mono',monospace;font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialbox{display:flex;gap:10px;margin-top:8px;max-width:460px}.dialbox .inp{height:46px;font-size:18px;flex:1}.dialbox .btn{height:46px;padding:0 22px}
+body.solo .main{grid-template-columns:minmax(0,1fr) 361px}body.solo .queue,body.solo .actions{display:none}
+.hist-sum{color:var(--t2);font-size:13px;margin:2px 0 8px}.hist-sum b{color:var(--t1)}.hist-sum .w{color:var(--orange)}
+.r2 .dl{color:var(--t3)}.r2 .dl.w{color:var(--orange)}
+.tldc .it span:first-child{color:var(--t2)}.tldc a{color:var(--t1);text-decoration:none;border-bottom:1px dotted var(--t3)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:4px 0 6px}
+.pcard{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+[data-theme=light] .pcard{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.pcard .pt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}.pcard .pt b{font-size:15px;font-weight:600}.pcard .pt span{color:var(--t3);font-size:12px}
+.pcard .ps{display:grid;grid-template-columns:repeat(3,auto);gap:12px;justify-content:space-between}.pcard .ps small{display:block;color:var(--t3);font-size:11px;letter-spacing:.02em;margin-bottom:2px}.pcard .ps b{font-weight:500;font-size:13.5px}
+.pcard .px{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px;color:var(--t3);font-size:12px}.pcard .px b{color:var(--t2);font-weight:500}
+.pcard .pcode{margin-top:8px;color:var(--t3);font-family:'Geist Mono',monospace;font-size:10.5px;letter-spacing:.03em}
+.aisum{margin:4px 0 8px;padding:10px 14px 10px 30px;border-left:2px solid var(--orange);background:rgba(240,164,58,.06);border-radius:0 8px 8px 0;color:var(--t1);font-size:13.5px;line-height:1.55}.aisum li{margin:2px 0}
+.allnotes summary{cursor:pointer;color:var(--t2);font-size:12.5px;margin:6px 0;list-style:none}.allnotes summary::before{content:'▸ '}.allnotes[open] summary::before{content:'▾ '}
+.box .r b:has(a){overflow:hidden}#details>.dgrid:first-child{margin-top:8px}.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin-bottom:10px}
+.box{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 13px 11px;min-width:0}
+[data-theme=light] .box{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.box.wide{margin-bottom:10px}.box h5{margin:0 0 7px;font:600 10.5px/1 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.box .r{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:13px;border-bottom:1px solid rgba(255,255,255,.045)}.box .r:last-child{border-bottom:0}
+.box .r span{color:var(--t2);white-space:nowrap}.box .r b{font-weight:500;text-align:right;min-width:0;overflow-wrap:anywhere}.box .r b a{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;color:var(--t1);text-decoration:none;border-bottom:1px dotted var(--t3)}
+.box .cname{font-size:15px;font-weight:600;margin-bottom:4px}.box .n{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.045)}.box .n:last-child{border-bottom:0}
+.box .n p{margin:0;font-size:13px;line-height:1.45}.box .n small{color:var(--t3);font-size:11.5px}
+.box.notes{max-height:260px;overflow:auto}.muted-s{color:var(--t3);font-size:12.5px;line-height:1.5}.warn{color:var(--orange)}
+.box .aisum{margin:0;padding:2px 0 0 16px;border:0;background:none;font-size:13px;line-height:1.5}.sumbox{border-color:rgba(240,164,58,.35);background:rgba(240,164,58,.06)}
+.pt b.rn{cursor:pointer}.pt b.rn:hover{text-decoration:underline dotted;text-underline-offset:3px}.box .pcards{margin:0;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:8px}.box .pcard .ps{grid-template-columns:1fr 1fr;gap:7px 10px}.box .pcard .ps>div:nth-child(3){grid-column:1/-1}.box .pcard .ps small{white-space:nowrap}.box .pcard .ps b{font-size:12.5px}.box .pcard .pt b{font-size:14px}.box .pcard{padding:10px 12px}
+.look{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;margin-left:6px;border-radius:7px;background:rgba(255,255,255,.06);color:var(--t3);width:185px;flex-shrink:1;min-width:140px}
+.look:focus-within{background:rgba(255,255,255,.1);color:var(--t2)}.look input{background:none;border:0;outline:0;color:var(--t1);font:inherit;font-size:13px;width:100%}
+[data-theme=light] .look{background:rgba(0,0,0,.05)}
+.lkbar{display:flex;gap:8px;align-items:center;margin:2px 0 10px}.lkbar .tag{font-size:11.5px;padding:3px 8px;border-radius:20px;background:rgba(240,164,58,.14);color:var(--orange)}
+.cmbar{display:flex;align-items:center;gap:10px;margin:14px 0 8px}.cmchk{display:flex;gap:6px;align-items:center;color:var(--t2);font-size:13px}
+.cmlist{max-height:440px;overflow:auto;padding-right:4px}.cmg{margin:12px 0 4px;font:600 10.5px/1 'Geist Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.cmr{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 96px auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.cmr .inp{height:32px;font-size:13px}.cmr .ct{color:var(--t3);font-size:12px;text-align:right}.cmr .btn{height:30px;padding:0 10px;font-size:12.5px}
+.cmr.arch .inp{opacity:.55}.cmr .del{color:var(--red)}.cmr .cur{color:var(--orange);font-size:11px;margin-left:6px}
+.htiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 10px}.htile{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+.htile b{display:block;font-size:24px;font-weight:600;letter-spacing:-.01em}.htile span{color:var(--t3);font-size:12px}
+.dialbox.sm{margin:0;max-width:none}.dialbox.sm .inp{height:38px;font-size:15px}.dialbox.sm .btn{height:38px;padding:0 16px}
+.hsec{display:flex;align-items:center;gap:8px;margin:16px 0 6px}.hsec h4{margin:0;font-size:14px;font-weight:600}
+.hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
+.hcard{text-align:left;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:11px 13px;color:var(--t1);cursor:pointer;font:inherit}
+.hcard:hover{border-color:var(--orange);background:rgba(240,164,58,.06)}.hcard b{display:block;font-weight:600;font-size:13.5px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hcard span{color:var(--t3);font-size:12px}
+[data-theme=light] .htile,[data-theme=light] .hcard{background:rgba(0,0,0,.025);border-color:rgba(0,0,0,.08)}
+.htable{width:100%;border-collapse:collapse;font-size:13px;font-family:inherit}.htable th,.htable td{font-family:inherit;text-transform:none;letter-spacing:0}.htable th:not(:first-child),.htable td:not(:first-child){text-align:right}body.solo .kpis{display:none}body.solo #pstat{margin-left:auto}#brand{flex-shrink:0}@media (max-width:1480px){.kpis .kpi:nth-child(n+3){display:none}}.htable th{text-align:left;color:var(--t3);font-weight:500;font-size:11.5px;padding:4px 6px}.htable td{padding:6px;border-top:1px solid rgba(255,255,255,.05)}
+#brand{cursor:pointer}
+.box h5 .ptotal{float:right;text-transform:none;letter-spacing:0;font-family:Geist,system-ui,sans-serif;font-size:12.5px;font-weight:500;color:var(--t2)}.box h5 .ptotal b{color:var(--t1);font-weight:600;font-size:13.5px;margin-left:4px}
+/* ================= North Point redesign: navy sidebar + soft blue-grey canvas + white cards ================= */
+[data-theme=light]{
+  --bg:#e9eff6; --pane:#f7f9fc; --top:transparent; --sheet:#ffffff; --line:#e1e7ef; --line2:#e9eef5;
+  --t1:#162033; --t2:#5d6878; --t3:#8a94a3; --sel:#e7eef8; --chip:#eef2f7; --chip2:#e6ecf4; --well:#eef2f7;
+  --navy:#0d4a91; --navy2:#0a3f7e; --navyhi:#1b5ca6; --blue:#0f56a8; --green:#1f9254; --live:#1f9254; --red:#d64545; --orange:#c97a12; --up:#1f9254;
+}
+body{background:var(--navy);font-size:13px}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:none;height:100vh}
+/* sidebar */
+.side{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;display:flex;flex-direction:column;padding:22px 14px 14px;min-height:0;position:relative;overflow:hidden}
+.side::after{content:"";position:absolute;left:-60px;bottom:40px;width:300px;height:300px;border-radius:50%;border:1px solid rgba(255,255,255,.06);box-shadow:0 0 0 46px rgba(255,255,255,.02);pointer-events:none}
+.logo-row{display:flex;align-items:center;gap:10px;padding:0 8px 22px;cursor:pointer}
+.logo{display:flex;flex:none}.logo i{width:15px;height:15px;border-radius:50%;border:2px solid #fff;display:block}.logo i+i{margin-left:-6px;background:rgba(255,255,255,.35)}
+.side .brand{font-size:15px;font-weight:600;color:#fff;max-width:none;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navs{display:flex;flex-direction:column;gap:4px;position:relative;z-index:1}.navs.low{margin-top:auto;padding-top:12px}
+.nav{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:8px;color:rgba(255,255,255,.88);font-weight:500;font-size:13.5px;text-align:left;width:100%;cursor:pointer}
+.nav:hover{background:rgba(255,255,255,.08);color:#fff}.nav.on{background:rgba(255,255,255,.14);color:#fff}
+.nav svg{opacity:.95}
+.nav.camp select{appearance:none;flex:1;min-width:0;background:transparent;border:0;color:#fff;font-weight:500;font-size:13.5px;cursor:pointer;padding-right:16px;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 2px center}
+.nav.camp select option,.nav.camp select optgroup{background:#fff;color:#162033}
+.nav.camp.on{background:rgba(255,255,255,.14)}
+.side .look{margin:6px 0 0;width:auto;min-width:0;height:38px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);border-radius:8px}
+.side .look:focus-within{background:rgba(255,255,255,.14)}.side .look input{color:#fff;font-size:13px}.side .look input::placeholder{color:rgba(255,255,255,.6)}
+.me{display:flex;align-items:center;gap:10px;margin-top:10px;padding:12px 8px 2px;border-top:1px solid rgba(255,255,255,.12);color:#fff;text-align:left;position:relative;z-index:1}
+.me .avatar{width:34px;height:34px;margin:0;background:#f3c8a8;color:#5b3416;font-size:12px}
+.me .mt{flex:1;min-width:0;display:flex;flex-direction:column}.me b{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.me small{color:rgba(255,255,255,.65);font-size:11.5px}
+/* canvas */
+.canvas{background:var(--bg);border-radius:20px 0 0 20px;display:grid;grid-template-rows:64px minmax(0,1fr);min-height:0;min-width:0;margin:10px 0 10px 0}
+.top{background:transparent;border:0;box-shadow:none;padding:0 22px 0 26px;gap:10px}
+.crumbs{display:flex;align-items:center;gap:8px;color:var(--t2);font-size:14.5px;min-width:0}
+.crumbs svg{color:var(--t3)}.crumbs b{color:var(--t1);font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs span{white-space:nowrap;cursor:pointer}.crumbs span:hover{color:var(--t1)}
+.kpis{margin-left:auto}.kpi{font-size:12.5px}.kpi b{font-size:14px;font-weight:600}
+.ready{height:32px;padding:0 12px;border-radius:8px;background:#fff;box-shadow:0 0 0 1px var(--line);margin:0;font-size:12.5px;color:var(--t2)}
+.ready.ok .dot{background:var(--green)}
+.main{grid-template-columns:300px minmax(0,1fr) 330px;gap:16px;padding:0 18px 18px 22px;min-height:0}
+@media (max-width:1400px){.main{grid-template-columns:270px minmax(0,1fr) 300px;gap:12px}}
+.card{background:var(--pane);border-radius:14px;box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+/* queue */
+.queue{border:0;overflow:hidden}.queue.card{box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+.qhead{padding:16px 16px 8px;border-bottom:1px solid var(--line)}
+.qtitle{font-size:14px}.qtitle .add{color:var(--blue);font-weight:600}
+.search{background:#fff;border:1px solid var(--line);box-shadow:none;height:34px;margin-top:12px}
+.seg{background:var(--chip);height:30px}.seg .on{background:#fff!important;color:var(--t1)!important;box-shadow:0 1px 2px rgba(0,0,0,.1)!important}
+.list{padding:6px 8px 10px}
+.row{padding:10px 12px 10px 20px;border-radius:10px}.row+.row::before{left:12px;right:12px;background:var(--line2)}
+.row:hover{background:#fff}
+.row.sel,.row.cur{background:#fff!important;box-shadow:0 0 0 1px var(--line),0 1px 3px rgba(22,32,51,.06)!important}
+.row.cur{box-shadow:0 0 0 1.5px var(--blue),0 1px 3px rgba(22,32,51,.06)!important}
+.st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--t2);background:#fff;line-height:1.35}
+.st.grn{border-color:#5bbd85;color:var(--green)!important;background:#f1faf4}
+.st.red{border-color:#ec9a9a;color:var(--red)!important;background:#fdf3f3}
+.st.orange{border-color:#ecc27f;color:var(--orange)!important;background:#fdf8ee}
+.row .name{font-size:13px}
+/* client column */
+.call{padding:0;background:none;gap:14px;overflow:hidden}
+.prof{padding:18px 18px 16px;flex:none}
+.phead{display:flex;align-items:center;gap:14px}
+.pav{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:17px;color:#fff;background:linear-gradient(135deg,#2a6fc0,#0d4a91);box-shadow:0 0 0 3px #fff,0 0 0 4px var(--line)}
+.pname{flex:1;min-width:0}
+.call h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-.015em}
+.call .sub{margin-top:3px;font-size:13px}
+.pacts{display:flex;align-items:center;gap:8px;padding:0;border:0;margin:0;flex:none}
+.ib{width:36px;height:36px;border-radius:9px;background:#e7edf5;color:var(--navy);display:grid;place-items:center;font-weight:600;font-size:12.5px}
+.ib.txt{width:auto;padding:0 12px}.ib:hover:not(:disabled){background:#dbe4f0}.ib.sm{width:26px;height:26px;background:none;color:var(--t3)}
+.pbtn{height:36px;padding:0 16px;border-radius:9px;background:var(--navy);color:#fff;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap;box-shadow:0 1px 2px rgba(13,74,145,.35)}
+.pbtn:hover:not(:disabled){background:var(--navyhi)}
+.pbtn.stop{background:#fff;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.pbtn.stop .sq{width:8px;height:10px;border-left:3px solid var(--red);border-right:3px solid var(--red)}
+.strip{margin-top:16px;background:#edf1f6;border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:28px}
+.strip small{display:block;color:var(--t3);font-size:11.5px;margin-bottom:5px}
+.strip .status{min-height:24px}.strip .att{display:flex;align-items:center;gap:6px;height:24px;color:var(--t1);font-weight:500}
+.strip .msg{margin:0;min-height:24px;display:flex;align-items:center;color:var(--t1);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:#fff;color:var(--t2);box-shadow:0 0 0 1px var(--line);border-radius:20px;height:24px;font-size:12px}
+.pill.live{background:#f1faf4;color:var(--green);box-shadow:0 0 0 1px #5bbd85}
+.pill.dial{background:#eef4fd;color:var(--blue);box-shadow:0 0 0 1px #9cbbe6}
+.pill.pause{background:#fdf3f3;color:var(--red);box-shadow:0 0 0 1px #ec9a9a}
+.attempt i{background:#d6dee8}.attempt i.f{background:var(--green)}.attempt i.n{background:var(--blue)}
+#timer{color:var(--t1);font-weight:500}
+.call .scroll{margin:0;padding:0 2px 4px;flex:1}
+/* detail cards */
+.box,.pcard,.htile,.hcard{background:var(--pane)!important;border:0!important;border-radius:14px!important;box-shadow:0 0 0 1px rgba(22,32,51,.04),0 1px 2px rgba(22,32,51,.04)}
+.box{padding:14px 16px 14px}.dgrid{gap:14px;margin-bottom:14px}.box.wide{margin-bottom:14px}
+.box h5{font:600 13px/1.2 Geist,system-ui,sans-serif;text-transform:none;letter-spacing:-.005em;color:var(--t1);margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.box .r{border-bottom:1px solid var(--line2)!important;padding:6px 0}.box .n{border-bottom:1px solid var(--line2)!important}
+.box .pcard{background:#edf1f6!important;box-shadow:none;border-radius:10px!important}
+.htile{padding:14px 16px}.htile b{color:var(--t1)}.hcard:hover{box-shadow:0 0 0 1.5px var(--blue)}
+.htable td{border-top:1px solid var(--line2)!important}.cmr{border-bottom:1px solid var(--line2)!important}
+.hsec h4{font-size:14px}.btn{background:#e7edf5;color:var(--navy);box-shadow:none;font-weight:600}.btn:hover:not(:disabled){background:#dbe4f0!important}
+.btn.start,.go{background:var(--navy)!important;color:#fff!important}.btn.start:hover:not(:disabled),.go:hover:not(:disabled){background:var(--navyhi)!important}
+.opt.on{background:#eef4fd;box-shadow:inset 0 0 0 1.5px var(--blue)}.opt.on kbd{color:var(--blue);background:#dbe7f8}
+.lkbar .tag{background:#eef4fd;color:var(--blue);font-weight:600}
+.scrim{background:rgba(12,32,64,.35)}.sheet{box-shadow:0 30px 80px rgba(12,32,64,.25)}
+.idle-hint{margin:20px 4px}
+/* right rail */
+.rail{display:flex;flex-direction:column;gap:16px;min-height:0}
+.act{flex:1;min-height:150px;display:flex;flex-direction:column;overflow:hidden}
+.acth,.sph{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+.acth b,.sph b{font-weight:500;color:var(--t2);font-size:13px}
+.actl{overflow-y:auto;padding:0 12px 8px;flex:1}
+.ai{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 4px;border-bottom:1px solid var(--line2);cursor:default}
+.ai[data-n]{cursor:pointer}.ai[data-n]:hover .at{color:var(--blue)}
+.ai .ic{width:30px;height:30px;border-radius:8px;background:#e7edf5;color:var(--navy);display:grid;place-items:center}
+.ai .at{font-size:12.5px;line-height:1.4;color:var(--t1);padding-top:1px}.ai .at small{display:block;color:var(--t3)}
+.ai .aw{font-size:11px;color:var(--t3);white-space:nowrap;padding-top:2px}
+.actl .empty{padding:24px 6px}
+/* softphone */
+.sp{flex:none}
+.agst{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px var(--line);font-size:12px;font-weight:600;color:var(--t2)}
+.agst i{width:7px;height:7px;border-radius:50%;background:var(--t3)}.agst.ok i{background:var(--green)}.agst.ok{color:var(--green)}.agst.away i{background:var(--orange)}.agst.away{color:var(--orange)}
+#spbody{padding:14px 16px 16px}
+.spnum{display:flex;align-items:center;gap:6px;background:#fff;border-radius:10px;box-shadow:0 0 0 1px var(--line);height:46px;padding:0 6px 0 14px}
+.spnum input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 18px/1 "Geist Mono",monospace;letter-spacing:-.02em;color:var(--t1)}
+.spnum .del{width:32px;height:32px;border-radius:8px;color:var(--t3);display:grid;place-items:center}.spnum .del:hover{background:var(--chip);color:var(--t1)}
+.spmatch{min-height:18px;margin:6px 2px 0;color:var(--t3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.pad button{height:44px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.pad button:hover{background:#f2f6fb}.pad button:active{background:#e7edf5}
+.pad b{font:500 17px/1 "Geist Mono",monospace;color:var(--t1)}.pad small{font-size:8.5px;letter-spacing:.14em;color:var(--t3);margin-top:3px;min-height:9px}
+.spgo{margin-top:12px;width:100%;height:44px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.spgo:hover:not(:disabled){filter:brightness(1.08)}
+.spgo.end{background:var(--red)}
+.spcall{text-align:center;padding:6px 0 2px}
+.spcall .big{width:64px;height:64px;margin:4px auto 10px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:20px;background:linear-gradient(135deg,#2a6fc0,#0d4a91)}
+.spcall.ring .big{animation:ringp 1.2s infinite}@keyframes ringp{0%{box-shadow:0 0 0 0 rgba(31,146,84,.45)}100%{box-shadow:0 0 0 16px rgba(31,146,84,0)}}
+@media (prefers-reduced-motion:reduce){.spcall.ring .big{animation:none}}
+.spcall h3{font-size:16px;font-weight:600;letter-spacing:-.01em}.spcall .n{margin-top:3px;color:var(--t2);font:500 13px "Geist Mono",monospace}
+.spcall .s{margin-top:6px;font-size:12px;color:var(--t3)}.spcall .s b{color:var(--green);font-family:"Geist Mono",monospace;font-weight:500}
+.ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.ctl button{height:56px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--t2)}
+.ctl button:hover{background:#f2f6fb;color:var(--t1)}.ctl button.on{background:var(--navy);color:#fff;box-shadow:none}
+.two-b{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.two-b .spgo{margin:0}
+.xfer{margin-top:10px;display:flex;gap:6px}.xfer .inp{height:36px}.xfer .btn{height:36px}
+.spnote{margin-top:10px;font-size:11.5px;color:var(--t3);text-align:center}
+/* CTM drawer: kept loaded off-screen so its audio keeps working */
+.ctmdrawer{position:fixed;top:16px;right:16px;bottom:16px;width:380px;z-index:90;background:#2a344c;border-radius:16px;box-shadow:0 30px 80px rgba(12,32,64,.35);display:flex;flex-direction:column;overflow:hidden;
+  transform:translateX(calc(100% + 40px));transition:transform .25s ease}
+.ctmdrawer.open{transform:none}
+.cdh{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;color:#fff;background:#212a3e}.cdh b{font-weight:600}.cdh span{flex:1;color:#aab1c0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdh .x{background:rgba(255,255,255,.08);color:#fff}
+.ctmdrawer .phone{flex:1;border:0;background:#2a344c}
+/* home mode */
+body.solo .main{grid-template-columns:minmax(0,1fr) 330px}body.solo .strip{display:none}
+@media (max-width:1400px){body.solo .main{grid-template-columns:minmax(0,1fr) 300px}}
+body.solo .pav{background:linear-gradient(135deg,#f3c8a8,#e9a47a);color:#5b3416}
+
+.phead{flex-wrap:wrap;row-gap:12px}.pname{min-width:200px}.pacts{margin-left:auto}
+.spnum input::placeholder{font:400 15px Geist,system-ui,sans-serif;letter-spacing:0;color:var(--t3)}
+.ctl button:disabled{opacity:.45}
+.dgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.dgrid>.box.notes:last-child:nth-child(2){grid-column:span 2}.dgrid>.box.notes{max-height:none}
+.box .r span{flex:none}.dgrid>.box{container-type:inline-size}
+@container (max-width:250px){.box .r{flex-direction:column;gap:1px}.box .r b{text-align:left}.box .r span{font-size:11.5px;color:var(--t3)}}
+
+.spfrom{display:flex;align-items:center;gap:8px;margin-bottom:10px;height:36px;padding:0 4px 0 12px;border-radius:10px;background:#edf1f6}
+.spfrom span{color:var(--t3);font-size:11.5px;white-space:nowrap}.spfrom b{font-weight:500;font-size:12px}.spfrom .muted{color:var(--t3)}
+.spfrom select{flex:1;min-width:0;appearance:none;border:0;background:transparent;font-weight:600;color:var(--navy);font-size:12.5px;cursor:pointer;padding-right:16px;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%230d4a91' stroke-width='1.5' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 4px center}
+.xpanel{margin-top:12px;padding:10px;border-radius:12px;background:#edf1f6}
+.xh{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 8px}.xh b{font-size:12.5px}.xh span{font-size:11px;color:var(--t3)}
+.search.xs{margin:0 0 6px;height:30px}
+.tml{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.tm{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px var(--line);text-align:left}
+.tm:hover{box-shadow:0 0 0 1.5px var(--blue)}.tm:hover .tgo{background:var(--navy);color:#fff}
+.tav{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;background:linear-gradient(135deg,#2a6fc0,#0d4a91)}
+.tn{flex:1;min-width:0;display:flex;flex-direction:column}.tn b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tn small{font-size:11px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgo{font-size:11px;font-weight:600;color:var(--navy);background:#e7edf5;padding:4px 8px;border-radius:7px}
+.xpanel .xfer{margin-top:8px}
+.sp{position:relative}.stmenu{position:absolute;right:14px;top:46px;z-index:20;background:#fff;border-radius:10px;box-shadow:0 0 0 1px var(--line),0 12px 30px rgba(12,32,64,.15);padding:4px;min-width:170px;display:flex;flex-direction:column}
+.stmenu button{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;text-align:left;font-size:12.5px;font-weight:500}.stmenu button:hover{background:#eef2f7}
+.stmenu i{width:7px;height:7px;border-radius:50%;background:var(--green)}.stmenu i.away{background:var(--orange)}
+.spcall .s{line-height:1.5}
+.xfer .inp{flex:1;min-width:0;width:auto}.xfer .btn{flex:none;padding:0 12px}
+</style>
+</head>
+<body>
+<div id="setup" class="hide"><div><h2>Lapse Dialer</h2><p>Open the dialer from the link your team lead sent you,<br>or from the home Google Sheet: <b>📞 Dialer → Open dialer</b>.</p></div></div>
+
+<div class="app">
+<nav class="side">
+  <div class="logo-row" title="Home"><span class="logo"><i></i><i></i></span><div class="brand" id="brand">Lapse Dialer</div></div>
+  <div class="navs">
+    <button class="nav on" id="navhome"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+    <label class="nav camp"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/></svg><select id="ss" aria-label="Campaign"></select></label>
+    <button class="nav" id="dashbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
+    <button class="nav" id="campbtn" title="Organize, rename, archive or delete campaigns"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>Manage campaigns</button>
+    <button class="nav" id="addbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New campaign</button>
+    <label class="nav look"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="look" inputmode="tel" placeholder="Look up a number" autocomplete="off"></label>
+  </div>
+  <div class="navs low">
+    <button class="nav" id="ctmbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>CTM phone</button>
+    <button class="nav" id="setbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+    <button class="hide" id="themebtn"></button>
+  </div>
+  <button class="me" id="av" title="Your profile"><span class="avatar" id="avi">?</span><span class="mt"><b id="avn">Set up profile</b><small id="ave">Agent</small></span><svg width="12" height="12" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+</nav>
+
+<div class="canvas">
+<header class="top">
+  <div class="crumbs"><span id="crumb1">Home</span><svg width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b id="crumb2">Home</b></div>
+  <div class="kpis">
+    <div class="kpi"><b id="k1">0</b>dials</div>
+    <div class="kpi"><b id="k2">0</b>answered</div>
+    <div class="kpi"><b id="k4">0%</b>contact</div>
+    <div class="kpi"><b id="k3">0</b>talk min</div>
+  </div>
+  <div class="ready" id="pstat"><span class="dot"></span><span id="ps">Phone starting…</span></div>
+</header>
+
+<div class="main">
+  <aside class="queue card">
+    <div class="qhead">
+      <div class="qtitle">Call queue <span class="n mono" id="qcount"></span><button class="add" id="addcbtn">+ Add client</button></div>
+      <label class="search"><svg width="13" height="13" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="q" placeholder="Search" autocomplete="off"></label>
+      <div class="seg" id="chips">
+        <button class="on" data-f="all">All<span class="c" id="c-all">0</span></button>
+        <button data-f="todo">To call<span class="c" id="c-todo">0</span></button>
+        <button data-f="ans">Answered<span class="c" id="c-ans">0</span></button>
+        <button data-f="done">Done<span class="c" id="c-done">0</span></button>
+      </div>
+      <div class="sort"><span>Sort</span><select id="sort"><option value="sheet">Sheet order</option><option value="urgent">Most urgent first</option></select></div>
+    </div>
+    <div class="list" id="list"><div class="empty">Loading your list…</div></div>
+  </aside>
+
+  <section class="call">
+    <div class="card prof">
+      <div class="phead">
+        <div class="pav" id="pav">–</div>
+        <div class="pname"><h1 id="who">Select a client</h1><div class="sub" id="sub">&nbsp;</div></div>
+        <div class="pacts actions">
+          <button class="ib" id="back" disabled title="Back (←)"><svg width="15" height="15" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="ib" id="redial" disabled title="Redial (R)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+          <button class="ib txt" id="ans" disabled title="Mark answered (A)">Answered</button>
+          <button class="ib" id="skip" disabled title="Next (→)"><svg width="15" height="15" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="pbtn" id="go" disabled><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Start dialing</button>
+          <button class="pbtn hide" id="resume"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Resume</button>
+          <button class="pbtn stop hide" id="stop"><span class="sq"></span>Pause dialing</button>
+        </div>
+      </div>
+      <div class="strip">
+        <div><small>Call status</small><div class="status"><span class="pill" id="state"><span class="ring"></span><span id="statet">Ready</span></span><span class="mono" id="timer"></span><span class="dotsep" id="tsep"></span></div></div>
+        <div><small>Attempt</small><div class="att"><span id="att">—</span><span class="attempt" id="tries"></span></div></div>
+        <div class="wide2"><small>Next</small><div class="msg" id="msg">Choose a client in the queue, then press Start.</div></div>
+      </div>
+      <div class="count hide" id="count"></div>
+    </div>
+    <div class="scroll" id="details"><div class="idle-hint">Pick a client in the queue to see their policies.</div></div>
+  </section>
+
+  <aside class="rail">
+    <section class="card sp" id="sp">
+      <div class="sph"><b>Phone</b><button class="agst" id="agst" title="Change your status in CTM"><i></i><span id="agstt">Starting…</span></button></div>
+      <div id="spbody"></div>
+    </section>
+    <section class="card act">
+      <div class="acth"><b>Recent activity</b><button class="ib sm" id="actclr" title="Clear">⋮</button></div>
+      <div class="actl" id="actl"></div>
+    </section>
+  </aside>
+</div>
+</div>
+</div>
+
+<div class="ctmdrawer" id="ctmd" aria-hidden="true">
+  <div class="cdh"><b>CTM phone</b><span id="ctmwhy"></span><button class="x" id="ctmx" aria-label="Hide CTM phone">✕</button></div>
+  <section class="phone"><ctm-phone-embed id="phone" access="/ctm-phone-access" refresh="/ctm-phone-refresh" auto="true"></ctm-phone-embed></section>
+</div>
+
+<!-- outcome -->
+<div class="scrim hide" id="outm"><div class="sheet" role="dialog" aria-labelledby="outt">
+  <div class="sh-head"><div><div class="sh-title" id="outt">How did the call go?</div><div class="sh-sub mono" id="outs"></div></div><button class="x" id="outx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="lab">Outcome</div>
+    <div class="opts" id="ocs"></div>
+    <div id="cbbox" class="hide">
+      <div class="lab">Callback</div>
+      <div class="pick">
+        <label class="field"><span class="k">Date</span><select id="cbdate"></select></label>
+        <label class="field"><span class="k">Time</span><select id="cbtime"></select></label>
+        <button class="chipb" data-q="h1">In 1 hour</button><button class="chipb" data-q="t9">Tomorrow 9 AM</button>
+      </div>
+    </div>
+    <div class="lab">Notes</div>
+    <textarea class="ta" id="onotes" placeholder="What happened, next steps, payment details…"></textarea>
+  </div>
+  <div class="foot"><span class="hint" id="cd"></span><span class="spacer"></span>
+    <button class="btn" id="ocancel">Cancel<kbd>Esc</kbd></button><button class="btn go" id="osave">Save &amp; continue<kbd>↵</kbd></button></div>
+</div></div>
+
+<!-- dashboard -->
+<div class="scrim hide" id="dashm"><div class="sheet wide" role="dialog" aria-labelledby="dasht">
+  <div class="sh-head"><div><div class="sh-title" id="dasht">Team dashboard</div><div class="sh-sub" id="dsub">All campaigns</div></div>
+    <div style="display:flex;gap:10px"><div class="dseg" id="drange"><button data-v="today" class="on">Today</button><button data-v="week">This week</button><button data-v="month">This month</button></div><button class="x" id="dashx" aria-label="Close">✕</button></div></div>
+  <div class="body" id="dbody"><div class="empty">Loading…</div></div>
+</div></div>
+
+<!-- add sheet -->
+<div class="scrim hide" id="addm"><div class="sheet wide" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">New campaign</div><div class="sh-sub" id="ims">Upload the client list straight from the carrier portal. Any carrier, Excel or CSV. The dialer finds the columns for you.</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
+  <div class="body" id="imstep1">
+    <label class="drop" id="drop"><input type="file" id="imfile" accept=".csv,.xlsx,.xls,.xlsm,.txt" hidden>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+      <b>Drop the file here, or click to choose</b><small>Excel (.xlsx, .xls) or CSV</small></label>
+    <div class="lab">Or use a Google Sheet</div>
+    <div style="display:flex;gap:8px"><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"><button class="btn" id="addgo" style="height:38px">Add sheet</button></div>
+  </div>
+  <div class="body hide" id="imstep2">
+    <div class="formrow" style="margin-top:18px"><label class="fl">Campaign name<input class="inp" id="imname"></label><label class="fl">Carrier<input class="inp" id="imcarrier" placeholder="e.g. Aetna"></label></div>
+    <div class="imsum" id="imsum"></div>
+    <div class="lab">Columns we matched <small id="imai"></small></div>
+    <div class="imap" id="imap"></div>
+    <div class="checks" style="margin-top:14px;flex-direction:column;align-items:flex-start;gap:8px">
+      <label><input type="checkbox" id="impaid" checked> <span id="impaidl">Leave out policies that are paid up</span></label>
+      <label><input type="checkbox" id="imextra" checked> <span id="imextral">Keep the other columns (shown under More info)</span></label></div>
+  </div>
+  <div class="foot"><span class="hint" id="imhint"></span><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go hide" id="imgo">Create campaign</button></div>
+</div></div><button class="x" id="addx" aria-label="Close">✕</button></div>
+  <div class="body"><div class="lab">Sheet link</div><input class="inp" id="addurl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="addcancel">Cancel</button><button class="btn go" id="addgo">Add sheet</button></div>
+</div></div>
+
+<!-- campaign manager -->
+<div class="scrim hide" id="campm"><div class="sheet wide" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Campaigns</div><div class="sh-sub">Put campaigns in folders, rename them, archive the ones you're done with, or delete them. Folders show up as headings in the Campaign dropdown.</div></div><button class="x" id="campx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="cmbar"><label class="cmchk"><input type="checkbox" id="cmarch"> Show archived</label><span class="spacer"></span><button class="btn" id="cmnew" style="height:32px">+ New campaign</button></div>
+    <datalist id="cmfolders"></datalist>
+    <div id="cmlist" class="cmlist"></div>
+  </div>
+  <div class="foot"><span class="hint">Changes save as you go.</span><span class="spacer"></span><button class="btn go" id="cmdone">Done</button></div>
+</div></div>
+
+<!-- add client -->
+<div class="scrim hide" id="acm"><div class="sheet" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Add a client</div><div class="sh-sub" id="acsub"></div></div><button class="x" id="acx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="formrow" style="margin-top:20px"><label class="fl">Name<input class="inp" id="acname" autocomplete="off"></label><label class="fl">Phone<input class="inp mono" id="acphone" inputmode="tel" autocomplete="off" placeholder="(555) 555-5555"></label></div>
+    <div class="lab">Policies</div>
+    <div class="checks"><label><input type="checkbox" value="Heart attack"> Heart attack</label><label><input type="checkbox" value="Cancer"> Cancer</label><label><input type="checkbox" value="Dental"> Dental</label></div>
+    <div class="lab">Notes</div><textarea class="ta" id="acnotes" style="min-height:60px"></textarea>
+  </div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="acsave">Add</button><button class="btn go" id="acdial">Add &amp; call now</button></div>
+</div></div>
+
+<!-- settings -->
+<div class="scrim hide" id="setm"><div class="sheet" role="dialog">
+  <div class="sh-head"><div><div class="sh-title">Settings</div><div class="sh-sub">Your profile logs the phone in as your CTM user, so calls and stats count under you.</div></div><button class="x" id="setx" aria-label="Close">✕</button></div>
+  <div class="body">
+    <div class="lab">Your profile</div>
+    <div class="formrow"><label class="fl">First name<input class="inp" id="sfirst" autocomplete="given-name"></label><label class="fl">Last name<input class="inp" id="slast" autocomplete="family-name"></label></div>
+    <label class="fl" style="margin-top:10px">CTM login email <small>The email you sign in to CallTrackingMetrics with</small><input class="inp" id="semail" type="email" autocomplete="email"></label>
+    <div class="lab">Dialing</div>
+    <div class="formrow">
+      <div class="fl">Attempts per client<div class="segs" id="smax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+      <label class="fl hide">Ask for an outcome<select class="inp" id="sask"><option value="every">After every call</option><option value="connected">Answered calls + last attempt</option></select></label>
+    </div>
+    <div class="lab">Team settings · everyone</div>
+    <div class="formrow"><label class="fl">Agency name<input class="inp" id="tagency"></label><label class="fl">Grace period (days) <small>When a sheet has paid-to dates but no lapse date</small><input class="inp mono" id="tgrace" inputmode="numeric"></label></div>
+    <div class="formrow" style="margin-top:10px">
+      <label class="fl">Missed-call text<select class="inp" id="tmode"><option value="off">Off</option><option value="last">After the last attempt</option><option value="every">After every missed call</option></select></label>
+      <label class="fl">Text from<select class="inp" id="tfrom"><option value="">Loading numbers…</option></select></label>
+    </div>
+    <label class="fl" style="margin-top:10px">Message <small>{first} {agent} {agency} {policies} {callback} fill in automatically</small><textarea class="ta" id="ttpl" style="min-height:70px"></textarea></label>
+    <div class="fl" style="margin-top:10px">Send a test text to your cell<div style="display:flex;gap:8px"><input class="inp mono" id="ttest" inputmode="tel" placeholder="(555) 555-5555"><button class="btn" id="ttestgo" style="height:38px">Send test</button></div></div>
+  </div>
+  <div class="foot"><span class="spacer"></span><button class="btn" id="setcancel">Cancel</button><button class="btn go" id="setsave">Save</button></div>
+</div></div>
+
+<div id="toast" role="status"></div>
+<script>
+{
+const GAP = 500;
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) {} return v; };
+const phone = $('phone');
+
+let agent = window.__agent || null;
+let prefs = { max: 3, ask: 'every', sort: 'urgent' };
+try { Object.assign(prefs, JSON.parse(store('ld_prefs') || '{}')); } catch (e) {}
+
+let ready = false, on = false, begun = false, t = null, gen = 0, pos = { afterPhone: null, afterRank: 0 }, sid = '', tab = '', selRow = 2, rows = [];
+let inCall = false, inbound = false, cur = null, flagAns = false, pending = null, connectedAt = 0, filt = 'all';
+let hist = null, histFor = '', tld = null, tldFor = '';
+let phase = 'idle', phaseAt = 0, toastT = 0, outcomes = [], detFor = '', det = null, team = null;
+
+if (!window.__conf) $('setup').classList.remove('hide');
+
+/* ---------- small helpers ---------- */
+const say = s => { $('msg').textContent = s || ''; };
+function toast(s) { const el = $('toast'); el.textContent = s; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2800); }
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+const open = id => $(id).classList.remove('hide'), close = id => $(id).classList.add('hide');
+const isOpen = () => !!document.querySelector('.scrim:not(.hide)');
+
+function setPhase(p, label) {
+  phase = p; phaseAt = Date.now();
+  $('state').className = 'pill' + ({ dial: ' dial', live: ' live', pause: ' pause' }[p] || '');
+  $('statet').textContent = label;
+  tick();
+}
+function tick() {
+  const runs = phase === 'live' || phase === 'dial';
+  $('timer').textContent = runs ? mmss(Math.max(0, Math.floor((Date.now() - (phase === 'live' && connectedAt ? connectedAt : phaseAt)) / 1000))) : '';
+  $('tsep').textContent = runs && t ? '·' : '';
+}
+setInterval(tick, 500);
+function me() {
+  $('avi').textContent = agent ? (((agent.first || '?')[0] || '') + ((agent.last || '')[0] || '')).toUpperCase() : '?';
+  $('avn').textContent = agent ? (agent.first + ' ' + (agent.last || '')).trim() : 'Set up profile'; $('ave').textContent = agent ? 'Agent' : 'Click to start';
+  $('av').title = agent ? agent.first + ' ' + agent.last + ' · ' + agent.email : 'Set up your profile';
+}
+function show() {
+  $('go').disabled = !ready || !tab;
+  $('go').classList.toggle('hide', on || begun);
+  $('resume').classList.toggle('hide', on || !begun);
+  $('stop').classList.toggle('hide', !on);
+  $('back').disabled = !begun || !ready; $('skip').disabled = !begun || !ready;
+  $('redial').disabled = !t || inbound;
+  $('ans').disabled = !(cur && !flagAns);
+}
+function subLine(phoneShown) {
+  const bits = [phoneShown ? '<span class="mono">' + esc(phoneShown) + '</span>' : ''];
+  if (det && det.where) bits.push(esc(det.where));
+  if (det && det.since) bits.push(esc(det.since));
+  return bits.filter(Boolean).join(' · ') || '&nbsp;';
+}
+function who() {
+  const pv = !t ? rows.find(r => r.row === selRow) : null;
+  $('who').textContent = t ? t.name : (pv ? pv.name : 'Select a client');
+  $('sub').innerHTML = subLine(t ? t.shown : (pv ? pv.shown : ''));
+  if (t) {
+    $('att').textContent = 'Attempt ' + t.tryNo + ' of ' + prefs.max;
+    let h = ''; for (let i = 1; i <= prefs.max; i++) h += '<i class="' + (i < t.tryNo ? 'n' : i === t.tryNo ? 'f' : '') + '"></i>';
+    $('tries').innerHTML = h;
+  } else { $('att').textContent = ''; $('tries').innerHTML = ''; }
+  tick();
+}
+function kpi(s) {
+  if (!s) return;
+  lastStats = s; if (!tab && !lookup && document.body.classList.contains('solo')) renderHome();
+  $('k1').textContent = s.dials; $('k2').textContent = s.answered; $('k3').textContent = Math.round(s.talk / 60);
+  $('k4').textContent = s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%';
+}
+
+/* ---------- queue ---------- */
+const due = r => r.callback && r.callback <= Date.now();
+const hm = ms => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (d.getMonth() + 1) + '/' + d.getDate(); };
+function kind(st) {
+  if (/^Answered/.test(st)) return 'ans';
+  if (/^Dialing/.test(st)) return 'dial';
+  if (/^(No answer|Left voicemail)/.test(st)) return 'na';
+  if (/^(Done|Bad)/.test(st)) return 'done';
+  if (/^Skipped/.test(st)) return 'skip';
+  return 'new';
+}
+function rk(r) { if (r.dnc) return 'done'; if (r.callback) return 'cb'; return kind(r.status); }
+function stLabel(r) {
+  if (cur && cur.t.row === r.row) return ['On call', ''];
+  if (r.dnc) return ['Do not call', 'red'];
+  if (r.callback) return due(r) ? ['Callback due', 'orange'] : ['Callback ' + hm(r.callback), ''];
+  const st = r.status || '', k = kind(st); let m;
+  if (k === 'ans') return [r.outcome && r.outcome !== 'No answer' ? r.outcome : 'Answered', 'grn'];
+  if (k === 'dial') return ['Dialing', ''];
+  if ((m = st.match(/\((\d)\/(\d)\)/))) return ['Try ' + m[1] + '/' + m[2], ''];
+  if (/^Done/.test(st)) return [r.outcome && !/^(No answer|Left voicemail)$/.test(r.outcome) ? r.outcome : 'No answer', ''];
+  if (/^Bad/.test(st)) return ['Bad number', 'red'];
+  if (k === 'skip') return ['Skipped', ''];
+  return ['New', ''];
+}
+function lapseHtml(r) {
+  if (r.days == null) return '';
+  if (r.days < 0) return '<span class="lapse crit"><span class="d">lapsed</span></span>';
+  const g = r.grace || 31, frac = Math.max(0.04, Math.min(1, 1 - r.days / g));
+  const cls = r.days <= 3 ? 'crit' : r.days <= 7 ? 'warn' : '';
+  return '<span class="lapse ' + cls + '" title="' + esc(r.urgency) + '"><span class="m"><i style="width:' + Math.round(frac * 100) + '%"></i></span><span class="d">' + r.days + 'd</span></span>';
+}
+function draw() {
+  const cr = cur ? cur.t.row : (t ? t.row : 0), q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const cnt = { all: rows.length, todo: 0, ans: 0, done: 0 };
+  rows.forEach(r => { const k = rk(r); if (k === 'ans') cnt.ans++; else if (k === 'done' || k === 'skip') cnt.done++; else cnt.todo++; });
+  for (const k in cnt) $('c-' + k).textContent = cnt[k];
+  $('qcount').textContent = rows.length || '';
+  const vis = rows.filter(r => {
+    const k = rk(r);
+    if (filt === 'todo' && (k === 'ans' || k === 'done' || k === 'skip')) return false;
+    if (filt === 'ans' && k !== 'ans') return false;
+    if (filt === 'done' && !(k === 'done' || k === 'skip')) return false;
+    if (q && !(r.name.toLowerCase().includes(q) || (qd && r.shown.replace(/\D/g, '').includes(qd)))) return false;
+    return true;
+  });
+  $('list').innerHTML = vis.length ? vis.map(r => {
+    const [lab, cls] = stLabel(r), k = rk(r);
+    const flag = r.dnc ? '<i class="flag" style="background:var(--red)"></i>' : due(r) ? '<i class="flag" style="background:var(--orange)"></i>' : '';
+    const muted = r.dnc || k === 'done' || k === 'skip' ? ' muted' : '';
+    return '<div class="row' + (r.row === cr ? ' cur' : r.row === selRow ? ' sel' : '') + muted + '" data-row="' + r.row + '" tabindex="0">' + flag +
+      '<div class="r1"><span class="name">' + esc(r.name) + '</span><span class="st ' + cls + '">' + esc(lab) + '</span></div>' +
+      '<div class="r2"><span class="tx"><span class="mono">' + esc(r.shown) + '</span>' + (r.kinds && r.kinds.length ? ' · ' + esc(r.kinds.join(' · ')) : '') +
+      (r.today >= 2 ? ' · <span class="dl w">' + r.today + '× today</span>' : r.dials ? ' · <span class="dl">' + r.dials + ' dial' + (r.dials > 1 ? 's' : '') + '</span>' : '') + '</span>' + lapseHtml(r) + '</div></div>';
+  }).join('') : '<div class="empty">' + (rows.length ? 'No clients match.' : 'This list is empty.') + '</div>';
+  const el = $('list').querySelector('.cur') || $('list').querySelector('.sel');
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
+/* ---------- client details ---------- */
+function countCard(L) {
+  if (!L) return '';
+  const cls = L.days < 0 ? ' gone' : L.days <= 3 ? ' crit' : '';
+  const big = L.days < 0 ? -L.days : L.days;
+  const lbl = L.days < 0 ? 'days since <b>' + esc(L.label.replace(/ lapses?$/, '')) + ' lapsed</b>' : 'day' + (big === 1 ? '' : 's') + ' until <b>' + esc(L.label) + '</b>';
+  const g = Math.max(1, L.grace), cells = Math.min(g, 31);
+  const passed = Math.round(Math.min(g, L.passed) * cells / g);
+  let tr = ''; for (let i = 0; i < cells; i++) tr += '<i class="' + (i === cells - 1 ? 'l' : i < passed ? 'p' : i === passed ? 't' : '') + '"></i>';
+  return '<div class="top2"><span class="big mono">' + big + '</span><span class="lbl">' + lbl + '</span></div>' +
+    '<div class="track" style="grid-template-columns:repeat(' + cells + ',1fr)">' + tr + '</div>' +
+    '<div class="track-l"><span>' + (L.start ? 'Grace started ' + esc(L.start) : '') + '</span><span>' + esc(L.date) + '</span></div>';
+}
+const box = (title, body, cls) => body ? '<section class="box' + (cls ? ' ' + cls : '') + '"><h5>' + title + '</h5>' + body + '</section>' : '';
+const kvRows = rows => rows.filter(r => r && r[1]).map(([k, v]) => '<div class="r"><span>' + k + '</span><b>' + v + '</b></div>').join('');
+function renderDetails() {
+  const d = det, el = $('details'), top = el.scrollTop, openD = !!el.querySelector('details[open]');
+  $('sub').innerHTML = subLine(t ? t.shown : ((rows.find(r => r.row === selRow) || {}).shown || ''));
+  if (!d) { $('count').classList.add('hide'); return; }
+  if (!d.policies) { el.innerHTML = '<div class="idle-hint">Update the sheet script (Deploy → Manage deployments → New version) to see policies here.</div>'; return; }
+  $('count').classList.add('hide');   // lapse countdown card removed at the agency's request
+  const T = tldParts();
+  const risk = kvRows(d.policies.map(p => [esc(p.label), (p.lapse ? (p.lapsed ? 'Lapsed ' : 'Lapses ') + esc(p.lapse) : '') + (p.lapse && p.premium ? ' · ' : '') + (p.premium ? '<span class="mono">' + esc(p.premium) + '</span>' : '')])
+    .concat([['Last payment', esc(d.lastPayment || '')]]));
+  const extras = (d.extras || []).filter(([k, v]) => /[a-z0-9]/i.test(String(k)) && String(v).trim() !== '' && !/^(false|true|-|–)$/i.test(String(v).trim()));
+  const sheetNotes = (d.notes || []).map(n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when, n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
+  let h = '<div class="dgrid">' + box('At risk', risk) + box('Client', T.contact) + box('Notes', (sheetNotes + T.notes) || (tld && tld.client ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
+  if (T.policies) h += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
+  el.innerHTML = h;
+  if (openD) { const x = el.querySelector('details'); if (x) x.open = true; }
+  el.scrollTop = top;
+}
+function histHtml() {
+  const x = hist; if (!x) return '';
+  if (!x.dialer && !(x.ctm && x.ctm.total)) return '<div class="muted-s">Never called before.</div>';
+  let s = kvRows([['From the dialer', '<span class="mono">' + x.dialer + '</span>'], [tab && x.here !== x.dialer ? 'This campaign' : '', '<span class="mono">' + x.here + '</span>'],
+    ['In CTM (all time)', x.ctm ? '<span class="mono">' + x.ctm.total + '</span>' : ''], ['Today', x.today ? '<span class="mono' + (x.today >= 2 ? ' warn' : '') + '">' + x.today + '</span>' : '']]);
+  if (x.recent.length) s += '<details class="allnotes"><summary>Last ' + x.recent.length + ' dials</summary>' + kvRows(x.recent.map(r => [esc(r.when), esc(r.who)])) + '</details>';
+  return s;
+}
+const kindOf = s => { const t = String(s || ''); return /heart|stroke|cardi/i.test(t) ? 'Heart attack' : /chas|cancer|onco/i.test(t) ? 'Cancer' : /dental|vision|hearing|\bdvh\b/i.test(t) ? 'Dental' : ''; };
+const PNAMES = (() => { try { return JSON.parse(localStorage.getItem('ld_pnames') || '{}'); } catch (e) { return {}; } })();
+const policyName = code => PNAMES[String(code || '').toUpperCase()] || kindOf(code) || code || 'Policy';
+const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+const niceDate = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : String(s || ''); };
+const cleanName = s => String(s || '').replace(/\s*\/\s*[A-Z]{1,4}\s*$/, '').trim();
+function tldParts() {
+  const x = tld, P = { contact: '', summary: '', policies: '', notes: '' };
+  if (!x || x.off) return P;
+  if (x.loading) { P.contact = '<div class="muted-s">Looking up TLD…</div>'; return P; }
+  if (x.error) { P.contact = '<div class="muted-s">' + esc(x.error) + '</div>'; return P; }
+  if (!x.client) { P.contact = '<div class="muted-s">This phone number isn\'t in TLD.</div>'; return P; }
+  const c = x.client, place = [c.city, [c.state, c.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  P.contact = '<div class="cname">' + esc([c.first, cleanName(c.last)].filter(Boolean).join(' ')) + '</div>' + kvRows([
+    ['Phone', '<span class="mono">' + esc(c.phone) + '</span>'],
+    ['Email', c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : ''],
+    ['Address', esc(c.address)], ['City', esc(place)], ['County', esc(c.county)], ['Born', esc(c.dob && niceDate(c.dob))]]) +
+    (!c.email && !c.address && !c.city ? '<div class="muted-s">TLD didn\'t send address or email yet. Run 📞 Dialer → Test TLD connection and send Claude the result.</div>' : '');
+  const isQuote = p => !p.sold || (p.extra || []).some(([k, v]) => /quot/i.test(v) || (/status|stage|type/i.test(k) && /quot/i.test(v)));
+  const sold = x.policies.filter(p => !isQuote(p)), quoted = x.policies.length - sold.length;
+  const total = sold.reduce((s, p) => s + (parseFloat(String(p.premium || '').replace(/[^0-9.]/g, '')) || 0), 0);
+  P.total = sold.length ? '<span class="ptotal">Total benefit package <b class="mono">$' + total.toFixed(2) + '/mo</b> · ' + sold.length + ' polic' + (sold.length > 1 ? 'ies' : 'y') + '</span>' : '';
+  P.quoted = quoted ? '<div class="muted-s" style="margin-top:6px">' + quoted + ' quoted polic' + (quoted > 1 ? 'ies' : 'y') + ' not shown.</div>' : '';
+  P.policies = sold.length ? '<div class="pcards">' + sold.map(p =>
+    '<div class="pcard"><div class="pt"><b class="rn" title="' + esc(p.product) + '">' + esc(policyName(p.product)) + '</b><span>' + esc(titleCase(p.carrier)) + '</span></div>' +
+    '<div class="ps"><div><small>Premium</small><b class="mono">' + esc(p.premium ? p.premium + '/mo' : '—') + '</b></div>' +
+      '<div><small>Face amount</small><b class="mono">' + esc(p.face || '—') + '</b></div>' +
+      '<div><small>Sold</small><b>' + esc(p.sold ? niceDate(p.sold) : '—') + '</b></div></div>' +
+    (p.extra && (p.extra = p.extra.filter(([k, v]) => !/^0(\.0+)?$/.test(String(v).trim()) && !(/convert/i.test(k) && String(v).slice(0, 10) === String(p.sold || '').slice(0, 10)))).length ? '<div class="px">' + p.extra.map(([k, v]) => '<span>' + esc(k) + ': <b>' + esc(v) + '</b></span>').join('') + '</div>' : '') +
+    (policyName(p.product) !== p.product && p.product ? '<div class="pcode">' + esc(p.product) + '</div>' : '') + '</div>').join('') + '</div>'
+    + P.quoted : '<div class="muted-s">No sold policies on file in TLD.' + (quoted ? ' (' + quoted + ' quoted not shown.)' : '') + '</div>';
+  const sum = tldSum;
+  if (!x.notes.length) P.summary = '<div class="muted-s">No notes found in TLD for this client.</div>';
+  else if (!x.ai) P.summary = '<div class="muted-s">' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + ' in TLD. Add your Claude key (📞 Dialer → Set Claude AI key) to get a summary here.</div>';
+  else if (!sum || sum.loading) P.summary = '<div class="muted-s">Summarizing ' + x.notes.length + ' note' + (x.notes.length > 1 ? 's' : '') + '…</div>';
+  else if (sum.error) P.summary = '<div class="muted-s">' + esc(sum.error) + '</div>';
+  else if (sum.bullets && sum.bullets.length) P.summary = '<ul class="aisum">' + sum.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>';
+  else P.summary = '<div class="muted-s" style="margin-bottom:6px">No summary came back. Newest notes:</div>' +
+    x.notes.slice(0, 2).map(n => '<div class="n"><p>' + esc(n.text.slice(0, 220)) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>').join('');
+  const noteRow = n => '<div class="n"><p>' + esc(n.text) + '</p><small>' + esc([n.when && niceDate(n.when), n.who].filter(Boolean).join(' · ')) + '</small></div>';
+  if (x.notes.length) P.notes = x.notes.slice(0, 4).map(noteRow).join('') + (x.notes.length > 4 ? '<details class="allnotes"><summary>' + (x.notes.length - 4) + ' more notes</summary>' + x.notes.slice(4).map(noteRow).join('') + '</details>' : '');
+  return P;
+}
+let tldOff = false, tldSum = null;
+function paintTld() { if (lookup) renderLookup(); else if (det) renderDetails(); }
+async function loadTld(phoneShown) {
+  if (tldOff) return;
+  const key = phoneShown; tldFor = key; tld = { loading: true }; tldSum = null; paintTld();
+  let x; try { x = await api('tld', phoneShown); } catch (e) { x = { error: e.message }; }
+  if (tldFor !== key) return;
+  if (x && x.off) tldOff = true;
+  tld = x; paintTld();
+  if (false) {
+    tldSum = { loading: true };
+    let s; try { s = await api('tldSummary', phoneShown); } catch (e) { s = { error: e.message }; }
+    if (tldFor !== key) return;
+    tldSum = s; paintTld();
+  }
+}
+async function loadHistory(phoneShown) {
+  const key = sid + '|' + tab + '|' + phoneShown; histFor = key; hist = null;
+  let x; try { x = await api('history', phoneShown, sid, tab); } catch (e) { return; }
+  if (histFor !== key) return;
+  hist = x; paintTld();
+}
+$('details').addEventListener('click', e => {
+  const b = e.target.closest('.pcard .pt b'); if (!b) return;
+  const code = String(b.title || '').toUpperCase(); if (!code) return;
+  const v = prompt('What should "' + code + '" show as? (e.g. Final expense, Heart attack, Cancer)', PNAMES[code] || '');
+  if (v === null) return;
+  if (v.trim()) PNAMES[code] = v.trim(); else delete PNAMES[code];
+  try { localStorage.setItem('ld_pnames', JSON.stringify(PNAMES)); } catch (x) {}
+  renderDetails();
+});
+/* ---------- caller file: look up any number (search box, answered calls, manual calls) ---------- */
+let lookup = null;
+function renderLookup() {
+  const L = lookup; if (!L) return;
+  const T = tldParts(), c = tld && tld.client;
+  $('who').textContent = c ? [c.first, cleanName(c.last)].filter(Boolean).join(' ') || L.shown : (tld && tld.loading ? L.shown : L.shown);
+  $('sub').innerHTML = '<span class="mono">' + esc(L.shown) + '</span>' + (c && (c.city || c.state) ? ' · ' + esc([c.city, c.state].filter(Boolean).join(', ')) : '');
+  $('count').classList.add('hide'); $('att').textContent = ''; $('tries').innerHTML = '';
+  const el = $('details'), top = el.scrollTop;
+  let hh = '<div class="lkbar">' + (L.reason ? '<span class="tag">' + esc(L.reason) + '</span>' : '') + '<span class="spacer"></span>' +
+    (!inCall && ready ? '<button class="btn" id="lkcall" style="height:30px">Call</button>' : '') + '<button class="btn" id="lkclose" style="height:30px">Close</button></div>';
+  hh += '<div class="dgrid">' + box('Client', T.contact) + box('Notes', T.notes || (c ? '<div class="muted-s">No notes.</div>' : ''), 'notes') + '</div>';
+  if (T.policies) hh += box('Policies in TLD' + (T.total || ''), T.policies, 'wide');
+  if (tldOff) hh += '<div class="muted-s">Connect TLD (📞 Dialer → Set TLD keys in the sheet) to see CRM details.</div>';
+  el.innerHTML = hh; el.scrollTop = top;
+  const cb = $('lkcall'); if (cb) cb.onclick = () => { try { callOut('+1' + L.digits); } catch (e) { toast('The phone could not dial: ' + e.message); } };
+  $('lkclose').onclick = closeLookup;
+}
+function openLookup(raw, reason) {
+  const d = String(raw || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (d.length !== 10) { toast('Enter a 10-digit phone number'); return false; }
+  // On a dialer call, the dialer's own screen already shows this client
+  if (cur && cur.t && cur.t.phone === d) return true;
+  const shown = '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+  // Already in the open campaign? Show the full client from the list (when not auto-dialing)
+  const inList = !cur && !on && rows.find(r => String(r.shown).replace(/\D/g, '') === d);
+  if (inList && reason !== 'Search') { lookup = null; selRow = inList.row; t = null; det = null; draw(); who(); loadDetails(selRow); toast(reason + ': ' + inList.name); return true; }
+  lookup = { digits: d, shown: shown, reason: reason || '' };
+  if (reason === 'Search') addAct('look', 'Looked up ' + shown, '', d);
+  tld = null; tldFor = ''; hist = null;
+  renderLookup(); loadTld(shown); loadHistory(shown);
+  return true;
+}
+function closeLookup() {
+  lookup = null; tld = null; tldFor = ''; hist = null;
+  if (!tab) { solo(); return; }
+  t = cur ? cur.t : null; det = null; who(); loadDetails(t ? t.row : selRow);
+}
+$('look').addEventListener('keydown', e => { if (e.key === 'Enter') { if (openLookup($('look').value, 'Search')) $('look').value = ''; $('look').blur(); } });
+/** Finds the other party's number in a CTM phone event, whatever CTM calls the field. */
+function callerOf(detail, outbound) {
+  const found = [];
+  const walk = (o, k, d) => {
+    if (o == null || d > 5) return;
+    if (typeof o === 'string' || typeof o === 'number') { const s = String(o).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); if (s.length === 10 && /^[2-9]/.test(s)) found.push({ k: String(k || ''), s }); return; }
+    if (typeof o === 'object') Object.keys(o).forEach(x => walk(o[x], x, d + 1));
+  };
+  walk(detail, '', 0);
+  const pick = outbound
+    ? (found.find(f => /^(to|called|callee|dialed|destination|remote|customer|contact|phone_number|number)/i.test(f.k) && !/tracking|business|agent|caller_id|from/i.test(f.k)) ||
+       found.find(f => !/tracking|from|caller|ani|business|agent|did/i.test(f.k)) || found[0])
+    : (found.find(f => /caller|from|remote|customer|contact|ani/i.test(f.k)) || found.find(f => !/tracking|to$|dnis|did|called|business|agent/i.test(f.k)) || found[0]);
+  return pick ? pick.s : '';
+}
+let lastInbound = '';
+async function loadDetails(row) {
+  const key = sid + '|' + tab + '|' + row; detFor = key;
+  let d; try { d = await api('details', sid, tab, row); } catch (e) { return; }
+  if (detFor !== key) return;
+  det = d; renderDetails();
+  const r = t && t.row === row ? t : rows.find(y => y.row === row);
+  if (r && r.shown) { loadHistory(r.shown); if (tldFor !== r.shown || !tld || tld.loading) loadTld(r.shown); else paintTld(); }
+}
+
+/* ---------- campaigns & lists ---------- */
+function fill(sel, items, pick) {
+  sel.innerHTML = items.map(x => '<option value="' + esc(x.v) + '">' + esc(x.l) + '</option>').join('');
+  if (pick && items.some(x => x.v === pick)) sel.value = pick;
+}
+let camps = [];
+async function loadSheets(pick) {
+  try {
+    camps = await api('campaigns');
+    const live = camps.filter(c => !c.archived);
+    let want = pick || store('ld_camp');
+    if (want == null || !(want === '' || live.some(c => c.sid + '|' + c.tab === want))) want = live.length ? live[0].sid + '|' + live[0].tab : '';
+    const groups = {};
+    live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+    const names = Object.keys(groups).filter(Boolean).sort((a, b) => a.localeCompare(b));
+    const opt = c => '<option value="' + esc(c.sid + '|' + c.tab) + '">' + esc(c.name) + (c.rows ? ' (' + c.rows + ')' : '') + '</option>';
+    $('ss').innerHTML = '<option value="">Pick a campaign</option>' +
+      names.map(g => '<optgroup label="' + esc(g) + '">' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('') + '</optgroup>').join('') +
+      (groups[''] ? (names.length ? '<optgroup label="No folder">' : '') + groups[''].map(opt).join('') + (names.length ? '</optgroup>' : '') : '');
+    $('ss').value = want;
+    if (!$('campm').classList.contains('hide')) drawCamps();
+    if (!$('ss').value && !lookup) { document.body.classList.add('solo'); }
+    await loadTabs();
+  } catch (e) { say(e.message); }
+}
+async function loadTabs() {
+  if (on) pause();
+  const v = $('ss').value; store('ld_camp', v);
+  const i = v.indexOf('|');
+  sid = i > 0 ? v.slice(0, i) : ''; const nt = i > 0 ? v.slice(i + 1) : '';
+  document.body.classList.toggle('solo', !nt);
+  rows = []; t = null; det = null; hist = null;
+  if (!nt) { tab = ''; solo(); show(); return; }
+  if (nt !== tab) { tab = nt; selRow = 0; }
+  $('list').innerHTML = '<div class="empty">Loading…</div>';
+  await loadList();
+}
+let lastStats = null, homeTeam = null;
+function solo() {
+  lookup = null;
+  setPhase(inCall ? 'live' : 'idle', inCall ? 'On a call' : 'Ready');
+  const hr = new Date().getHours(), first = agent && agent.first ? ', ' + agent.first : '';
+  $('who').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + first;
+  $('sub').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('att').textContent = ''; $('tries').innerHTML = ''; $('count').classList.add('hide');
+  say('');
+  renderHome();
+  api('dashboard', 'today').then(d => { homeTeam = d; if (!tab && !lookup) renderHome(); }).catch(() => {});
+}
+function renderHome() {
+  const s = lastStats || { dials: 0, answered: 0, talk: 0 };
+  const tile = (v, l) => '<div class="htile"><b class="mono">' + v + '</b><span>' + l + '</span></div>';
+  let hh = '<div class="htiles">' + tile(s.dials, 'Your dials today') + tile(s.answered, 'Answered') +
+    tile(s.dials ? (100 * s.answered / s.dials).toFixed(1) + '%' : '0%', 'Contact rate') + tile(Math.round((s.talk || 0) / 60), 'Talk minutes') + '</div>';
+  hh += '<div class="dgrid">' +
+    box('Look up a client', '<div class="dialbox sm"><input class="inp mono" id="homelook" inputmode="tel" placeholder="Phone number" autocomplete="off"><button class="btn" id="homelookgo">Look up</button></div><div class="muted-s" style="margin-top:8px">Pulls up their TLD file, policies and call history.</div>') + '</div>';
+  // campaigns as cards, by folder
+  const live = camps.filter(c => !c.archived), groups = {};
+  live.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+  const order = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+  hh += '<div class="hsec"><h4>Campaigns</h4><span class="spacer"></span><button class="btn" id="homemanage" style="height:30px">Manage</button><button class="btn" id="homenew" style="height:30px">+ New campaign</button></div>';
+  hh += live.length ? order.map(g => (order.length > 1 || g ? '<div class="cmg">' + esc(g || 'No folder') + '</div>' : '') + '<div class="hcards">' +
+    groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => '<button class="hcard" data-id="' + esc(c.sid + '|' + c.tab) + '"><b>' + esc(c.name) + '</b><span>' + (c.rows || 0).toLocaleString() + ' rows</span></button>').join('') + '</div>').join('')
+    : '<div class="muted-s">No campaigns yet. Click + New campaign to upload a carrier list.</div>';
+  // team today
+  const T = homeTeam;
+  if (T && T.agents && T.agents.length) hh += '<div class="hsec"><h4>Team today</h4></div><div class="box"><table class="htable"><thead><tr><th>Agent</th><th>Dials</th><th>Answered</th><th>Converted</th><th>Talk min</th></tr></thead><tbody>' +
+    T.agents.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + a.dials + '</td><td>' + a.contacts + '</td><td>' + a.converted + '</td><td>' + Math.round(a.talk / 60) + '</td></tr>').join('') + '</tbody></table></div>';
+  $('details').innerHTML = hh;
+  const go = () => {
+    const d = $('dialnum').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+    if (!ready) { toast('The phone isn\'t ready yet'); return; }
+    try { callOut('+1' + d); openLookup(d, 'Outbound call'); } catch (e) { toast('The phone could not dial: ' + e.message); }
+  };
+
+  const lk = () => openLookup($('homelook').value, 'Search');
+  $('homelookgo').onclick = lk; $('homelook').addEventListener('keydown', e => { if (e.key === 'Enter') lk(); });
+  $('homemanage').onclick = () => $('campbtn').onclick();
+  $('homenew').onclick = () => $('addbtn').onclick();
+  document.querySelectorAll('.hcard').forEach(b => b.onclick = () => { $('ss').value = b.dataset.id; loadTabs(); });
+}
+async function loadList() {
+  try {
+    rows = await api('list', sid, tab, prefs.sort);
+    if (rows.length && !t && !rows.some(r => r.row === selRow)) selRow = rows[0].row;
+    draw(); if (!t) { who(); loadDetails(selRow); }
+  } catch (e) { say(e.message); }
+  show();
+}
+let dueSeen = 0;
+function refresh() {
+  if (tab) api('list', sid, tab, prefs.sort).then(x => {
+    rows = x; draw(); if (!t && !cur) who();
+    const d = rows.filter(due).length;
+    if (d && d !== dueSeen && !cur) toast(d + ' callback' + (d > 1 ? 's' : '') + ' due — they\'ll be dialed next');
+    dueSeen = d;
+  }).catch(() => {});
+}
+setInterval(() => { if (!on && tab && document.visibilityState === 'visible') refresh(); }, 60000);
+
+$('ss').addEventListener('change', loadTabs);
+$('brand').onclick = () => { if (on) { toast('Pause dialing first'); return; } $('ss').value = ''; loadTabs(); };
+$('q').addEventListener('input', draw);
+$('sort').value = prefs.sort;
+$('sort').addEventListener('change', () => { prefs.sort = $('sort').value; store('ld_prefs', JSON.stringify(prefs)); if (!t) selRow = 0; loadList(); });
+$('chips').addEventListener('click', e => {
+  const c = e.target.closest('button'); if (!c) return;
+  filt = c.dataset.f; document.querySelectorAll('#chips button').forEach(x => x.classList.toggle('on', x === c)); draw();
+});
+$('list').addEventListener('click', e => {
+  const r = e.target.closest('.row'); if (!r) return;
+  lookup = null;
+  selRow = Number(r.dataset.row); draw();
+  if (!cur) { if (!on) t = null; det = null; who(); loadDetails(selRow); }
+  if (!on && !cur) { const x = rows.find(y => y.row === selRow); say('Start will begin at ' + (x ? x.name : 'row ' + selRow) + '.'); }
+});
+
+/* ---------- add sheet / add client ---------- */
+/* ---------- campaign manager ---------- */
+function drawCamps() {
+  const showArch = $('cmarch').checked, list = camps.filter(c => showArch || !c.archived);
+  const folders = [...new Set(camps.map(c => c.group).filter(Boolean))].sort();
+  $('cmfolders').innerHTML = folders.map(f => '<option value="' + esc(f) + '">').join('');
+  const groups = {}; list.forEach(c => (groups[c.group || ''] = groups[c.group || ''] || []).push(c));
+  const order = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+  const curV = $('ss').value;
+  $('cmlist').innerHTML = !list.length ? '<div class="muted-s" style="padding:16px 0">No campaigns yet. Click + New campaign to upload a list.</div>' :
+    order.map(g => '<div class="cmg">' + esc(g || 'No folder') + '</div>' + groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(c => {
+      const id = esc(c.sid + '|' + c.tab), canRename = c.home || c.sheetTabs > 1;
+      return '<div class="cmr' + (c.archived ? ' arch' : '') + '" data-id="' + id + '">' +
+        '<input class="inp cmname" value="' + esc(canRename ? c.tab : c.name) + '"' + (canRename ? '' : ' disabled title="Rename this one in its own Google Sheet"') + '>' +
+        '<input class="inp cmgroup" list="cmfolders" placeholder="Folder" value="' + esc(c.group) + '">' +
+        '<span class="ct">' + (c.rows || 0).toLocaleString() + ' rows' + (c.sid + '|' + c.tab === curV ? '<span class="cur">open</span>' : '') + '</span>' +
+        '<button class="btn cmarc">' + (c.archived ? 'Restore' : 'Archive') + '</button>' +
+        '<button class="btn del cmdel">' + (c.home || c.sheetTabs > 1 ? 'Delete' : 'Unlink') + '</button></div>';
+    }).join('')).join('');
+}
+async function campEdit(row, ch) {
+  const [sid, ...rest] = row.dataset.id.split('|'), tabName = rest.join('|');
+  try {
+    const r = await api('campaignEdit', sid, tabName, ch);
+    const was = sid + '|' + tabName, now = r.sid + '|' + r.tab;
+    let pick = $('ss').value === was ? now : $('ss').value;
+    if (ch.archived && pick === was) pick = '';
+    if (pick !== $('ss').value || r.tab !== tabName) { if (tab === tabName && sid === r.sid) tab = r.tab; }
+    await loadSheets(pick);
+    toast(ch.name != null ? 'Renamed' : ch.group != null ? (ch.group ? 'Moved to ' + ch.group : 'Removed from folder') : ch.archived ? 'Archived' : 'Restored');
+  } catch (e) { toast(e.message); drawCamps(); }
+}
+$('campbtn').onclick = async () => { open('campm'); drawCamps(); try { camps = await api('campaigns'); drawCamps(); } catch (e) {} };
+$('campx').onclick = $('cmdone').onclick = () => close('campm');
+$('cmarch').addEventListener('change', drawCamps);
+$('cmnew').onclick = () => { close('campm'); $('addbtn').onclick(); };
+$('cmlist').addEventListener('change', e => {
+  const row = e.target.closest('.cmr'); if (!row) return;
+  if (e.target.classList.contains('cmname')) { const v = e.target.value.trim(); if (v) campEdit(row, { name: v }); }
+  if (e.target.classList.contains('cmgroup')) campEdit(row, { group: e.target.value.trim() });
+});
+$('cmlist').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.cmname,.cmgroup')) e.target.blur(); });
+$('cmlist').addEventListener('click', async e => {
+  const row = e.target.closest('.cmr'); if (!row) return;
+  const c = camps.find(x => x.sid + '|' + x.tab === row.dataset.id); if (!c) return;
+  if (e.target.classList.contains('cmarc')) campEdit(row, { archived: !c.archived });
+  if (e.target.classList.contains('cmdel')) {
+    const unlink = !(c.home || c.sheetTabs > 1);
+    const msg = unlink ? 'Unlink "' + c.name + '" from the dialer? The Google Sheet itself is not deleted.'
+      : 'Delete "' + c.name + '" and its ' + c.rows + ' rows for good? This can\'t be undone. Call history in the Dial Log is kept.\n\nTip: Archive hides it instead, and you can restore it later.';
+    if (!confirm(msg)) return;
+    try {
+      if (on && $('ss').value === row.dataset.id) pause();
+      await api('campaignDelete', c.sid, c.tab);
+      toast(unlink ? 'Unlinked' : 'Deleted ' + c.name);
+      await loadSheets($('ss').value === row.dataset.id ? undefined : $('ss').value);
+    } catch (err) { toast(err.message); }
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('campm').classList.contains('hide')) close('campm'); });
+
+const FIELDS = [
+  ['name', 'Full name', 'Name', /^(primary[ _]*)?(insured|member|client|owner|policy[ _]*holder|customer|applicant|subscriber)?[ _]*(full[ _]*)?name$/i, /agent|producer|writ|agency|beneficiar|payor|company|carrier|plan|product/i],
+  ['first', 'First name', null, /first/i, /agent|producer|writ|beneficiar|payor/i],
+  ['last', 'Last name', null, /last[ _]*name|surname|^last$/i, /agent|producer|writ|beneficiar|payor/i],
+  ['phone', 'Phone', 'Phone', /phone|cell|mobile|tel\b|telephone/i, /fax|agent|producer|writ|agency|work|business|office|ext/i],
+  ['alt', 'Other phone', 'Alt phone', /phone|cell|mobile|tel\b|telephone/i, /fax|agent|producer|writ|agency|ext/i],
+  ['plan', 'Plan / product', 'Plan', /plan|product|coverage|policy[ _]*(type|desc|name)|line[ _]*of[ _]*bus|\blob\b|benefit|form[ _]*(name|desc)|rider/i, /amount|status|date|number|#|\bno\b|\bid\b|code|count/i],
+  ['carrier', 'Carrier', 'Carrier', /carrier|insurer|underwrit|^company$|insurance[ _]*company/i, /agent|producer/i],
+  ['paidTo', 'Paid-to date', 'Paid to', /paid[ _-]*(to|thru|through|up)|\bptd\b|paid[ _]*date|due[ _]*date|next[ _]*due/i],
+  ['lapse', 'Lapse / cancel date', 'Lapse date', /lapse|grace[ _]*(end|exp)|cancel|terminat|term[ _]*date/i, /reason|status|code|type/i],
+  ['premium', 'Premium', 'Premium', /premium|modal|bill(ed|ing)?[ _]*amount|amount[ _]*due|monthly|^amount$/i, /annual|total|ytd|year|face|benefit|coverage/i],
+  ['payStatus', 'Payment status', 'Payment status', /pay(ment)?[ _]*status|bill(ing)?[ _]*status|draft[ _]*status|declin|\bnsf\b|return(ed)?[ _]*reason|reject/i],
+  ['payDate', 'Last payment date', 'Last payment date', /last[ _]*(pay|draft|bill|prem)|payment[ _]*date|draft[ _]*date|return(ed)?[ _]*date|paid[ _]*on/i],
+  ['draftDay', 'Draft day', 'Draft day', /draft[ _]*day|pay[ _]*day|bill(ing)?[ _]*day|due[ _]*day/i],
+  ['mode', 'Pay mode', 'Pay mode', /\bmode\b|frequency|bill(ing)?[ _]*(method|type)|pay(ment)?[ _]*(method|type)/i],
+  ['issue', 'Issue / start date', 'Issue date', /issue|effective|eff[ _.]*dt|eff[ _.]*date|start[ _]*date|inception|app(lication)?[ _]*date|policy[ _]*date/i],
+  ['policyStatus', 'Policy status', 'Policy status', /status/i, /pay|bill|draft|call|marital|tobacco/i],
+  ['city', 'City', 'City', /city/i],
+  ['state', 'State', 'State', /^(st|state|province|res(ident)?[ _]*state|.*[ _]state)$/i, /status|statement/i],
+  ['policyNo', 'Policy number', 'Policy #', /policy[ _]*(#|no\b|num|number|id\b)|contract[ _]*(#|no\b|num)|cert(ificate)?[ _]*(#|no|num)|^policy$/i]
+];
+const FDESC = { name: 'client full name', first: 'client first name', last: 'client last name', phone: 'client best phone (cell preferred)', alt: 'client second phone',
+  plan: 'plan/product/coverage name (e.g. cancer, heart attack, dental)', carrier: 'insurance company', paidTo: 'date premiums are paid up to (paid-to date)',
+  lapse: 'lapse, cancel or termination date', premium: 'premium per payment (modal/monthly)', payStatus: 'payment/billing/draft status or decline reason',
+  payDate: 'date of last payment or failed draft', draftDay: 'day of month the draft comes out', mode: 'billing mode/frequency', issue: 'policy issue/effective date',
+  policyStatus: 'policy status (active, lapse pending, grace…)', city: 'client city', state: 'client state', policyNo: 'policy/contract number' };
+const RESERVED = /^(status|tries|outcome|notes|callback|name|phone|plan|carrier|paid to|lapse date|premium|payment status|last payment date|draft day|pay mode|issue date|policy status|city|state|policy #|alt phone)$/i;
+let im = null;
+const isPhone = v => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length === 10 || (d.length === 11 && d[0] === '1'); };
+const asDate = v => {
+  if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() + 432e5);
+  const s = String(v == null ? '' : v).trim(); if (!s) return null;
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return new Date(+m[1], m[2] - 1, +m[3], 12);
+  if (/^\d{4,5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) return new Date(Math.round((+s - 25569) * 864e5) + 432e5);  // Excel serial
+  if (!/[\/\-]|[a-z]{3}/i.test(s)) return null;
+  const d = new Date(s); return isNaN(d) ? null : d;
+};
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the file reader. Check your internet and try again.')); document.head.appendChild(s); });
+}
+function pickHeader(grid) {
+  let best = 0, bi = -1;
+  for (let i = 0; i < Math.min(grid.length, 20); i++) {
+    const cells = grid[i].map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (cells.length < 2) continue;
+    const score = cells.filter(c => c.length < 60 && FIELDS.some(f => f[3].test(c))).length;
+    if (score > best) { best = score; bi = i; }
+  }
+  return bi;
+}
+function ruleMap(heads, body) {
+  const map = {}, taken = new Set(), col = j => body.slice(0, 25).map(r => r[j]);
+  const ok = (key, j) => {
+    const vals = col(j).filter(v => v !== '' && v != null);
+    if (!vals.length) return true;
+    if (key === 'phone' || key === 'alt') return vals.filter(isPhone).length >= vals.length / 2;
+    if (/^(paidTo|lapse|payDate|issue)$/.test(key)) return vals.filter(v => asDate(v)).length >= vals.length / 2;
+    if (key === 'premium') return vals.filter(v => !isNaN(parseFloat(String(v).replace(/[$,]/g, '')))).length >= vals.length / 2;
+    return true;
+  };
+  FIELDS.forEach(([key, , , re, not]) => {
+    let cands = heads.map((hd, j) => j).filter(j => !taken.has(j) && heads[j] && re.test(heads[j]) && !(not && not.test(heads[j])) && ok(key, j));
+    if (key === 'phone') cands.sort((a, b) => /cell|mobile/i.test(heads[b]) - /cell|mobile/i.test(heads[a]) || /primary|home/i.test(heads[b]) - /primary|home/i.test(heads[a]));
+    if (cands.length) { map[key] = cands[0]; taken.add(cands[0]); }
+  });
+  if (map.name != null && (map.first != null || map.last != null)) { delete map.first; delete map.last; }
+  return map;
+}
+const sigOf = heads => heads.map(x => String(x).toLowerCase().trim()).join('|');
+const maps = () => { try { return JSON.parse(store('ld_maps') || '{}'); } catch (e) { return {}; } };
+const guessCarrier = name => { const m = String(name).match(/aetna|cigna|humana|mutual of omaha|\bmoo\b|chubb|\bace\b|manhattan|transamerica|americo|liberty bankers|\blbl\b|\bgtl\b|guarantee trust|united american|\buhc\b|unitedhealth|bankers fidelity|aflac|colonial penn|globe life|royal neighbors|foresters|sentinel|lincoln|great western|gerber|ameritas|physicians mutual|accendo|continental/i); return m ? m[0].replace(/\b\w/g, c => c.toUpperCase()) : ''; };
+
+function resetImport() {
+  im = null; $('imstep1').classList.remove('hide'); $('imstep2').classList.add('hide'); $('imgo').classList.add('hide');
+  $('imhint').textContent = ''; $('imfile').value = ''; $('addurl').value = '';
+}
+$('addbtn').onclick = () => { resetImport(); open('addm'); };
+$('addx').onclick = $('addcancel').onclick = () => close('addm');
+$('addgo').onclick = async () => {
+  const url = $('addurl').value.trim(); if (!url) return;
+  $('addgo').disabled = true;
+  try { const r = await api('addSheet', url); close('addm'); toast('Added ' + r.name); await loadSheets(); }
+  catch (e) { toast(e.message); }
+  $('addgo').disabled = false;
+};
+$('addurl').addEventListener('keydown', e => { if (e.key === 'Enter') $('addgo').onclick(); });
+['dragenter', 'dragover'].forEach(n => $('drop').addEventListener(n, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => $('drop').addEventListener(n, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+$('imfile').addEventListener('change', () => { const f = $('imfile').files[0]; if (f) readFile(f); });
+
+async function readFile(file) {
+  $('imhint').textContent = 'Reading ' + file.name + '…';
+  try {
+    await loadXlsx();
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    let grid = null, hi = -1, best = -1;
+    wb.SheetNames.forEach(n => {
+      const g = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+      const i = pickHeader(g); if (i < 0) return;
+      const score = g.length - i;
+      if (score > best) { best = score; grid = g; hi = i; }
+    });
+    if (!grid) throw new Error('Could not find a header row with a name or phone column in that file.');
+    const raw = grid[hi].map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim());
+    const heads = raw.map((x, j) => x || 'Column ' + (j + 1));
+    const body = grid.slice(hi + 1).filter(r => r.some(v => String(v).trim() !== ''));
+    if (!body.length) throw new Error('That file has headers but no rows.');
+    im = { file: file.name, heads, body, ai: {} };
+    const saved = maps()[sigOf(heads)];
+    im.map = saved ? Object.fromEntries(Object.entries(saved.map).map(([k, h]) => [k, heads.indexOf(h)]).filter(x => x[1] >= 0)) : ruleMap(heads, body);
+    $('imcarrier').value = (saved && saved.carrier) || guessCarrier(file.name) || '';
+    if (!$('imcarrier').value && im.map.carrier != null) $('imcarrier').value = String(body[0][im.map.carrier] || '');
+    $('imname').value = ($('imcarrier').value || file.name.replace(/\.[^.]+$/, '').slice(0, 40)) + ' – ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' });
+    $('imstep1').classList.add('hide'); $('imstep2').classList.remove('hide'); $('imgo').classList.remove('hide');
+    $('imai').textContent = saved ? '· remembered from last time' : '';
+    drawMap(); $('imhint').textContent = '';
+    if (!saved) aiAssist();
+  } catch (e) { $('imhint').textContent = ''; toast(e.message); }
+}
+async function aiAssist() {
+  const gaps = FIELDS.map(f => f[0]).filter(k => im.map[k] == null);
+  if (!gaps.length) return;
+  $('imai').textContent = '· asking AI about the rest…';
+  const mine = im;
+  try {
+    const cols = im.heads.map((hd, j) => ({ head: hd, samples: im.body.slice(0, 4).map(r => r[j] instanceof Date ? iso(asDate(r[j])) : String(r[j] == null ? '' : r[j]).slice(0, 40)) }));
+    const r = await apiPost('aiMap', FDESC, cols, im.file);
+    if (mine !== im) return;
+    if (r.off) { $('imai').textContent = ''; return; }
+    if (r.error) { $('imai').textContent = '· ' + r.error; return; }
+    const used = new Set(Object.values(im.map)); let n = 0;
+    gaps.forEach(k => { const j = r.map[k] ? im.heads.indexOf(r.map[k]) : -1; if (j >= 0 && !used.has(j)) { im.map[k] = j; im.ai[k] = true; used.add(j); n++; } });
+    if (im.map.name != null && im.ai.name) { delete im.map.first; delete im.map.last; }
+    if (!$('imcarrier').value && r.carrier) { $('imcarrier').value = r.carrier; $('imname').value = r.carrier + ' – ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }); }
+    $('imai').textContent = n ? '· AI matched ' + n + ' more' : '· AI found nothing else';
+    drawMap();
+  } catch (e) { if (mine === im) $('imai').textContent = ''; }
+}
+function sample(j) {
+  for (const r of im.body.slice(0, 30)) { const v = r[j]; if (v !== '' && v != null) return v instanceof Date ? iso(asDate(v)) : String(v); }
+  return '';
+}
+function drawMap() {
+  const opts = '<option value="-1">— not in this file —</option>' + im.heads.map((hd, j) => '<option value="' + j + '">' + esc(hd) + '</option>').join('');
+  $('imap').innerHTML = FIELDS.map(([k, label]) => {
+    const j = im.map[k] == null ? -1 : im.map[k];
+    return '<div class="k">' + label + (im.ai[k] ? '<i>AI</i>' : '') + '</div><select class="inp" data-k="' + k + '">' + opts.replace('value="' + j + '"', 'value="' + j + '" selected') + '</select><div class="s">' + esc(j >= 0 ? sample(j) : '') + '</div>';
+  }).join('');
+  summarize();
+}
+$('imap').addEventListener('change', e => {
+  const s = e.target.closest('select'); if (!s) return;
+  const j = Number(s.value), k = s.dataset.k;
+  if (j < 0) delete im.map[k]; else { for (const x in im.map) if (im.map[x] === j && x !== k) delete im.map[x]; im.map[k] = j; }
+  delete im.ai[k]; drawMap();
+});
+['impaid', 'imextra'].forEach(id => $(id).addEventListener('change', summarize));
+function build() {
+  const M = im.map, today = new Date(); today.setHours(23, 59, 59, 0);
+  const get = (r, k) => M[k] == null ? '' : r[M[k]];
+  let noPhone = 0, paidUp = 0;
+  const keep = [];
+  im.body.forEach(r => {
+    const ph = [get(r, 'phone'), get(r, 'alt')].find(isPhone);
+    if (!ph) { noPhone++; return; }
+    if ($('impaid').checked && M.paidTo != null) { const d = asDate(get(r, 'paidTo')); if (d && d > today) { paidUp++; return; } }
+    keep.push(r);
+  });
+  const used = new Set(Object.values(M));
+  const extra = $('imextra').checked ? im.heads.map((x, j) => j).filter(j => !used.has(j) && im.body.some(r => String(r[j]).trim() !== '')) : [];
+  const out = FIELDS.filter(f => f[2] && (M[f[0]] != null || f[0] === 'name' || f[0] === 'phone' || (f[0] === 'carrier' && $('imcarrier').value.trim())));
+  const heads = out.map(f => f[2]).concat(extra.map(j => RESERVED.test(im.heads[j]) ? 'Carrier ' + im.heads[j].toLowerCase() : im.heads[j]));
+  const val = (f, r) => {
+    const k = f[0];
+    if (k === 'name') return M.name != null ? String(get(r, 'name')).trim() : [get(r, 'first'), get(r, 'last')].map(x => String(x).trim()).filter(Boolean).join(' ');
+    if (k === 'phone') { const ph = [get(r, 'phone'), get(r, 'alt')].find(isPhone); return String(ph).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3'); }
+    if (k === 'alt') { const a = get(r, 'alt'); return isPhone(a) && a !== [get(r, 'phone'), a].find(isPhone) ? String(a) : ''; }
+    if (k === 'carrier') return M.carrier != null ? String(get(r, 'carrier')) : $('imcarrier').value.trim();
+    const v = get(r, k);
+    if (/^(paidTo|lapse|payDate|issue)$/.test(k)) { const d = asDate(v); return d ? iso(d) : String(v); }
+    if (k === 'policyNo') return v === '' ? '' : "'" + String(v);
+    return v instanceof Date ? iso(asDate(v)) : String(v == null ? '' : v);
+  };
+  const sortKey = r => { const d = asDate(get(r, 'lapse')) || asDate(get(r, 'paidTo')); return d ? d.getTime() : Infinity; };
+  keep.sort((a, b) => sortKey(a) - sortKey(b));
+  const rowsOut = keep.map(r => out.map(f => val(f, r)).concat(extra.map(j => r[j] instanceof Date ? iso(asDate(r[j])) : String(r[j] == null ? '' : r[j]))));
+  const clients = new Set(keep.map(r => String([get(r, 'phone'), get(r, 'alt')].find(isPhone)).replace(/\D/g, '').slice(-10))).size;
+  return { heads, rows: rowsOut, noPhone, paidUp, clients, extra: extra.length };
+}
+function summarize() {
+  if (!im) return;
+  const b = build(), M = im.map;
+  $('impaid').closest('label').classList.toggle('hide', M.paidTo == null);
+  $('impaidl').textContent = 'Leave out policies that are paid up' + (b.paidUp ? ' (' + b.paidUp + ')' : '');
+  $('imextral').textContent = 'Keep the other ' + (im.heads.length - Object.keys(M).length) + ' columns (shown under More info)';
+  const miss = [];
+  if (M.phone == null) miss.push('a phone column');
+  if (M.name == null && M.first == null && M.last == null) miss.push('a name column');
+  $('imsum').innerHTML = '<b>' + b.rows.length + '</b> policies for <b>' + b.clients + '</b> clients will be imported, most urgent first' +
+    (b.noPhone ? ' · ' + b.noPhone + ' row' + (b.noPhone > 1 ? 's' : '') + ' skipped (no phone)' : '') + (b.paidUp ? ' · ' + b.paidUp + ' paid up' : '') + '.' +
+    (M.paidTo == null && M.lapse == null ? '<br><span style="color:var(--orange)">No paid-to or lapse date found, so there\'s no countdown or urgency sorting. Pick the column below if it\'s there.</span>' : '') +
+    (miss.length ? '<br><span style="color:var(--red)">Pick ' + miss.join(' and ') + ' below.</span>' : '');
+  $('imgo').disabled = !!miss.length || !b.rows.length;
+}
+async function apiPost(fn, ...args) {
+  const C = window.__conf;
+  try {
+    const res = await fetch(C.api, { method: 'POST', body: JSON.stringify({ k: C.k, fn: fn, args: args }) });
+    const r = await res.json();
+    if (r.error) throw Object.assign(new Error(r.error), { server: true });
+    return r.ok;
+  } catch (e) {
+    if (e.server) throw e;
+    if (JSON.stringify(args).length < 6000) return api(fn, ...args);   // fall back to the normal channel for small requests
+    throw new Error('Could not upload to the sheet: ' + e.message);
+  }
+}
+$('imgo').onclick = async () => {
+  const b = build(); if (!b.rows.length) return;
+  const name = $('imname').value.trim() || 'Imported';
+  const all = maps(); all[sigOf(im.heads)] = { map: Object.fromEntries(Object.entries(im.map).map(([k, j]) => [k, im.heads[j]])), carrier: $('imcarrier').value.trim() }; store('ld_maps', JSON.stringify(all));
+  $('imgo').disabled = true; $('addcancel').disabled = true;
+  try {
+    let tabName = '', done = 0;
+    const size = 300;
+    for (let i = 0; i < b.rows.length || i === 0; i += size) {
+      $('imhint').textContent = 'Uploading… ' + Math.min(100, Math.round(100 * i / b.rows.length)) + '%';
+      const r = await apiPost('importRows', name, b.heads, b.rows.slice(i, i + size), tabName, tabName ? '' : $('imcarrier').value.trim());
+      tabName = r.tab; done = r.rows; if (!b.rows.length) break;
+    }
+    close('addm'); toast('Imported ' + b.clients + ' clients into "' + tabName + '"');
+    const sidHome = (camps.find(c => true) || {}).sid;
+    await loadSheets((await api('campaigns')).filter(c => c.tab === tabName).map(c => c.sid + '|' + c.tab)[0]);
+  } catch (e) { toast(e.message); }
+  $('imhint').textContent = ''; $('imgo').disabled = false; $('addcancel').disabled = false;
+};
+$('addcbtn').onclick = () => {
+  if (!tab) { toast('Pick a campaign first'); return; }
+  $('acsub').textContent = 'Adds a row to "' + tab + '". It shows up in the queue right away.';
+  ['acname', 'acphone', 'acnotes'].forEach(i => $(i).value = ''); document.querySelectorAll('#acm input[type=checkbox]').forEach(x => x.checked = false);
+  open('acm'); $('acname').focus();
+};
+$('acx').onclick = () => close('acm');
+async function addClient(callNow) {
+  const kinds = [...document.querySelectorAll('#acm input[type=checkbox]:checked')].map(x => x.value);
+  const c = { name: $('acname').value.trim(), phone: $('acphone').value.trim(), kinds: kinds, notes: $('acnotes').value.trim() };
+  if (c.phone.replace(/\D/g, '').length < 10) { toast('Enter a 10-digit phone number'); return; }
+  $('acsave').disabled = $('acdial').disabled = true;
+  try {
+    const r = await api('addClient', sid, tab, c, agent);
+    close('acm'); toast('Added ' + (c.name || 'client'));
+    rows = await api('list', sid, tab, prefs.sort); selRow = r.row; draw(); if (!cur) { t = null; det = null; who(); loadDetails(selRow); }
+    if (callNow && ready && !cur) $('go').onclick();
+  } catch (e) { toast(e.message); }
+  $('acsave').disabled = $('acdial').disabled = false;
+}
+$('acsave').onclick = () => addClient(false);
+$('acdial').onclick = () => addClient(true);
+
+/* ---------- settings ---------- */
+function segSet(v) { document.querySelectorAll('#smax button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v)); }
+$('smax').addEventListener('click', e => { const b = e.target.closest('button'); if (b) segSet(Number(b.dataset.v)); });
+function openSettings() {
+  $('sfirst').value = agent ? agent.first : ''; $('slast').value = agent ? agent.last : ''; $('semail').value = agent ? agent.email : '';
+  segSet(prefs.max); $('sask').value = prefs.ask; $('setx').classList.toggle('hide', !agent); $('setcancel').classList.toggle('hide', !agent);
+  open('setm'); $(agent ? 'semail' : 'sfirst').focus();
+  loadTeam();
+}
+async function loadTeam() {
+  try {
+    team = await api('team');
+    $('tagency').value = team.agency || ''; $('tgrace').value = team.graceDays || 31; $('tmode').value = team.smsMode || 'off'; $('ttpl').value = team.smsTemplate || '';
+    const nums = await api('smsNumbers');
+    $('tfrom').innerHTML = nums.length ? '<option value="">Choose a text-enabled number</option>' +
+      nums.map(n => '<option value="' + esc(n.number) + '">' + esc(n.number) + (n.name ? ' · ' + esc(n.name) : '') + '</option>').join('') : '<option value="">No text-enabled numbers in CTM</option>';
+    if (team.smsFrom) $('tfrom').value = team.smsFrom;
+  } catch (e) { $('tfrom').innerHTML = '<option value="">Could not load numbers</option>'; }
+}
+function teamForm() { return { agency: $('tagency').value.trim(), graceDays: $('tgrace').value.trim(), smsMode: $('tmode').value, smsFrom: $('tfrom').value, smsTemplate: $('ttpl').value.trim() }; }
+$('setbtn').onclick = openSettings; $('av').onclick = openSettings;
+$('setx').onclick = $('setcancel').onclick = () => close('setm');
+$('ttestgo').onclick = async () => {
+  const to = $('ttest').value.trim(); if (to.replace(/\D/g, '').length < 10) { toast('Enter your 10-digit cell number'); return; }
+  $('ttestgo').disabled = true;
+  try { await api('saveTeam', teamForm()); const r = await api('testText', to, agent); toast(r.ok ? 'Test text sent — check your phone' : 'CTM did not send it: ' + (r.why || r.code)); }
+  catch (e) { toast(e.message); }
+  $('ttestgo').disabled = false;
+};
+$('setsave').onclick = () => {
+  const email = $('semail').value.trim().toLowerCase(), first = $('sfirst').value.trim(), last = $('slast').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !first) { toast('Enter your first name and CTM login email.'); return; }
+  const sel = document.querySelector('#smax button.on');
+  if (team) { const f = teamForm(); if (f.smsMode !== 'off' && !f.smsFrom) { toast('Choose a "Text from" number, or turn the missed-call text off.'); return; }
+    api('saveTeam', f).then(x => { team = x; $('brand').textContent = x.agency || 'Lapse Dialer'; refresh(); if (!cur) loadDetails(t ? t.row : selRow); }).catch(() => {}); }
+  prefs = { max: sel ? Number(sel.dataset.v) : 3, ask: $('sask').value, sort: prefs.sort };
+  store('ld_prefs', JSON.stringify(prefs));
+  const changed = !agent || agent.email !== email;
+  agent = { first, last, email, session: (agent && agent.email === email && agent.session) || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)) };
+  store('ld_agent', JSON.stringify(agent)); window.__agent = agent;
+  close('setm'); me(); who();
+  if (changed) { toast('Logging the phone in as ' + email + '…'); setTimeout(() => location.reload(), 700); } else toast('Settings saved');
+};
+$('themebtn').onclick = () => {
+  const n = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', n); store('ld_theme', n);
+};
+
+/* ---------- dashboard ---------- */
+let drange = 'today';
+const fmt$ = n => '$' + Math.round(n).toLocaleString();
+const hmTalk = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; };
+function delta(cur, prev, kind) {
+  if (!prev) return '';
+  if (kind === 'pts') { const d = cur - prev; return d ? '<div class="td ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '') + d.toFixed(1) + ' pts</div>' : ''; }
+  if (kind === '$') { const d = cur - prev; return d ? '<div class="td ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '−') + fmt$(Math.abs(d)) + ' vs yesterday</div>' : ''; }
+  if (!prev) return '';
+  const p = Math.round(100 * (cur - prev) / prev); return p ? '<div class="td ' + (p > 0 ? 'up' : 'dn') + '">' + (p > 0 ? '+' : '') + p + '% vs yesterday</div>' : '';
+}
+async function loadDash() {
+  $('dbody').innerHTML = '<div class="empty">Loading…</div>';
+  let d; try { d = await api('dashboard', drange); } catch (e) { $('dbody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+  $('dsub').textContent = (d.agency ? d.agency + ' · ' : '') + 'All campaigns';
+  const T = d.total, P = d.prev, rate = x => x.dials ? 100 * x.contacts / x.dials : 0;
+  const tile = (l, v, extra) => '<div class="tile"><div class="tl">' + l + '</div><div class="tv">' + v + '</div>' + (extra || '<div class="td">&nbsp;</div>') + '</div>';
+  const avg = T.contacts ? Math.round(T.talk / T.contacts) : 0;
+  let h = '<div class="tiles">' +
+    tile('Dials', T.dials, delta(T.dials, P && P.dials)) +
+    tile('Answered', T.contacts, delta(T.contacts, P && P.contacts)) +
+    tile('Contact rate', rate(T).toFixed(1) + '%', P && P.dials ? delta(rate(T), rate(P), 'pts') : '') +
+    tile('Talk time', hmTalk(T.talk), '<div class="td">Avg ' + Math.floor(avg / 60) + 'm ' + String(avg % 60).padStart(2, '0') + 's per call</div>') +
+    tile('Converted', T.converted, '<div class="td">Payment fixed</div>') +
+    tile('Will pay', T.promises, '<div class="td">Promised to pay</div>') +
+    tile('Callbacks set', T.callbacks, '<div class="td">' + T.texts + ' missed-call texts</div>') +
+    tile('Premium saved', fmt$(T.premium) + '/mo', P ? delta(T.premium, P.premium, '$') : '') + '</div>';
+  const agentRows = d.agents.length ? d.agents.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + a.dials + '</td><td>' + a.contacts + '</td><td>' + rate(a).toFixed(1) + '%<span class="bar"><i style="width:' + Math.min(100, Math.round(rate(a) * 2)) + '%"></i></span></td><td><b>' + a.converted + '</b></td><td>' + fmt$(a.premium) + '</td><td>' + Math.round(a.talk / 60) + '</td></tr>').join('')
+    : '<tr><td colspan="7" style="text-align:center;color:var(--t3)">No dials yet</td></tr>';
+  const listRows = d.lists.length ? d.lists.map(l => '<tr><td>' + esc(l.name) + '</td><td>' + l.lists + '</td><td>' + l.dials + '</td><td>' + rate(l).toFixed(1) + '%</td><td><b>' + l.converted + '</b></td><td>' + fmt$(l.premium) + '</td></tr>').join('')
+    : '<tr><td colspan="6" style="text-align:center;color:var(--t3)">No dials yet</td></tr>';
+  h += '<div class="two"><div><div class="lab" style="margin-top:0">By agent</div><table><thead><tr><th>Agent</th><th>Dials</th><th>Answered</th><th>Contact</th><th>Converted</th><th>Saved/mo</th><th>Talk min</th></tr></thead><tbody>' + agentRows + '</tbody></table></div>' +
+    '<div><div class="lab" style="margin-top:0">By campaign</div><table><thead><tr><th>Campaign</th><th>Lists</th><th>Dials</th><th>Contact</th><th>Converted</th><th>Saved/mo</th></tr></thead><tbody>' + listRows + '</tbody></table></div></div>';
+  $('dbody').innerHTML = h;
+}
+$('dashbtn').onclick = () => { open('dashm'); loadDash(); };
+$('dashx').onclick = () => close('dashm');
+$('drange').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; drange = b.dataset.v; document.querySelectorAll('#drange button').forEach(x => x.classList.toggle('on', x === b)); loadDash(); });
+
+/* ---------- outcome sheet ---------- */
+let outResolve = null, outPick = '', cdT = 0, outTouched = false;
+const isCb = () => { const o = outcomes.find(x => x.name === outPick); return !!(o && o.callback); };
+function fillCbPickers() {
+  const days = [], now = new Date();
+  for (let i = 0; i < 14; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    days.push({ v: d.toDateString(), l: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) }); }
+  fill($('cbdate'), days);
+  const times = []; for (let m = 8 * 60; m <= 20 * 60 + 30; m += 30) { const d = new Date(2000, 0, 1, 0, m); times.push({ v: String(m), l: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }); }
+  fill($('cbtime'), times);
+}
+function setCb(d) {
+  const dv = new Date(d.getFullYear(), d.getMonth(), d.getDate()).toDateString();
+  if ([...$('cbdate').options].some(o => o.value === dv)) $('cbdate').value = dv;
+  let m = d.getHours() * 60 + d.getMinutes(); m = Math.min(20 * 60 + 30, Math.max(8 * 60, Math.ceil(m / 30) * 30)); $('cbtime').value = String(m);
+}
+function cbValue() { const d = new Date($('cbdate').value); const m = Number($('cbtime').value); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return d; }
+document.querySelectorAll('#cbbox .chipb').forEach(b => b.onclick = () => {
+  outTouched = true; stopCountdown();
+  const d = new Date(); if (b.dataset.q === 'h1') d.setHours(d.getHours() + 1); else { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } setCb(d);
+});
+function drawOutcomes() {
+  $('ocs').innerHTML = outcomes.map((o, i) => '<button class="opt' + (o.name === outPick ? ' on' : '') + '" data-o="' + esc(o.name) + '">' + esc(o.name) + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '') + '</button>').join('');
+  $('cbbox').classList.toggle('hide', !isCb());
+}
+function stopCountdown() { clearInterval(cdT); cdT = 0; $('cd').textContent = nextUpText(); }
+function startCountdown() {
+  stopCountdown();
+  let n = 30; const msg = () => 'No answer — saving that in ' + n + 's. Click anything to stop the timer.';
+  $('cd').textContent = msg();
+  cdT = setInterval(() => { n--; if (n <= 0) { stopCountdown(); saveOutcome(); } else $('cd').textContent = msg(); }, 1000);
+}
+function nextUpText() {
+  if (!t) return '';
+  const i = rows.findIndex(r => r.row === t.row);
+  const nx = rows.slice(i + 1).find(r => { const k = rk(r); return k !== 'ans' && k !== 'done' && k !== 'skip' && !(r.callback && !due(r)); });
+  return nx ? 'Next up: ' + nx.name : '';
+}
+function askOutcome(c, res, laterP) {
+  return new Promise(resolve => {
+    outResolve = resolve; outTouched = false; outPick = res.answered ? '' : 'No answer';
+    $('outt').textContent = 'How did the call go?';
+    $('outs').textContent = c.t.name + ' · ' + c.t.shown + ' · ' + mmss(res.talk || 0);
+    $('onotes').value = ''; fillCbPickers(); const d = new Date(); d.setHours(d.getHours() + 1); setCb(d);
+    drawOutcomes(); open('outm');
+    stopCountdown(); if (outPick === 'No answer') startCountdown();
+    setTimeout(() => $('onotes').focus({ preventScroll: true }), 50);
+    if (laterP) laterP.then(r => {          // CTM's real talk time: correct the suggestion if the agent hasn't acted yet
+      if (!r || outResolve !== resolve || outTouched || flagAns) return;
+      $('outs').textContent = c.t.name + ' · ' + c.t.shown + ' · ' + mmss(r.talk || 0);
+      if (!r.answered && outPick !== 'No answer') { outPick = 'No answer'; drawOutcomes(); startCountdown(); }
+      else if (r.answered && outPick === 'No answer') { stopCountdown(); outPick = ''; drawOutcomes(); }
+    });
+  });
+}
+function saveOutcome() {
+  if (!outPick) { toast('Pick an outcome first'); return; }
+  let callbackAt = null;
+  if (isCb()) { const d = cbValue(); if (d < new Date(Date.now() - 60000)) { toast('Pick a time in the future'); return; } callbackAt = d.toISOString(); }
+  stopCountdown(); close('outm');
+  const r = outResolve; outResolve = null;
+  if (r) r({ outcome: outPick, notes: $('onotes').value, callbackAt: callbackAt });
+}
+function cancelOutcome() { stopCountdown(); close('outm'); const r = outResolve; outResolve = null; if (r) r({ cancel: true }); }
+$('ocs').addEventListener('click', e => { const b = e.target.closest('.opt'); if (!b) return; outTouched = true; stopCountdown(); outPick = b.dataset.o; drawOutcomes(); });
+$('outm').addEventListener('pointerdown', () => { outTouched = true; stopCountdown(); });
+$('onotes').addEventListener('input', () => { outTouched = true; stopCountdown(); });
+$('osave').onclick = saveOutcome; $('ocancel').onclick = cancelOutcome; $('outx').onclick = cancelOutcome;
+$('outm').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); cancelOutcome(); return; }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveOutcome(); return; }
+  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && /^[1-9]$/.test(e.key) && outcomes[Number(e.key) - 1]) { outTouched = true; stopCountdown(); outPick = outcomes[Number(e.key) - 1].name; drawOutcomes(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  ['dashm', 'addm', 'acm'].forEach(id => { if (!$(id).classList.contains('hide')) close(id); });
+  if (!$('setm').classList.contains('hide') && agent) close('setm');
+});
+
+/* ---------- our softphone (CTM's phone does the calling, hidden in a drawer) ---------- */
+let ctmDir = null, fromId = store('ld_from') || '', lastRingId = null, ansTimer = 0;
+const SVG = {
+  out: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M21 3l-7 7"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  in: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3l-7 7M14 4v6h6"/><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
+  end: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3-1.5v-2.5a10 10 0 0 0-7 0V16l-3 1.5z"/></svg>',
+  ok: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9 17 20 6"/></svg>',
+  look: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>'
+};
+let acts = []; try { acts = JSON.parse(store('ld_act') || '[]'); } catch (e) { acts = []; }
+function addAct(kind, text, sub, num) {
+  acts.unshift({ k: kind, x: text, s: sub || '', n: num ? String(num).replace(/\D/g, '').slice(-10) : '', at: Date.now() });
+  acts = acts.slice(0, 60); store('ld_act', JSON.stringify(acts)); drawActs();
+}
+const ago = ms => { const m = Math.floor((Date.now() - ms) / 60000); if (m < 1) return 'Just now'; if (m < 60) return m + ' min ago'; const h = Math.floor(m / 60); if (h < 24) return h + ' hr ago'; return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+function drawActs() {
+  $('actl').innerHTML = acts.length ? acts.map(a => '<div class="ai"' + (a.n ? ' data-n="' + a.n + '" title="Open their file"' : '') + '><span class="ic">' + (SVG[a.k] || SVG.ok) + '</span><span class="at">' + esc(a.x) + (a.s ? '<small>' + esc(a.s) + '</small>' : '') + '</span><span class="aw">' + ago(a.at) + '</span></div>').join('')
+    : '<div class="empty">Calls, outcomes and lookups show up here.</div>';
+}
+$('actl').addEventListener('click', e => { const a = e.target.closest('.ai[data-n]'); if (a && !cur) openLookup(a.dataset.n, 'From recent activity'); });
+$('actclr').onclick = () => { if (acts.length && confirm('Clear your recent activity?')) { acts = []; store('ld_act', '[]'); drawActs(); } };
+setInterval(drawActs, 60000);
+
+// CTM drawer
+function openCtm(why) { $('ctmd').classList.add('open'); $('ctmd').setAttribute('aria-hidden', 'false'); $('ctmwhy').textContent = why || ''; }
+function closeCtm() { $('ctmd').classList.remove('open'); $('ctmd').setAttribute('aria-hidden', 'true'); }
+$('ctmx').onclick = closeCtm;
+$('ctmbtn').onclick = () => $('ctmd').classList.contains('open') ? closeCtm() : openCtm('');
+$('agst').onclick = () => openCtm('Change your status at the top of this panel');
+
+// state
+let sp = { st: 'idle', num: '', name: '', muted: false, held: false, xfer: '', at: 0 };
+const has = m => phone && typeof phone[m] === 'function';
+const tryM = (names, ...a) => { for (const m of names) if (has(m)) { try { phone[m](...a); return true; } catch (e) { toast('CTM: ' + e.message); return true; } } return false; };
+const fmtN = d => d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : d;
+const initials = s => { const w = String(s || '').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).filter(Boolean); return w.length ? ((w[0][0] || '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '#'; };
+function spParty() {
+  if (cur && cur.t) return { name: cur.t.name, num: cur.t.shown };
+  const c = tld && tld.client, ln = lookup ? lookup.shown : '';
+  const nm = c ? [c.first, cleanName(c.last)].filter(Boolean).join(' ') : '';
+  const d = (lookup && lookup.digits) || (inbound ? lastInbound : lastOutbound) || sp.num;
+  const inList = d && rows.find(r => String(r.shown).replace(/\D/g, '') === d);
+  return { name: nm || (inList ? inList.name : '') || 'Unknown caller', num: ln || (d ? fmtN(d) : '') };
+}
+const PAD = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
+function renderSp() {
+  const B = $('spbody');
+  if (sp.st === 'idle') {
+    const keep = $('spn') ? $('spn').value : sp.num;
+    B.innerHTML = fromPicker() + '<div class="spnum"><input id="spn" inputmode="tel" placeholder="Enter a number" autocomplete="off"><button class="del" id="spdel" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m16 9-5 6M11 9l5 6"/></svg></button></div>' +
+      '<div class="spmatch" id="spm"></div><div class="pad">' + PAD.map(([d, l]) => '<button data-d="' + d + '"><b>' + d + '</b><small>' + l + '</small></button>').join('') + '</div>' +
+      '<button class="spgo" id="spcall">' + SVG.out.replace(/14/g, '16') + 'Call</button>';
+    $('spn').value = keep; spMatch();
+    $('spn').addEventListener('input', spMatch);
+    $('spn').addEventListener('keydown', e => { if (e.key === 'Enter') spDial(); e.stopPropagation(); });
+    $('spdel').onclick = () => { $('spn').value = $('spn').value.slice(0, -1); spMatch(); };
+    B.querySelector('.pad').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('spn').value += b.dataset.d; spMatch(); };
+    $('spcall').onclick = spDial; bindFrom();
+    return;
+  }
+  const P = spParty();
+  if (sp.st === 'ring') {
+    B.innerHTML = '<div class="spcall ring"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div><div class="s">Incoming call…</div></div>' +
+      '<div class="two-b"><button class="spgo end" id="spdecl">' + SVG.end.replace(/14/g, '16') + 'Decline</button><button class="spgo" id="spans">' + SVG.in.replace(/14/g, '16') + 'Answer</button></div>';
+    $('spans').onclick = answerNow;
+    $('spdecl').onclick = () => tryM(['hangup']);
+    return;
+  }
+  const live = sp.st === 'live';
+  B.innerHTML = '<div class="spcall"><div class="big">' + esc(initials(P.name)) + '</div><h3>' + esc(P.name) + '</h3><div class="n">' + esc(P.num) + '</div>' +
+    '<div class="s">' + (live ? (sp.held ? 'On hold · ' : 'Connected · ') + '<b id="spt">0:00</b>' : 'Calling…') + (!inbound && fromNum() ? '<br>from ' + esc(fmtN(String(fromNum().number).replace(/\D/g, '').slice(-10))) : '') + '</div></div>' +
+    '<div class="ctl">' +
+      '<button id="spmute" class="' + (sp.muted ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3' + (sp.muted ? 'M3 3l18 18' : '') + '"/></svg>' + (sp.muted ? 'Unmute' : 'Mute') + '</button>' +
+      '<button id="sphold" class="' + (sp.held ? 'on' : '') + '"' + (live ? '' : ' disabled') + '><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>' + (sp.held ? 'Resume' : 'Hold') + '</button>' +
+      '<button id="spkey"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="5" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="18" cy="5" r="1.6"/><circle cx="6" cy="11" r="1.6"/><circle cx="12" cy="11" r="1.6"/><circle cx="18" cy="11" r="1.6"/><circle cx="6" cy="17" r="1.6"/><circle cx="12" cy="17" r="1.6"/><circle cx="18" cy="17" r="1.6"/></svg>Keypad</button>' +
+      '<button id="spxfer"' + (live ? '' : ' disabled') + ' class="' + (sp.xfer === 'transfer' ? 'on' : '') + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Transfer</button>' +
+      '<button id="spadd"' + (live ? '' : ' disabled') + ' class="' + (sp.xfer === 'add' ? 'on' : '') + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg>Add call</button>' +
+      '<button id="spctm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>CTM</button>' +
+    '</div>' +
+    (sp.xfer ? '<div class="xpanel"><div class="xh"><b>' + (sp.xfer === 'add' ? 'Add to call' : 'Transfer to') + '</b><span>' + (sp.xfer === 'add' ? 'They join; you stay on' : 'Click a teammate') + '</span></div>' +
+      '<label class="search xs"><svg width="12" height="12" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="spxq" placeholder="Search team" autocomplete="off"></label>' +
+      '<div class="tml" id="tml">' + teamList(sp.xfer) + '</div>' +
+      '<div class="xfer"><input class="inp mono" id="spxn" inputmode="tel" placeholder="Or a phone number" autocomplete="off"><button class="btn" id="spxgo">' + (sp.xfer === 'add' ? 'Add' : 'Transfer') + '</button></div></div>' : '') +
+    '<button class="spgo end" id="sphang">' + SVG.end.replace(/14/g, '16') + 'Hang up</button>';
+  $('spmute').onclick = () => { if (tryM(['mute'])) { sp.muted = !sp.muted; renderSp(); } };
+  $('sphold').onclick = () => { if (tryM(['hold'])) { sp.held = !sp.held; renderSp(); } };
+  $('spkey').onclick = () => openCtm('Use the keypad here to press menu options');
+  $('spxfer').onclick = () => { sp.xfer = sp.xfer === 'transfer' ? '' : 'transfer'; renderSp(); if (sp.xfer) $('spxq').focus(); };
+  $('spadd').onclick = () => { sp.xfer = sp.xfer === 'add' ? '' : 'add'; renderSp(); if (sp.xfer) $('spxq').focus(); };
+  $('spctm').onclick = () => openCtm('');
+  $('sphang').onclick = () => { if (!tryM(['hangup'])) openCtm('Hang up here'); };
+  if (sp.xfer) {
+    const go = () => {
+      const d = $('spxn').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+      if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+      const how = sp.xfer;
+      if (tryM([how], { what: 'receiving_number', dial: '+1' + d })) { toast((how === 'add' ? 'Adding ' : 'Transferring to ') + fmtN(d)); addAct('out', (how === 'add' ? 'Added ' : 'Transferred to ') + fmtN(d), spParty().name); }
+      sp.xfer = ''; renderSp();
+    };
+    $('spxgo').onclick = go; $('spxn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    $('spxq').addEventListener('input', () => { $('tml').innerHTML = teamList(sp.xfer); });
+    $('spxq').addEventListener('keydown', e => e.stopPropagation());
+    $('tml').onclick = e => { const b = e.target.closest('.tm'); if (!b || !ctmDir) return; const a = ctmDir.agents.find(x => String(x.id) === b.dataset.id); if (a) xferTo(a); };
+  }
+  spTick();
+}
+function spMatch() {
+  const el = $('spm'); if (!el) return;
+  const d = $('spn').value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  const r = d.length === 10 && rows.find(x => String(x.shown).replace(/\D/g, '') === d);
+  el.textContent = r ? r.name + ' · in this campaign' : d.length === 10 ? 'Their TLD file opens when you call' : '';
+}
+function spTick() { const el = $('spt'); if (el && sp.at) { const s = Math.floor((Date.now() - sp.at) / 1000); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } }
+setInterval(spTick, 1000);
+function spDial() {
+  const d = ($('spn') ? $('spn').value : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  if (d.length !== 10) { toast('Enter a 10-digit number'); return; }
+  if (!ready) { toast('The phone isn\'t ready yet'); return; }
+  if (on || cur) { toast('Pause dialing first'); return; }
+  sp.num = d; lastOutbound = d;
+  try { callOut('+1' + d); } catch (e) { toast('The phone could not dial: ' + e.message); return; }
+  sp.st = 'out'; renderSp(); openLookup(d, 'Outbound call');
+  const r = rows.find(x => String(x.shown).replace(/\D/g, '') === d);
+  addAct('out', 'Called ' + (r ? r.name : fmtN(d)), r ? fmtN(d) : '', d);
+}
+function spSet(st) { if (st === 'live' && sp.st !== 'live') sp.at = Date.now(); if (st === 'idle') { sp.muted = sp.held = false; sp.xfer = ''; sp.at = 0; } sp.st = st; renderSp(); }
+phone.addEventListener('ctm:incomingCall', () => {
+  spSet('ring'); setTimeout(renderSp, 60);
+  setTimeout(() => { const P = spParty(); addAct('in', 'Incoming call from ' + P.name, P.name === 'Unknown caller' ? '' : P.num, lastInbound); }, 50);
+  if (!has('answer')) openCtm('Press Answer here');
+});
+phone.addEventListener('ctm:connecting', () => { if (!inbound && sp.st !== 'live') spSet('out'); });
+phone.addEventListener('ctm:start', () => { spSet('live'); if (inbound) closeCtm(); });
+phone.addEventListener('ctm:live-activity', () => { if (sp.st === 'idle' || sp.st === 'ring' && !inbound) spSet('live'); });
+const spEnd = () => {
+  if (sp.st === 'idle') return;
+  const P = spParty(), secs = sp.at ? Math.round((Date.now() - sp.at) / 1000) : 0;
+  addAct('end', 'Call ended' + (P.name && P.name !== 'Unknown caller' ? ' · ' + P.name : ''), secs ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' talk time' : 'Not connected', (cur && cur.t && cur.t.phone) || (lookup && lookup.digits) || '');
+  spSet('idle');
+};
+phone.addEventListener('ctm:end-activity', spEnd);
+phone.addEventListener('ctm:failed', spEnd);
+phone.addEventListener('ctm:status', e => {
+  const s = String((e.detail && (e.detail.status || e.detail.name || e.detail.state)) || ''); if (!s) return;
+  $('agstt').textContent = s.replace(/^\w/, c => c.toUpperCase());
+  $('agst').className = 'agst ' + (awayish(s) ? 'away' : 'ok');
+});
+phone.addEventListener('ctm:ready', () => {
+  if (!$('agst').classList.contains('away') && !$('agst').classList.contains('ok')) { $('agstt').textContent = 'Ready'; $('agst').className = 'agst ok'; }
+  try { console.log('[dialer] CTM phone methods:', Object.getOwnPropertyNames(Object.getPrototypeOf(phone)).filter(k => typeof phone[k] === 'function').join(', ')); } catch (e) {}
+});
+phone.addEventListener('ctm:access_denied', () => { $('agstt').textContent = 'Signed out'; $('agst').className = 'agst away'; });
+
+// breadcrumbs, avatar initials, sidebar state
+function crumbs() {
+  const home = document.body.classList.contains('solo') && !lookup;
+  const o = $('ss').selectedOptions && $('ss').selectedOptions[0];
+  $('crumb1').textContent = lookup && !tab ? 'Look up' : tab && o ? o.textContent.replace(/\s*\(\d[\d,]*\)$/, '') : 'Home';
+  $('crumb2').textContent = home ? 'Overview' : $('who').textContent;
+  $('pav').textContent = home ? initials(agent ? agent.first + ' ' + agent.last : '') : $('who').textContent === 'Select a client' ? '–' : initials($('who').textContent);
+  $('navhome').classList.toggle('on', home);
+  document.querySelector('.nav.camp').classList.toggle('on', !!tab);
+  if (sp.st !== 'idle') renderSp();
+}
+new MutationObserver(crumbs).observe($('who'), { childList: true, characterData: true, subtree: true });
+new MutationObserver(crumbs).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+$('ss').addEventListener('change', crumbs);
+$('navhome').onclick = () => $('brand').onclick();
+document.querySelector('.logo-row').onclick = () => $('brand').onclick();
+$('crumb1').onclick = () => { if (tab && lookup) closeLookup(); else if (!tab) $('brand').onclick(); };
+renderSp(); drawActs();
+
+
+/* ---------- caller ID, team directory, status, answer ---------- */
+const fromNum = () => ctmDir && ctmDir.numbers.find(n => String(n.id) === String(fromId));
+function applyFrom() { const n = fromNum(); if (!n) return; try { phone.dialFrom = n.id; } catch (e) {} }
+function callOut(num) { applyFrom(); return phone.call(num); }
+function loadDir(fresh) {
+  if (!window.__conf) return;
+  api('ctmDir', !!fresh).then(d => {
+    ctmDir = d || { numbers: [], agents: [] };
+    if (fromId && !fromNum()) fromId = '';
+    applyFrom(); renderSp();
+  }).catch(e => { ctmDir = { numbers: [], agents: [], error: /Unknown request/i.test(e.message) ? 'update' : e.message }; renderSp(); });
+}
+function fromPicker() {
+  if (!ctmDir) return '<div class="spfrom"><span>Call from</span><b class="muted">Loading numbers…</b></div>';
+  if (ctmDir.error === 'update') return '<div class="spfrom"><span>Call from</span><b class="muted">Update the sheet script to pick a number</b></div>';
+  if (!ctmDir.numbers.length) return '';
+  return '<label class="spfrom"><span>Call from</span><select id="spfrom"><option value="">CTM default</option>' +
+    ctmDir.numbers.map(n => '<option value="' + esc(n.id) + '"' + (String(n.id) === String(fromId) ? ' selected' : '') + '>' + esc((n.name ? n.name + ' · ' : '') + fmtN(String(n.number).replace(/\D/g, '').slice(-10))) + '</option>').join('') + '</select></label>';
+}
+function bindFrom() {
+  const el = $('spfrom'); if (!el) return;
+  el.onchange = () => { fromId = el.value; store('ld_from', fromId); applyFrom(); const n = fromNum(); toast(n ? 'Calling from ' + fmtN(String(n.number).replace(/\D/g, '').slice(-10)) : 'Calling from your CTM default number'); };
+}
+function teamList(mode) {
+  const A = ctmDir && ctmDir.agents ? ctmDir.agents.filter(a => !agent || String(a.email).toLowerCase() !== String(agent.email || '').toLowerCase()) : [];
+  const q = ($('spxq') && $('spxq').value || '').toLowerCase();
+  const vis = A.filter(a => !q || a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q));
+  return vis.length ? vis.map(a => '<button class="tm" data-id="' + esc(a.id) + '"><span class="tav">' + esc(initials(a.name)) + '</span><span class="tn"><b>' + esc(a.name) + '</b><small>' + esc(a.email) + '</small></span><span class="tgo">' + (mode === 'add' ? 'Add' : 'Transfer') + '</span></button>').join('')
+    : '<div class="muted-s" style="padding:8px 2px">' + (!ctmDir ? 'Loading your team…' : ctmDir.error === 'update' ? 'Update the sheet script to see your team here.' : A.length ? 'No one matches.' : 'No teammates found in CTM.') + '</div>';
+}
+function xferTo(a) {
+  const how = sp.xfer;
+  if (!tryM([how], { what: 'agent', dial: a.id, id: a.id, agent_id: a.id, uid: a.uid, email: a.email })) return;
+  toast((how === 'add' ? 'Adding ' : 'Transferring to ') + a.name);
+  addAct('out', (how === 'add' ? 'Added ' : 'Transferred to ') + a.name, spParty().name);
+  sp.xfer = ''; renderSp();
+}
+// status menu
+$('agst').onclick = e => {
+  e.stopPropagation();
+  const list = (() => { try { return phone.statusList || []; } catch (x) { return []; } })();
+  if (!list.length || !has('setStatus')) { openCtm('Change your status at the top of this panel'); return; }
+  let m = $('stmenu'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'stmenu'; m.className = 'stmenu';
+  const seen = {}, uniq = list.map(x => typeof x === 'string' ? x : (x && (x.name || x.status)) || '').filter(x => x && !seen[x.toLowerCase()] && (seen[x.toLowerCase()] = 1));
+  m.innerHTML = uniq.map(x => '<button data-s="' + esc(x) + '"><i class="' + (awayish(x) ? 'away' : 'ok') + '"></i>' + esc(x.replace(/^\w/, c => c.toUpperCase())) + '</button>').join('');
+  $('sp').appendChild(m);
+  m.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; try { phone.setStatus(b.dataset.s); toast('Status: ' + b.dataset.s); } catch (x) { openCtm('Change your status here'); } m.remove(); };
+};
+document.addEventListener('click', e => { const m = $('stmenu'); if (m && !m.contains(e.target)) m.remove(); });
+phone.addEventListener('ctm:incomingCall', e => {
+  const d = (e && e.detail) || {};
+  lastRingId = d.id || (d.activity && d.activity.id) || (d.call && d.call.id) || (d.parameters && (d.parameters.CallSid || d.parameters.callSid)) || null;
+});
+phone.addEventListener('ctm:start', () => clearTimeout(ansTimer));
+function answerNow() {
+  if (!has('answer')) { openCtm('Press Answer here'); return; }
+  try { phone.answer(lastRingId || undefined); } catch (e) { openCtm('Press Answer here'); return; }
+  clearTimeout(ansTimer);
+  ansTimer = setTimeout(() => { if (sp.st === 'ring') openCtm('Press Answer here'); }, 3500);   // if CTM didn't pick up, show its panel
+}
+/* ---------- start-up ---------- */
+me(); who();
+if (window.__conf) {
+  api('stats', agent).then(kpi).catch(() => {});
+  api('outcomes').then(o => { outcomes = o || []; }).catch(() => {});
+  api('team').then(x => { team = x; if (x && x.agency) $('brand').textContent = x.agency; }).catch(() => {});
+  loadSheets(); loadDir();
+  if (!agent) openSettings();
+}
+
+/* ---------- CTM phone ---------- */
+function pstat(text, cls) { $('ps').textContent = text; $('pstat').className = 'ready' + (cls ? ' ' + cls : ''); }
+phone.addEventListener('ctm:ready', () => { ready = true; pstat('Phone ready', 'ok'); show(); });
+let agentStatus = '';
+const awayish = s => /offline|away|break|lunch|unavail|dnd|busy|meeting|training/i.test(s || '');
+phone.addEventListener('ctm:status', e => {
+  const s = String((e.detail && (e.detail.status || e.detail.name || e.detail.state)) || ''); if (!s) return;
+  agentStatus = s;
+  if (awayish(s)) { pstat('You\'re ' + s.toLowerCase(), ''); if (on) { pause(); toast('You set yourself ' + s.toLowerCase() + ' — dialing paused'); } }
+  else if (ready) pstat('Phone: ' + s, 'ok');
+});
+phone.addEventListener('ctm:access_denied', () => { ready = false; pstat('Phone login refused', 'bad'); say('Check your CTM login email in Settings.'); show(); });
+phone.addEventListener('ctm:requiresToken', () => { if (!awayish(agentStatus)) boot(); });
+phone.addEventListener('ctm:incomingCall', e => {
+  inbound = true; inCall = true;
+  try { console.log('[dialer] incoming', e && e.detail); } catch (x) {}
+  lastInbound = callerOf(e && e.detail) || '';
+  if (on && !cur) { on = false; say('Incoming call — auto-dialing paused. Press Resume when you\'re done.'); }
+  else if (on) { on = false; say('Incoming call — dialing will pause after this call.'); }
+  setPhase('live', 'Inbound call'); show(); toast('Incoming call');
+});
+let lastOutbound = '';
+phone.addEventListener('ctm:connecting', e => {
+  inCall = true;
+  if (cur) { setPhase('dial', 'Ringing'); say(''); return; }
+  if (!inbound) { const n = callerOf(e && e.detail, true); if (n) { lastOutbound = n; setPhase('dial', 'Calling'); if (!lookup || lookup.digits !== n) openLookup(n, 'Outbound call'); } }
+  try { console.log('[dialer] connecting', e && e.detail); } catch (x) {}
+});
+phone.addEventListener('ctm:start', e => {
+  inCall = true; connectedAt = Date.now();
+  if (cur) { setPhase('live', 'Live call'); say(''); return; }
+  const num = inbound ? (lastInbound || callerOf(e && e.detail)) : (lastOutbound || callerOf(e && e.detail, true));
+  setPhase('live', inbound ? 'Inbound call' : 'On a call');
+  try { console.log('[dialer] start', e && e.detail); } catch (x) {}
+  if (num && (!lookup || lookup.digits !== num)) openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
+});
+phone.addEventListener('ctm:live-activity', e => {
+  if (cur || lookup) return;                                  // a call we couldn't identify yet
+  const num = callerOf(e && e.detail, !inbound); if (!num) return;
+  if (inbound) lastInbound = num; else lastOutbound = num;
+  openLookup(num, inbound ? 'Incoming call' : 'Outbound call');
+});
+phone.addEventListener('ctm:live-activity', () => { inCall = true; });
+phone.addEventListener('ctm:end-activity', () => ended());
+phone.addEventListener('ctm:failed', () => ended());
+async function boot() {
+  if (!agent) { pstat('Set up your profile', 'bad'); return; }
+  try { if (typeof phone.getUserAccess === 'function') await phone.getUserAccess(); }
+  catch (e) { pstat('Phone could not start', 'bad'); }
+}
+function clickLaunch() {
+  const root = phone.shadowRoot; if (!root) return setTimeout(clickLaunch, 200);
+  const tryClick = () => { const b = root.querySelector('.launch-open-btn, button[class*="launch"], [data-action*="launch"]'); if (b) { b.click(); obs.disconnect(); } };
+  const obs = new MutationObserver(tryClick); obs.observe(root, { childList: true, subtree: true }); tryClick();
+}
+if (window.__conf && agent) customElements.whenDefined('ctm-phone-embed').then(() => { boot(); clickLaunch(); });
+setTimeout(() => {
+  if (ready || !window.__conf || !agent) return;
+  if (!window.__ctmLogin) { pstat('Phone did not start', 'bad'); say('Reload this tab.'); }
+  else if (window.__ctmLogin !== 'error') {
+    const mic = s => { pstat('Microphone needed', 'bad'); say('Allow the microphone: click the icon left of the address bar, set Microphone to Allow, then reload.'); };
+    const user = () => { pstat('CTM won\'t connect this user', 'bad'); say('Microphone is fine and the login was accepted, but CTM won\'t open a phone for ' + (agent ? agent.email : 'this email') + '. In CTM, that person needs to be a user in this account with softphone access, and the email in Settings must match their CTM login exactly. Then reload.'); };
+    try { navigator.permissions.query({ name: 'microphone' }).then(r => r.state === 'granted' ? user() : mic()).catch(mic); } catch (e) { mic(); }
+  }
+  else $('pstat').className = 'ready bad';
+}, 25000);
+
+/* ---------- controls ---------- */
+function pause() { on = false; show(); if (cur) say('Paused — finish this call; nothing new will be dialed.'); else { setPhase('pause', 'Paused'); say(''); } }
+$('go').onclick = () => {
+  if (!ready || !tab) return;
+  on = true; begun = true; pending = null; const g = ++gen; hangupNow(); show(); next(g, true);
+};
+$('stop').onclick = pause;
+$('resume').onclick = () => {
+  if (inbound) { toast('Finish the inbound call first'); return; }
+  if (!ready) return;
+  on = true; show();
+  if (cur) { say('Resumed — continues when this call ends.'); return; }
+  const g = ++gen, p = pending; pending = null;
+  if (p === 'redial' && t) redialSame(g); else next(g, !t && rows.some(r => r.row === selRow) && !pos.afterPhone);
+};
+$('back').onclick = async () => {
+  const g = ++gen; on = true; begun = true; pending = null;
+  const o = t ? { beforePhone: t.phone, beforeRank: t.rank, sort: prefs.sort } : { beforeRank: Math.max(0, rows.findIndex(r => r.row === selRow)), sort: prefs.sort };
+  hangupNow(); show();
+  let p; try { p = await api('prev', sid, tab, o, agent); } catch (e) { say(e.message); return; }
+  if (g !== gen) return;
+  if (!p) { toast('Already at the top of the list'); return; }
+  if (p.busy) { toast(p.name + ' is being called by ' + p.busy); return; }
+  t = p; pos = { afterPhone: t.phone, afterRank: t.rank }; det = null; who(); loadDetails(t.row); if (await idle(g)) dial(g);
+};
+$('skip').onclick = () => {
+  if (!t) { $('resume').onclick(); return; }
+  const g = ++gen, s = t; if (!s.callback) pos = { afterPhone: s.phone, afterRank: s.rank }; on = true; pending = null; hangupNow(); show();
+  api('skip', s, agent).then(refresh).catch(() => {});
+  next(g, false);
+};
+$('redial').onclick = () => { if (!t) return; const g = ++gen; on = true; begun = true; pending = null; hangupNow(); show(); redialSame(g); };
+$('ans').onclick = () => { if (!cur) return; flagAns = true; show(); who(); toast('Marked answered — you\'ll pick the outcome when the call ends'); };
+document.addEventListener('mouseup', e => { const b = e.target && e.target.closest && e.target.closest('button'); if (b) b.blur(); });
+document.addEventListener('keydown', e => {
+  if (isOpen()) return;
+  const el = e.target;
+  if ((el && el.closest && el.closest('input, select, textarea')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); if (on) pause(); else if (begun) $('resume').onclick(); else if (!$('go').disabled) $('go').onclick(); }
+  else if (k === 'ArrowRight' && !$('skip').disabled) { e.preventDefault(); $('skip').onclick(); }
+  else if (k === 'ArrowLeft' && !$('back').disabled) { e.preventDefault(); $('back').onclick(); }
+  else if ((k === 'r' || k === 'R') && !$('redial').disabled) $('redial').onclick();
+  else if ((k === 'a' || k === 'A') && !$('ans').disabled) $('ans').onclick();
+});
+
+/* ---------- engine ---------- */
+function hangupNow() {
+  if (cur && cur.logP) { const talk = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0; cur.logP.then(lr => lr && api('logResult', lr, 'Hung up (moved on)', talk)).catch(() => {}); }
+  if (cur) api('release', cur.t).catch(() => {});
+  cur = null;
+  if (inCall && !inbound) { try { phone.hangup(); } catch (e) {} }
+}
+async function idle(g) {
+  for (let i = 0; (inCall || inbound) && i < 40 && g === gen; i++) await sleep(250);
+  if (inbound && g === gen) { on = false; show(); say('Inbound call in progress — press Resume when you\'re done.'); return false; }
+  if (inCall && g === gen) inCall = false;
+  return g === gen;
+}
+async function next(g, force) {
+  if (!on || g !== gen) return;
+  try {
+    if (!(await idle(g))) return;
+    const base = { max: prefs.max, sort: prefs.sort };
+    const n = await api('next', sid, tab, force ? Object.assign(base, { start: selRow }) : Object.assign(base, pos), agent);
+    if (g !== gen) return;
+    if (n && (n.busy || n.dnc)) {
+      toast(n.busy ? n.name + ' is being called by ' + n.busy : n.name + ' is on the Do Not Call list');
+      pos = { afterPhone: null, afterRank: Math.max(0, rows.findIndex(r => r.row === selRow)) + 1 }; return next(g, false);
+    }
+    if (!n) { on = false; t = null; det = null; who(); show(); refresh(); setPhase('idle', 'List complete'); say('You reached the end of this list.'); toast('List complete'); return; }
+    t = n; if (!t.callback) pos = { afterPhone: t.phone, afterRank: t.rank };
+    if (t.callback) toast('Callback: ' + t.name);
+    det = null; who(); loadDetails(t.row); dial(g);
+  } catch (e) { on = false; show(); say('Error: ' + e.message); }
+}
+async function redialSame(g) {
+  t = Object.assign({}, t, { tryNo: t.tryNo + 1 }); who();
+  if (await idle(g)) dial(g);
+}
+async function dial(g) {
+  flagAns = false; connectedAt = 0; who();
+  const hr = new Date().getHours();
+  if (hr < 8 || hr >= 21) { on = false; show(); setPhase('pause', 'Stopped'); say('Outside calling hours (8 AM – 9 PM).'); return; }
+  if (g !== gen) return;
+  // Dial first; the sheet bookkeeping runs in the background.
+  const logP = api('dialing', t, agent).then(r => (r && r.ok ? r.logRow : null)).catch(() => null);
+  cur = { g: g, t: t, at: Date.now(), logP: logP }; lookup = null;
+  selRow = t.row; show(); draw();
+  setPhase('dial', 'Dialing'); say('');
+  try { callOut('+1' + t.phone); } catch (e) { cur = null; on = false; show(); say('The phone could not dial: ' + e.message); return; }
+  addAct('out', 'Dialed ' + t.name, t.shown + ' · attempt ' + t.tryNo, t.phone);
+  logP.then(refresh);
+}
+async function ended() {
+  inCall = false; lastOutbound = '';
+  if (lookup && !cur) { lookup.reason = (lookup.reason || '').replace(/^(Incoming|Outbound) call$/, '$1 call · ended'); setTimeout(renderLookup, 0); }
+  if (inbound && !cur && !tab) { inbound = false; setPhase('idle', 'Ready'); show(); say(''); return; }
+  if (inbound && !cur) { inbound = false; setPhase('pause', 'Paused'); show(); say('Inbound call ended — press Resume to keep dialing.'); return; }
+  inbound = false;
+  const c = cur; cur = null; show();
+  if (!c) { connectedAt = 0; setPhase(begun && !on ? 'pause' : 'idle', begun && !on ? 'Paused' : 'Ready'); show(); return; }   // a call that wasn't the dialer's
+  if (c.g !== gen) return;
+  const measured = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
+  const lastTry = c.t.tryNo >= prefs.max;
+  setPhase('idle', 'Wrap-up'); say('');
+  // Save the call in the background; CTM's own talk time arrives a moment later.
+  const endP = c.logP.then(lr => api('end', c.t, c.at, measured, lr, prefs.max, agent, prefs.ask)).catch(() => null);
+  endP.then(r => { if (r) kpi(r.stats); });
+
+  let action, text, saveP = endP;
+  const quick = { answered: flagAns || measured >= 20, talk: measured, lastTry: lastTry };
+  const ask = true;   // the dialer never moves on until an outcome is saved
+
+  if (ask && outcomes.length) {
+    const pick = await askOutcome(c, quick, endP);
+    if (pick.cancel) {                               // no outcome recorded: pause so nothing is dialed by surprise
+      on = false; pending = lastTry ? 'next' : 'redial'; show(); setPhase('pause', 'Paused'); say('No outcome saved. Press Resume to continue.');
+      api('release', c.t).catch(() => {}); refresh(); return;
+    }
+    const o = outcomes.find(x => x.name === pick.outcome) || { final: true };
+    action = o.final || lastTry ? 'next' : 'redial';
+    text = pick.outcome;
+    addAct('ok', pick.outcome + ' · ' + c.t.name, pick.notes ? String(pick.notes).slice(0, 80) : '', c.t.phone);
+    if (o.callback) action = 'next';
+    saveP = endP.then(() => c.logP).then(lr => api('outcome', c.t, pick.outcome, pick.notes, lr, prefs.max, agent, { callbackAt: pick.callbackAt }));
+    if (o.move) {                                   // payment fixed: rows move to the Converted tab — wait so the list lines up
+      say('Moving ' + c.t.name + ' to Converted…');
+      try { const r = await saveP; kpi(r.stats); toast(c.t.name + ' moved to Converted' + (r.premium ? ' · $' + r.premium.toFixed(2) + '/mo saved' : '')); }
+      catch (e) { say('Error: ' + e.message); }
+      if (t && t.row === c.t.row) t = null;
+    } else saveP.then(r => { if (r) kpi(r.stats); refresh(); if (c.t.row === selRow && !cur) loadDetails(c.t.row); }).catch(() => {});
+  } else {
+    const r = await endP;
+    action = r ? r.action : (lastTry ? 'next' : 'redial'); text = r ? r.text : 'No answer';
+    if (action === 'next') api('release', c.t).catch(() => {});
+  }
+  refresh();
+  if (c.g !== gen) return;
+  if (!on) { pending = action; show(); setPhase('pause', 'Paused'); say(text + '. Press Resume to continue.'); return; }
+  if (action === 'redial' && !t) action = 'next';
+  setPhase('idle', action === 'redial' ? 'Redialing' : 'Next client');
+  say(text + (action === 'redial' ? ' — calling again…' : ''));
+  await sleep(GAP);
+  if (c.g !== gen || !on) { pending = action; show(); return; }
+  if (action === 'redial') redialSame(c.g); else next(c.g, false);
+}
+}
+</script>
+</body>
+</html>
