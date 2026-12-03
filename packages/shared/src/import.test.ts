@@ -20,14 +20,27 @@ describe('carrier files', () => {
     });
   });
   it('keeps callable, unpaid policies, most urgent first, without bank details', () => {
-    const r = cleanRows(table, matchColumns(table), { today: '2026-12-02', skipPaidUp: true });
-    expect(r).toMatchObject({ noPhone: 1, paidUp: 1, clients: 2 });
+    const r = cleanRows(table, matchColumns(table), '2026-12-02');
+    expect(r).toMatchObject({ noPhone: [{ firstName: 'No', lastName: 'Phone' }], paidUp: 1, missed: false });
     expect(r.rows.map((x) => [x.firstName, x.lastName, x.phone, x.paidTo, x.state])).toEqual([
       ['Ken', 'Ito', '5552010002', '2026-11-04', 'TX'],
       ['Rosa', 'Diaz', '5552010001', '2026-11-15', 'FL'],
     ]);
     expect(r.rows[1]!.raw).toMatchObject({ 'Policy Number': 'A1' });
     expect(r.rows[1]!.raw).not.toHaveProperty('Bank Account #');
+  });
+  it('keeps only the clients who missed a payment from a commission statement', () => {
+    const statement = readTable([
+      ['Commission Details'],
+      ['COMPANY', 'COMMISSIONTYPE', 'WRITINGAGENTNAME', 'CLIENT', 'POLICYNUMBER', 'COMMISSIONCATEGORY', 'STATE', 'PRODUCT', 'PREMIUMDUEDATE', 'COMMISSIONABLEPREMIUM', 'COMMISSIONAMOUNT', 'COMMISSIONPAIDDATE'],
+      ['CLI', 'Advance Interest', '', '', 'CLI0000001', 'Adjustment', '', 'Dental', '', '0.0', '-120.00', ''],
+      ['CLI', 'Commission Override', 'SAM SELLER', 'ROSA DIAZ', 'CLI0000002', 'Initial', 'FL', 'Dental', '12/20/2026', '-42.10', '0.0', ''],
+      ['CLI', 'Commission Override', 'SAM SELLER', 'KEN ITO', 'CLI0000003', 'First Year', 'TX', 'Dental', '11/20/2026', '31.00', '9.0', ''],
+    ])!;
+    const r = cleanRows(statement, matchColumns(statement), '2026-12-02');
+    expect(r).toMatchObject({ missed: true, rows: [] });
+    expect(r.noPhone).toMatchObject([{ firstName: 'Rosa', lastName: 'Diaz', state: 'FL', paidTo: '2026-12-20', premium: '42.10', paymentStatus: 'Missed payment' }]);
+    expect(r.noPhone).toHaveLength(1);
   });
   it('is not fooled by files with no usable header', () => expect(readTable([['a', 'b'], [1, 2]])).toBeNull());
   it('reads the dates carriers write', () => {

@@ -24,12 +24,16 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await newAdmin(page, baseURL!, 'imp@example.com', 'Ivy Import');
 
   await page.getByRole('link', { name: 'Import a file' }).first().click();
+  await page.route('**/api/import/phones', (r) => {
+    expect(r.request().postDataJSON().people).toMatchObject([{ name: 'No Phone', state: 'TX' }]);
+    return r.fulfill({ json: { off: false, phones: [null] } });
+  });
   await page.getByLabel('Carrier file').setInputFiles({ name: 'aetna_lapse.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
-  await expect(page.getByTestId('import-summary')).toHaveText('2 policies for 2 clients, most urgent first · 1 row skipped (no phone)');
-  await expect(page.getByRole('combobox', { name: 'Phone', exact: true })).toHaveValue('3'); // the client's cell, not the agent's phone
+  // The campaign is made without any questions; clients TLD couldn't place are named.
+  await expect(page.getByTestId('import-summary')).toHaveText('2 imported, 1 left out');
+  await expect(page.getByText('No Phone', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/import.png' });
-  await page.getByRole('button', { name: 'Import 2 clients' }).click();
-
+  await page.getByRole('link', { name: 'Open campaign' }).click();
   // Ken is most urgent; his TLD file is beside the carrier's.
   await expect(page.getByTestId('queue-row')).toHaveCount(2);
   await expect(page.getByTestId('client-name')).toHaveText('Ken Ito');

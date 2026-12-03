@@ -32,6 +32,9 @@ and record an outcome.
 - Phase 2 choices: TLD answers are cached 10 minutes (`tld_cache`); long numbers in notes are masked and revealing one
   is logged; carrier files are read in the browser and only clean rows are sent; Haiku sees headings and a few sample
   rows, and only when the rules can't place a column.
+- Import asks nothing (Luke's choice, Dec 3): drop a file, get a campaign. No column picking. A commission statement keeps only rows with a
+  negative commissionable premium (missed payments). Missing phone numbers come from TLD by name (TLD has no policy numbers); Haiku settles unclear
+  names and leaves out anyone it isn't sure of. The TLD name search (`people` in `tld.ts`) follows TLD's docs but is untested with real keys.
 - Phase 1 choices: claiming uses one Postgres advisory lock (`withClaimLock`) so a client in two campaigns is
   never dialed twice at once; queue and stats refresh by polling every 15–60 s (no WebSockets yet); the phone and
   dialer machines live in `PhoneProvider`, mounted once by `AppLayout`, so calls survive page changes. Calling
@@ -70,8 +73,8 @@ and record an outcome.
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
 - `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
-  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. Without the session id it failed
-  on a real call (Dec 3, 2026); the fix still needs a real call.
+  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. It also needs the
+  body `{hold: "off"}`. It failed on real calls twice (Dec 3, 2026); the latest fix still needs a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: CTM's phone does this itself when the team's "Limit Agent Statuses" is on without Offline in the
@@ -96,6 +99,7 @@ and record an outcome.
 - Base `https://mkck.tldcrm.com`, headers `tld-api-id` / `tld-api-key`. Leads: `/api/egress/leads?phone=`.
   Policies: `/api/egress/policies?lead_id=`. Policy rows lack `lead_id`, so match on `lead_first_name` / `lead_last_name`.
 - Responses come in several shapes; normalize to an array of rows (see `rowsOf_` in the legacy script).
+- Filters: any column name, plus suffixes such as `_like`, `_like_right` and `_has` (docs: esotech.atlassian.net, "TQL - Total Query Language"). Default limit is 10.
 - Ask for columns with `columns=`; discover them from `/api/egress/{endpoint}/docs`.
 - Quoted policies (no sold date) are hidden. "Total benefit package" = sum of sold monthly premiums.
 - Hide zero-value extras and a "converted" date equal to the sold date. Product codes (e.g. AOBGFSL1) can be renamed.

@@ -41,6 +41,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   await page.getByRole('button', { name: 'Mute' }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['mute']);
+  await expect(page.getByRole('button', { name: 'Unmute' })).not.toHaveCSS('background-color', 'rgb(255, 255, 255)'); // its text is white
   await page.screenshot({ path: 'test-results/dialer-live.png' });
 
   // CTM's hold() can't take anyone off hold: Resume asks CTM for each person being held.
@@ -51,10 +52,11 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
     const url = new URL(r.request().url()).pathname;
     if (r.request().headers().authentication !== 'ID fake session') return r.fulfill({ status: 401, headers, json: {} }); // CTM wants both parts
     if (url.endsWith('participants.json')) return r.fulfill({ headers, json: { participants: [{ sid: 'me', moderator: true }, { sid: 'client', held: true }, { sid: 'other', held: false }] } });
+    if (url.includes('/holdwait/')) expect(r.request().postDataJSON()).toEqual({ hold: 'off' });
     resumed.push(url.split('/').pop()!);
     return r.fulfill({ headers, json: { success: works } });
   });
-  await emit(page, 'ctm:live-activity', { activity: { id: 991 } });
+  await emit(page, 'ctm:live-activity-progress', { activity: { id: 991 } });
   await page.getByRole('button', { name: 'Hold', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('On hold');
   await page.getByRole('button', { name: 'Resume', exact: true }).click();

@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ClientFile, ImportBody, QueueEntry, TldFile } from '@npd/shared';
-import { auditLog, clients, columnMappings } from '../src/db/schema';
-import { rowsOf, toFile } from '../src/services/tld';
+import { auditLog, clients } from '../src/db/schema';
+import { peopleIn, rowsOf, toFile } from '../src/services/tld';
 import { testServer } from './helpers';
 
 const lookups: string[] = [];
+const smith = (n: number, first: string, state = 'FL') => ({ lead_first_name: first, lead_last_name: 'Smith / FE', lead_phone: `555301000${n}`, lead_state: state, product: 'Dental', date_sold: '2026-01-05' });
 const tld = {
+  people: async (_firstName: string, lastName: string) => (lastName === 'Smith' ? peopleIn([smith(2, 'Mary A'), smith(3, 'John Q'), smith(4, 'John', 'TX'), smith(5, 'William')]) : []),
   lookup: async (phone: string) => {
     lookups.push(phone);
     if (phone !== '5552010001') return { leads: [], policies: [], notes: [] };
@@ -22,7 +24,10 @@ const tld = {
 };
 const { t, call, user } = testServer({
   tld,
-  matcher: async () => ({ matches: [{ field: 'premium', column: 2 }, { field: 'phone', column: 2 }, { field: 'city', column: 99 }], carrier: 'Aetna' }),
+  matcher: {
+    columns: async () => ({ matches: [{ field: 'premium', column: 2 }, { field: 'phone', column: 2 }, { field: 'city', column: 99 }], carrier: 'Aetna' }),
+    person: async (wanted, options) => (wanted.name === 'Bill Smith' ? options.findIndex((p) => p.name === 'William Smith') + 1 : 0),
+  },
 });
 let admin: { id: string; cookie: string };
 let manager: { id: string; cookie: string };
@@ -38,7 +43,7 @@ const row = (phone: string, o: object = {}) => ({
   paidTo: '2026-11-15', lapseDate: null, premium: '$42.10', paymentStatus: 'NSF', lastPayment: null, raw: { Plan: 'Cancer B' }, ...o,
 });
 const body = (o: Partial<ImportBody> = {}): ImportBody => ({
-  name: 'Aetna Dec', carrier: 'Aetna', folder: 'Aetna', fileName: 'aetna.csv', rowsIn: 4, heads: ['Name', 'Cell'], mapping: { name: 0, phone: 1 },
+  name: 'Aetna Dec', carrier: 'Aetna', folder: 'Aetna', fileName: 'aetna.csv', rowsIn: 4, mapping: { name: 0, phone: 1 },
   rows: [row('5552010001'), row('5552010002', { firstName: 'Ken', lastName: 'Ito', lapseDate: '2026-12-08' }), row('5552010001', { product: 'DVH', lapseDate: '2026-12-30' })], ...o,
 });
 
@@ -61,13 +66,14 @@ describe('carrier file import', () => {
     expect((await call('GET', '/api/folders', { cookie: agent.cookie })).json()).toMatchObject([{ name: 'Aetna' }]);
   });
 
-  it('remembers the columns for the next file with the same header', async () => {
-    const saved = await call('POST', '/api/import/saved-mapping', { cookie: manager.cookie, body: { heads: ['name ', 'CELL'] } });
-    expect(saved.json()).toEqual({ mapping: { name: 0, phone: 1 }, carrier: 'Aetna' });
-    expect((await call('POST', '/api/import', { cookie: manager.cookie, body: body({ name: 'Again', carrier: 'CVS' }) })).statusCode).toBe(201);
-    expect(await t.database.db.select().from(columnMappings)).toHaveLength(1);
+  it('finds missing phone numbers in TLD by name, and leaves out anyone unsure', async () => {
+    const who = (name: string, state = 'FL') => ({ name, state, product: null });
+    const find = async (people: object[]) => (await call('POST', '/api/import/phones', { cookie: manager.cookie, body: { people } })).json();
+    expect(await find([who('Mary Smith'), who('John Smith Jr', 'TX'), who('Bill Smith'), who('Zoe Smith')]))
+      .toEqual({ off: false, phones: ['5553010002', '5553010004', '5553010005', null] });
+    expect(await find([who('Ann Nobody')])).toEqual({ off: false, phones: [null] });
+    expect((await call('POST', '/api/import/phones', { cookie: agent.cookie, body: { people: [who('Mary Smith')] } })).statusCode).toBe(403);
   });
-
   it('saves nothing when a row is bad', async () => {
     const before = (await call('GET', '/api/campaigns', { cookie: agent.cookie })).json().length;
     expect((await call('POST', '/api/import', { cookie: manager.cookie, body: body({ rows: [row('5552010009'), row('12')] }) })).statusCode).toBe(400);

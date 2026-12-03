@@ -183,14 +183,20 @@ function OnCall() {
     const ok = await ctm?.resume();
     setResuming(false);
     if (ok) phone.send({ type: 'TOGGLE_HOLD' });
-    else openDrawer('Still on hold: press Take off Hold here');
+    else {
+      toast(`Resume failed: ${ctm?.problem || 'phone not ready'}`);
+      openDrawer('Still on hold: press Take off Hold here');
+    }
   }
   async function park() {
     setParking(true);
     const ok = await ctm?.park();
     setParking(false);
     if (ok) toast('Call parked');
-    else openDrawer('Not parked: press Park here');
+    else {
+      toast(`Park failed: ${ctm?.problem || 'phone not ready'}`);
+      openDrawer('Not parked: press Park here');
+    }
   }
 
   if (state === 'ringing') {
@@ -221,8 +227,8 @@ function OnCall() {
     setPanel('');
     setNumber('');
   };
-  const control = 'flex h-14 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] bg-white text-[11.5px] font-medium shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas disabled:cursor-default disabled:opacity-40';
-  const on = 'bg-navy text-white hover:bg-navy-hi';
+  const control = 'flex h-14 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11.5px] font-medium shadow-[0_0_0_1px_var(--color-line)] disabled:cursor-default disabled:opacity-40';
+  const look = (pressed = false) => `${control} ${pressed ? 'bg-navy text-white hover:bg-navy-hi' : 'bg-white hover:bg-canvas'}`;
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex flex-col items-center gap-1 py-1">
@@ -233,12 +239,12 @@ function OnCall() {
         <span className="text-ink-2" data-testid="call-state">{live ? `${c.held ? 'On hold' : 'Connected'} · ${mmss(seconds)}` : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <button className={`${control} ${c.muted ? on : ''}`} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{c.muted ? 'Unmute' : 'Mute'}</button>
-        <button className={`${control} ${c.held ? on : ''}`} disabled={!live || resuming} onClick={hold}>{c.held ? 'Resume' : 'Hold'}</button>
-        <button className={control} onClick={() => openDrawer('Use the keypad here to press menu options')}>Keypad</button>
-        <button className={`${control} ${panel === 'transfer' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')}>Transfer</button>
-        <button className={`${control} ${panel === 'add' ? on : ''}`} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')}>Add call</button>
-        <button className={control} disabled={!live || parking} onClick={park}>Park</button>
+        <button className={look(c.muted)} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })}>{c.muted ? 'Unmute' : 'Mute'}</button>
+        <button className={look(c.held)} disabled={!live || resuming} onClick={hold}>{c.held ? 'Resume' : 'Hold'}</button>
+        <button className={look()} onClick={() => openDrawer('Use the keypad here to press menu options')}>Keypad</button>
+        <button className={look(panel === 'transfer')} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')}>Transfer</button>
+        <button className={look(panel === 'add')} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')}>Add call</button>
+        <button className={look()} disabled={!live || parking} onClick={park}>Park</button>
       </div>
       {panel && (
         <>
