@@ -1,14 +1,12 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ROLES, type CreateUser, type UpdateUser, type User } from '@npd/shared';
-import { useTitle } from '../layout/AppLayout';
 import { api } from '../lib/api';
 import { meQuery } from '../lib/session';
 
 const columns = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_120px_130px_90px_220px] items-center gap-3 px-4';
 
-export function Settings() {
-  useTitle('Users');
+export function UsersTab() {
   const me = useSuspenseQuery(meQuery).data!;
   const client = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') });
@@ -41,7 +39,7 @@ export function Settings() {
   }
 
   return (
-    <div className="h-full overflow-auto pb-2">
+    <div>
       <form onSubmit={submit} className="card mb-4 grid grid-cols-[1fr_1.3fr_140px_auto] gap-3 bg-white p-4">
         <input className="field" name="name" placeholder="Full name" aria-label="Full name" required />
         <input className="field" name="email" type="email" placeholder="Email" aria-label="Email" required />

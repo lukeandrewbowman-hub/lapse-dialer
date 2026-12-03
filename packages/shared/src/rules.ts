@@ -56,13 +56,16 @@ export interface QueueItem extends Pick<DialState, 'status' | 'tries' | 'callbac
   dnc: boolean;
   /** Name of another agent who has this client right now. */
   claimedBy: string | null;
+  /** It is too early or too late to call where this client lives. */
+  resting?: boolean;
 }
 
 export type QueuePick =
   | { kind: 'client'; item: QueueItem; callback: boolean }
   | { kind: 'busy'; item: QueueItem; by: string }
   | { kind: 'blocked'; item: QueueItem }
-  | { kind: 'end' };
+  /** `resting`: clients left for later because of calling hours. */
+  | { kind: 'end'; resting: number };
 
 export interface PickOptions {
   maxTries: number;
@@ -75,7 +78,7 @@ export interface PickOptions {
 
 /** `items` are in queue order. Due callbacks come first, except right after pressing Start. */
 export function pickNext(items: QueueItem[], o: PickOptions): QueuePick {
-  const free = (x: QueueItem) => !x.dnc && !x.claimedBy;
+  const free = (x: QueueItem) => !x.dnc && !x.claimedBy && !x.resting;
   if (o.startId) {
     const item = items.find((x) => x.id === o.startId);
     if (item) {
@@ -91,7 +94,8 @@ export function pickNext(items: QueueItem[], o: PickOptions): QueuePick {
   }
   const from = o.afterId ? items.findIndex((x) => x.id === o.afterId) + 1 : 0;
   const item = items.slice(from).find((x) => free(x) && isDialable(x, o.maxTries, o.now));
-  return item ? { kind: 'client', item, callback: callbackDue(item, o.now) } : { kind: 'end' };
+  if (item) return { kind: 'client', item, callback: callbackDue(item, o.now) };
+  return { kind: 'end', resting: items.filter((x) => x.resting && !x.dnc && !x.claimedBy && isDialable(x, o.maxTries, o.now)).length };
 }
 
 /** The Back button: the nearest client above that can be called again. */
@@ -103,7 +107,7 @@ export function pickPrevious(items: QueueItem[], beforeId: string): QueuePick {
     if (item.claimedBy) return { kind: 'busy', item, by: item.claimedBy };
     return { kind: 'client', item, callback: false };
   }
-  return { kind: 'end' };
+  return { kind: 'end', resting: 0 };
 }
 
 export function hourIn(timeZone: string, at: Date): number {
@@ -123,3 +127,10 @@ export const withinCallingHours = (timeZone: string, at: Date, hours: { start: n
   const hour = hourIn(timeZone, at);
   return hour >= hours.start && hour < hours.end;
 };
+
+/** 21 → "9 PM" */
+export const hourLabel = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? 'AM' : 'PM'}`;
+
+/** What time it is for the client, such as "3:42 PM". */
+export const timeIn = (timeZone: string, at: Date) =>
+  new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(at).replace('\u202f', ' ');

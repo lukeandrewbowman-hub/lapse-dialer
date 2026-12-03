@@ -5,14 +5,17 @@ import { createRoot } from 'react-dom/client';
 import { hasRole, type Role } from '@npd/shared';
 import { AppLayout } from './layout/AppLayout';
 import { meQuery } from './lib/session';
+import { CallbacksPage } from './pages/Callbacks';
 import { CampaignPage } from './pages/Campaign';
 import { ClientPage } from './pages/Client';
+import { DoNotCallPage } from './pages/DoNotCall';
 import { Home } from './pages/Home';
 import { ImportPage } from './pages/Import';
 import { ManageCampaigns } from './pages/ManageCampaigns';
+import { SettingsPage } from './pages/Settings';
+import { TeamPage } from './pages/Team';
 import { Login } from './routes/login';
 import { Reset } from './routes/reset';
-import { Settings } from './routes/settings';
 import './styles.css';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
@@ -37,10 +40,13 @@ const routeTree = root.addChildren([
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: '/', component: Home }),
     createRoute({ getParentRoute: () => app, path: '/campaigns/manage', component: ManageCampaigns, beforeLoad: needs('manager') }),
-    createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage }),
+    createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage, validateSearch: (s: Record<string, unknown>): { client?: string } => (typeof s.client === 'string' ? { client: s.client } : {}) }),
     createRoute({ getParentRoute: () => app, path: '/clients/$phone', component: ClientPage }),
+    createRoute({ getParentRoute: () => app, path: '/dashboard', component: TeamPage }),
+    createRoute({ getParentRoute: () => app, path: '/callbacks', component: CallbacksPage }),
+    createRoute({ getParentRoute: () => app, path: '/do-not-call', component: DoNotCallPage }),
     createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),
-    createRoute({ getParentRoute: () => app, path: '/settings', component: Settings, beforeLoad: needs('admin') }),
+    createRoute({ getParentRoute: () => app, path: '/settings', component: SettingsPage, beforeLoad: needs('admin') }),
   ]),
   createRoute({ getParentRoute: () => root, path: '/login', component: Login }),
   createRoute({ getParentRoute: () => root, path: '/reset', component: Reset }),

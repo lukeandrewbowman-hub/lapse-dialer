@@ -57,7 +57,7 @@ describe('finding the number in a CTM event', () => {
   });
 });
 
-const target = (n: number): Target => ({ entryId: `e${n}`, name: `Client ${n}`, phone: `555201000${n}`, tryNo: 1, callback: false });
+const target = (n: number): Target => ({ entryId: `e${n}`, name: `Client ${n}`, phone: `555201000${n}`, tryNo: 1, callback: false, timezone: null });
 
 function dialer(queue: NextResult[], o: { action?: 'next' | 'redial' } = {}) {
   const dialed: string[] = [];
@@ -65,7 +65,7 @@ function dialer(queue: NextResult[], o: { action?: 'next' | 'redial' } = {}) {
   const saved: unknown[] = [];
   const machine = dialerMachine.provide({
     actors: {
-      take: fromPromise(async ({ input }) => (picks.push(input), queue.shift() ?? { kind: 'end' })),
+      take: fromPromise(async ({ input }) => (picks.push(input), queue.shift() ?? { kind: 'end', resting: 0 })),
       startCall: fromPromise(async ({ input }) => ({ ok: true as const, callId: `call-${input.entryId}`, tryNo: input.tryNo, maxTries: 3 })),
       endCall: fromPromise(async ({ input }) => ({ answered: input.talkSeconds >= 20, lastTry: false, talkSeconds: input.talkSeconds })),
       saveOutcome: fromPromise(async ({ input }) => (saved.push(input), { action: o.action ?? 'next', movedTo: null })),

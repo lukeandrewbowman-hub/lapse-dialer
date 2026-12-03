@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
-import { nextTryNumber, pickNext, pickPrevious, type NextResult, type QueueItem, type QueuePick, type Sort } from '@npd/shared';
+import { nextTryNumber, pickNext, pickPrevious, withinCallingHours, type NextResult, type QueueItem, type QueuePick, type Sort } from '@npd/shared';
 import type { Db } from '../db';
 import { calls, campaignEntries as entries, campaigns, clients, doNotCall, entryPolicies, outcomes, users } from '../db/schema';
 import { HttpError } from '../http';
@@ -75,7 +75,7 @@ export async function queueEntries(db: Db, campaignId: string, sort: Sort, userI
   }
   const byClient = new Map(dials.map((d) => [d.clientId, d]));
   return rows.map((r) => ({
-    id: r.entry.id, clientId: r.client.id, name: fullName(r.client), phone: r.client.phone,
+    id: r.entry.id, clientId: r.client.id, name: fullName(r.client), phone: r.client.phone, timezone: r.client.timezone,
     status: r.entry.status, tries: r.entry.tries, outcome: r.outcome,
     callbackAt: r.entry.callbackAt?.toISOString() ?? null, dnc: r.dnc, claimedBy: r.claimedBy,
     kinds: [...(kinds.get(r.entry.id) ?? [])], lapseDate: r.lapseDate,
@@ -97,6 +97,7 @@ export async function takeFromQueue(
   campaignId: string,
   userId: string,
   sort: Sort,
+  timeZone: string | undefined,
   how: { startEntryId?: string; afterEntryId?: string } | { beforeEntryId: string },
 ): Promise<NextResult> {
   const rules = await loadSettings(db);
@@ -105,17 +106,20 @@ export async function takeFromQueue(
     if (!campaign) throw new HttpError(404, 'No such campaign.');
     const now = new Date();
     const rows = await listQueue(tx, campaignId, sort, userId, now);
-    const items = rows.map(toItem);
+    const items = rows.map((r) => {
+      const zone = r.client.timezone ?? timeZone;
+      return { ...toItem(r), resting: !!zone && !withinCallingHours(zone, now, rules.callingHours) };
+    });
     const picked: QueuePick = 'beforeEntryId' in how
       ? pickPrevious(items, how.beforeEntryId)
       : pickNext(items, { maxTries: campaign.maxTries, now, startId: how.startEntryId, afterId: how.afterEntryId });
-    if (picked.kind === 'end') return { kind: 'end' };
+    if (picked.kind === 'end') return picked;
     const row = rows.find((r) => r.entry.id === picked.item.id)!;
     const who = { entryId: row.entry.id, name: fullName(row.client) };
     if (picked.kind === 'busy') return { kind: 'busy', ...who, by: picked.by };
     if (picked.kind === 'blocked') return { kind: 'blocked', ...who };
     await claim(tx, row.entry.id, userId, rules.claimMinutes, now);
     const tryNo = picked.callback || 'beforeEntryId' in how ? 1 : nextTryNumber(row.entry, rules.streakMinutes, now);
-    return { kind: 'client', target: { ...who, phone: row.client.phone, tryNo, callback: picked.callback } };
+    return { kind: 'client', target: { ...who, phone: row.client.phone, tryNo, callback: picked.callback, timezone: row.client.timezone } };
   });
 }

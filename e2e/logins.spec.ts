@@ -6,7 +6,7 @@ test('admin sets up, invites an agent, and the agent signs in', async ({ page, b
   await expect(page).toHaveURL(/\/login$/);
   await newAdmin(page, baseURL!, 'admin@example.com', 'Ada Admin');
 
-  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('Full name').fill('Sam Agent');
   await page.getByLabel('Email').fill('sam@example.com');
   await page.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -21,7 +21,7 @@ test('admin sets up, invites an agent, and the agent signs in', async ({ page, b
   await signIn(page, 'sam@example.com', agentPassword);
   await expect(page.getByText('Your dials today')).toBeVisible();
   await expect(page.getByText('Sam Agent')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Manage campaigns' })).toHaveCount(0);
   await page.goto('/settings');
   await expect(page).toHaveURL(`${baseURL}/`);

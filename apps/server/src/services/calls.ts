@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
-  afterCall, applyOutcome, nextTryNumber, withinCallingHours,
+  afterCall, applyOutcome, hourLabel, nextTryNumber, timeIn, withinCallingHours,
   type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type outcomeSchema, type startCallSchema, type StartCallResult,
 } from '@npd/shared';
 import type { Db } from '../db';
@@ -44,9 +44,10 @@ export async function startCall(db: Db, userId: string, input: z.output<typeof s
     const other = (await heldByOthers(tx, userId, now)).get(client.id);
     if (other) return { ok: false, reason: 'busy', message: `${other} is calling this client.` } as const;
     // The client's own time zone when we know it; until then, the agent's.
-    if (!withinCallingHours(client.timezone ?? input.timeZone, now, rules.callingHours)) {
+    const zone = client.timezone ?? input.timeZone;
+    if (!withinCallingHours(zone, now, rules.callingHours)) {
       const { start, end } = rules.callingHours;
-      return { ok: false, reason: 'hours', message: `Outside calling hours (${start}:00–${end}:00).` } as const;
+      return { ok: false, reason: 'hours', message: `It's ${timeIn(zone, now)} for this client. Calls are allowed ${hourLabel(start)}–${hourLabel(end)} their time.` } as const;
     }
     const tryNo = nextTryNumber(entry, rules.streakMinutes, now);
     await claim(tx, entry.id, userId, rules.claimMinutes, now);
@@ -130,9 +131,10 @@ export async function saveOutcome(db: Db, userId: string, callId: string, input:
   return db.transaction(async (tx) => {
     await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || null }).where(eq(calls.id, callId));
     if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
-    if (outcome.movesTo === 'dnc' && call.toNumber) {
-      await tx.insert(doNotCall).values({ phone: call.toNumber, reason: outcome.name, addedBy: userId }).onConflictDoNothing();
-      await tx.insert(auditLog).values({ userId, action: 'dnc.add', targetType: 'phone', targetId: call.toNumber });
+    const number = call.direction === 'in' ? call.fromNumber : call.toNumber;
+    if (outcome.movesTo === 'dnc' && number) {
+      await tx.insert(doNotCall).values({ phone: number, reason: outcome.name, addedBy: userId }).onConflictDoNothing();
+      await tx.insert(auditLog).values({ userId, action: 'dnc.add', targetType: 'phone', targetId: number });
     }
     if (!call.entryId) return { action: 'next', movedTo: outcome.movesTo } as const;
     const [row] = await tx.select({ entry: entries, maxTries: campaigns.maxTries }).from(entries)

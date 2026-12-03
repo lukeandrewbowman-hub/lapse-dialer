@@ -29,6 +29,8 @@ export interface DialerContext {
   wrap: (EndCallResult & { measured: number }) | null;
   message: string;
   notice: string;
+  /** Clients left in the list because it is too early or late to call them. */
+  resting: number;
 }
 
 export type DialerEvent =
@@ -46,13 +48,13 @@ export type DialerEvent =
 
 const blank: DialerContext = {
   target: null, callId: null, maxTries: 3, after: null, pick: {}, running: false, pending: null,
-  markedAnswered: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '',
+  markedAnswered: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '', resting: 0,
 };
 
 export const dialerMachine = setup({
   types: { context: {} as DialerContext, events: {} as DialerEvent },
   actors: {
-    take: fromPromise<NextResult, Pick>(async () => ({ kind: 'end' })),
+    take: fromPromise<NextResult, Pick>(async () => ({ kind: 'end', resting: 0 })),
     startCall: fromPromise<StartCallResult, Target>(async () => ({ ok: false, reason: 'hours', message: '' })),
     endCall: fromPromise<EndCallResult, { callId: string; talkSeconds: number; movedOn: boolean }>(async () => ({ answered: false, lastTry: false, talkSeconds: 0 })),
     saveOutcome: fromPromise<OutcomeResult, { callId: string; outcome: SavedOutcome }>(async () => ({ action: 'next', movedTo: null })),
@@ -115,7 +117,7 @@ export const dialerMachine = setup({
             target: 'paused',
             actions: assign({ running: false, notice: 'Already at the top of the list.', pending: null }),
           },
-          { target: 'finished' },
+          { target: 'finished', actions: assign({ resting: ({ event }) => (event.output.kind === 'end' ? event.output.resting : 0) }) },
         ],
         onError: { target: 'paused', actions: assign({ running: false, message: ({ event }) => `Error: ${(event.error as Error).message}` }) },
       },
@@ -243,7 +245,10 @@ export const dialerMachine = setup({
       },
     },
     finished: {
-      entry: assign({ running: false, target: null, message: 'You reached the end of this list.' }),
+      entry: assign({
+        running: false, target: null,
+        message: ({ context: { resting: n } }) => n ? `Done for now: ${n} client${n > 1 ? 's are' : ' is'} outside calling hours. Try again later.` : 'You reached the end of this list.',
+      }),
       on: { START: { target: 'picking', actions: assign({ running: true, pick: ({ event }) => (event.entryId ? { startEntryId: event.entryId } : {}) }) } },
     },
   },

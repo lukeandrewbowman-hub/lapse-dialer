@@ -1,6 +1,7 @@
 /** Request schemas and response shapes shared by the page and the server. */
 import { z } from 'zod';
 import type { EntryStatus } from './rules';
+import { OUTCOME_KINDS, type OutcomeKind } from './defaults';
 import { isTimeZone } from './rules';
 import { IMPORT_FIELD_KEYS, type ImportField } from './import';
 import { normalizePhone } from './phone';
@@ -33,14 +34,16 @@ export const addEntrySchema = z.object({
   lapseDate: z.iso.date().optional(),
 });
 
+const timeZone = z.string().max(60).refine(isTimeZone, 'Unknown time zone');
 export const nextSchema = z.object({
+  /** The agent's, for clients whose own time zone we don't know. */
+  timeZone: timeZone.optional(),
   sort: z.enum(SORTS).default('urgent'),
   startEntryId: id.optional(),
   afterEntryId: id.optional(),
 });
 export const prevSchema = z.object({ sort: z.enum(SORTS).default('urgent'), beforeEntryId: id });
 
-const timeZone = z.string().max(60).refine(isTimeZone, 'Unknown time zone');
 export const startCallSchema = z.union([
   z.object({ source: z.literal('dialer'), entryId: id, timeZone }),
   z.object({ source: z.literal('softphone'), phone }),
@@ -83,6 +86,71 @@ export const matchSchema = z.object({
 });
 export const noteSchema = z.object({ body: z.string().trim().min(1).max(5000) });
 export const productNameSchema = z.object({ code: z.string().trim().toUpperCase().min(1).max(100), name: z.string().trim().max(60) });
+
+const whole = (min: number, max: number) => z.number().int().min(min).max(max);
+export const settingsSchema = z.object({
+  // Federal law allows sales calls from 8 AM to 9 PM where the client lives, so hours can only be made shorter.
+  callingHours: z.object({ start: whole(8, 20), end: whole(9, 21) }).refine((h) => h.start < h.end, 'The start must be before the end'),
+  answeredTalkSeconds: whole(5, 300),
+  streakMinutes: whole(1, 240),
+  claimMinutes: whole(5, 120),
+  maxTries: whole(1, 5),
+  graceDays: whole(0, 90),
+  outcomeAutoSaveSeconds: whole(10, 300),
+}).partial().strict();
+
+const kind = z.enum(Object.keys(OUTCOME_KINDS) as [OutcomeKind, ...OutcomeKind[]]);
+export const newOutcomeSchema = z.object({ name: z.string().trim().min(1).max(40), kind });
+export const outcomeEditSchema = newOutcomeSchema.extend({ active: z.boolean() }).partial().strict();
+export const outcomeOrderSchema = z.object({ ids: z.array(id).min(1).max(100) });
+
+export const addDncSchema = z.object({
+  phones: z.array(phone).min(1, 'Enter a number').max(10_000, 'Add at most 10,000 numbers at a time'),
+  reason: z.string().trim().max(200).optional(),
+});
+export const dashboardQuery = z.object({ timeZone });
+
+/** Today's day is `today`; each agent and day with calls has one result. */
+export interface Dashboard {
+  today: string;
+  agents: {
+    id: string;
+    name: string;
+    lastCallAt: string | null;
+    onCall: { name: string; since: string; direction: 'out' | 'in' } | null;
+    callbacks: number;
+  }[];
+  results: { userId: string; day: string; dials: number; answered: number; talkSeconds: number; saved: number }[];
+}
+
+export interface Callback {
+  entryId: string;
+  campaignId: string;
+  campaign: string;
+  name: string;
+  phone: string;
+  at: string;
+  timezone: string | null;
+  /** Who agreed the callback, and what they wrote. */
+  userId: string | null;
+  by: string | null;
+  notes: string | null;
+}
+
+export interface DncPage {
+  total: number;
+  rows: { phone: string; name: string | null; reason: string | null; by: string | null; at: string }[];
+}
+
+export interface AuditRow {
+  id: string;
+  at: string;
+  by: string | null;
+  action: string;
+  /** The user, campaign or outcome changed, by name, when it still exists. */
+  target: string | null;
+  detail: Record<string, unknown> | null;
+}
 
 export type ImportBody = z.input<typeof importSchema>;
 export type MatchBody = z.input<typeof matchSchema>;
@@ -146,6 +214,8 @@ export interface Outcome {
   countsAsAnswered: boolean;
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
+  autoSave: boolean;
+  active: boolean;
 }
 
 export interface Folder {
@@ -169,6 +239,7 @@ export interface QueueEntry {
   clientId: string;
   name: string;
   phone: string;
+  timezone: string | null;
   status: EntryStatus;
   tries: number;
   outcome: string | null;
@@ -187,13 +258,14 @@ export interface Target {
   phone: string;
   tryNo: number;
   callback: boolean;
+  timezone: string | null;
 }
 
 export type NextResult =
   | { kind: 'client'; target: Target }
   | { kind: 'busy'; entryId: string; name: string; by: string }
   | { kind: 'blocked'; entryId: string; name: string }
-  | { kind: 'end' };
+  | { kind: 'end'; resting: number };
 
 export type StartCallResult =
   | { ok: true; callId: string; tryNo: number; maxTries: number }

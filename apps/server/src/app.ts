@@ -17,6 +17,8 @@ import { createCtm, type Ctm } from './services/ctm';
 import { createMatcher, type Matcher } from './services/matcher';
 import { createTld, type Tld } from './services/tld';
 import { authRoutes } from './routes/auth';
+import { settingsRoutes } from './routes/settings';
+import { teamRoutes } from './routes/team';
 import { userRoutes } from './routes/users';
 
 interface Options {
@@ -77,6 +79,8 @@ export async function buildApp({
   dialingRoutes(app, db, requireUser, jobs);
   clientRoutes(app, db, requireUser, tld);
   importRoutes(app, db, requireUser, matcher);
+  teamRoutes(app, db, requireUser);
+  settingsRoutes(app, db, requireUser);
   ctmRoutes(app, requireUser, ctm);
 
   const serveWeb = webRoot !== undefined && existsSync(webRoot);
