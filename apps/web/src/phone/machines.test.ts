@@ -206,15 +206,27 @@ describe('dialer machine', () => {
     actor.send({ type: 'START' });
     for (const dials of [1, 2]) {
       await waitFor(actor, (s) => s.matches('calling') && dialed.length === dials);
-      actor.send({ type: 'VOICEMAIL' });
+      actor.send({ type: 'HEARD', said: 'Hi, this is', who: '' });
+      expect(hangups()).toBe(dials - 1);
+      actor.send({ type: 'HEARD', said: 'Hi, this is Rosa, leave a message', who: 'nobody' });
       expect(hangups()).toBe(dials);
       actor.send({ type: 'CALL_ENDED', talkSeconds: 22 });
     }
     await waitFor(actor, (s) => s.matches('calling') && dialed.length === 3);
-    actor.send({ type: 'VOICEMAIL' });
+    actor.send({ type: 'HEARD', said: 'leave a message', who: 'nobody' });
     expect(hangups()).toBe(2);
+    expect(actor.getSnapshot().context.message).toContain('leave a message');
     actor.send({ type: 'CALL_ENDED', talkSeconds: 22 });
     await waitFor(actor, (s) => s.matches('wrapUp'));
+  });
+
+  it('stays on the line with a call screener', async () => {
+    const { actor, hangups } = dialer([client(1)]);
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'HEARD', said: 'Say your name and why you are calling', who: 'screening' });
+    expect(hangups()).toBe(0);
+    expect(actor.getSnapshot().context.message).toContain('say your name');
   });
 
   it('lets the agent say a short call was answered', async () => {

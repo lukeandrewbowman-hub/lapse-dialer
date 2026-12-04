@@ -22,8 +22,7 @@ describe('finding a call in CTM', () => {
 describe('phone sign-in', () => {
   const sent: unknown[] = [];
   let annCookie = '';
-  const held: string[] = [];
-  const fake = { changeHold: async (id: string, action: string) => { if (id === '13') throw new Error('CTM refused'); held.push(`${action} ${id}`); }, phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, recording: async () => null, directory: async () => toDirectory(
+  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, recording: async () => null, directory: async () => toDirectory(
     [{ id: 7, number: '+18885550100', name: 'Main' }, { id: 8, number: '+18885550101', active: false }],
     [{ id: 1, email: 'Ann@example.com', first_name: 'Ann' }, { id: 2, email: 'bob@example.com', first_name: 'Bob', last_name: 'Agent' }],
   ) };
@@ -44,16 +43,6 @@ describe('phone sign-in', () => {
       agents: [{ id: '1', name: 'Ann', email: 'Ann@example.com' }, { id: '2', name: 'Bob Agent', email: 'bob@example.com' }],
     });
     expect((await call('GET', '/api/ctm/directory', { cookie: annCookie })).json().agents).toHaveLength(1);
-  });
-
-  it('takes a call off hold or parks it, for signed-in agents', async () => {
-    const ask = (path: string, cookie?: string) => call('POST', `/api/ctm/calls/${path}`, { cookie, body: {} });
-    expect((await ask('12/resume')).statusCode).toBe(401);
-    expect((await ask('12/hangup', annCookie)).statusCode).toBe(400);
-    expect((await ask('12/resume', annCookie)).statusCode).toBe(200);
-    expect((await ask('12/park', annCookie)).statusCode).toBe(200);
-    expect((await ask('13/park', annCookie)).json().message).toBe('CTM refused');
-    expect(held).toEqual(['resume 12', 'park 12']);
   });
 
   it('fetches talk time from CTM in the background after a call ends', async () => {

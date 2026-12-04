@@ -145,7 +145,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByRole('tab', { name: 'Outcomes' }).click();
   await page.getByLabel('New outcome').fill('Moved away');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByTestId('outcome-row')).toHaveCount(17);
+  await expect(page.getByTestId('outcome-row')).toHaveCount(18);
   await page.screenshot({ path: 'test-results/outcomes.png' });
   await page.getByRole('button', { name: 'Turn off' }).last().click(); // leaves the list as the other tests expect it
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(1);

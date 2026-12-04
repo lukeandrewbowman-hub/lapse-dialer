@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { heardIn, type Heard } from '@npd/shared';
 import type { Env } from '../env';
 
 export interface Listener {
@@ -24,6 +25,38 @@ export function createTranscriber({ DEEPGRAM_API_KEY: key }: Env): Transcribe | 
     if (!response.ok) throw new Error(`Deepgram answered ${response.status}`);
     const data = (await response.json()) as { results?: { channels?: { alternatives?: { transcript?: string }[] }[] } };
     return (data.results?.channels ?? []).map((c) => c.alternatives?.[0]?.transcript ?? '').join('\n').trim();
+  };
+}
+
+/** Tells who picked up from the first words of a call. */
+export type Judge = (said: string) => Promise<Heard>;
+
+const pickedUp = z.object({ who: z.enum(['nobody', 'screening', 'person', 'unclear']) });
+
+/** Wording that leaves no doubt is settled at once. Without the Claude key, nothing else is. */
+export function createJudge({ ANTHROPIC_API_KEY: apiKey }: Env): Judge {
+  const client = apiKey ? new Anthropic({ apiKey, timeout: 6000, maxRetries: 0 }) : null;
+  return async (said) => {
+    const sure = heardIn(said);
+    if (sure || !said || !client) return sure;
+    const { parsed_output } = await client.messages.parse({
+      model: 'claude-haiku-5-5',
+      max_tokens: 2000,
+      output_config: { effort: 'low', format: zodOutputFormat(pickedUp) },
+      messages: [{
+        role: 'user',
+        content: 'An insurance agent is calling a client. These are the first words heard from the other end, in any language. ' +
+          'The transcript is automatic, may contain mistakes, and may stop mid-sentence because the call is still going on.\n\n' +
+          `${JSON.stringify(said)}\n\nWho picked up?\n` +
+          '- nobody: a voicemail greeting (a personal one too), a full mailbox, or a phone company recording, such as a number not in service or a customer who is unavailable.\n' +
+          '- screening: an assistant or service that asks who is calling or why, or to press a key, before it connects the call. The client may be listening.\n' +
+          '- person: someone talking live.\n' +
+          '- unclear: it could still be more than one of these. A bare "Hello?" or a name is unclear, because greetings start like that too. ' +
+          'So is being asked for a name and reason, until it is clear whether that is for a message or for screening.',
+      }],
+    });
+    const who = parsed_output?.who ?? 'unclear';
+    return who === 'unclear' ? '' : who;
   };
 }
 

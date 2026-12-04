@@ -1,18 +1,18 @@
 /**
- * Listens for voicemail greetings. CTM plays the call inside its own frame, where the page can't reach it,
+ * Listens to who picks up. CTM plays the call inside its own frame, where the page can't reach it,
  * so this hears the sound of the whole tab, which the agent has to share.
  */
-import { isVoicemail } from '@npd/shared';
+import type { Heard } from '@npd/shared';
 
-const CLIP_MS = 3000;
+const STEP_MS = 1500;
 /** CTM may count the ringing as part of the call. */
 const LONGEST_MS = 60_000;
 /** After this much talking it is a person. */
 const TALK_MS = 25_000;
 
-async function words(sound: Blob): Promise<string> {
+async function hear(sound: Blob): Promise<{ said: string; who: Heard } | null> {
   const response = await fetch('/api/voicemail', { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: sound });
-  return response.ok ? ((await response.json()) as { said: string }).said : '';
+  return response.ok ? response.json() : null;
 }
 
 export class Ear {
@@ -46,40 +46,47 @@ export class Ear {
     return true;
   }
 
-  /** Calls `found` once if the call turns out to be a voicemail. Returns a function that stops listening. */
-  listen(found: () => void): () => void {
+  /** Reports the words heard so far, until it is clear who picked up. Returns a function that stops listening. */
+  listen(report: (said: string, who: Heard) => void): () => void {
     const tracks = this.sound?.getAudioTracks() ?? [];
     if (!tracks.length) return () => {};
     const began = Date.now();
-    const said: string[] = [];
     let firstWords = 0;
     let on = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let busy = false;
     let recorder: MediaRecorder;
+    let current: Blob[];
     const stop = () => {
       on = false;
-      clearTimeout(timer);
       if (recorder.state !== 'inactive') recorder.stop();
     };
-    const clip = (n: number) => {
+    // Each time, everything since the first words is sent again: whole sentences are understood far better than pieces.
+    const record = () => {
+      const parts: Blob[] = [];
+      current = parts;
       recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: 'audio/webm' });
       recorder.ondataavailable = async ({ data }) => {
-        const text = on && data.size ? await words(data).catch(() => '') : '';
-        if (!on || !text) return;
-        firstWords ||= Date.now();
-        said[n] = text;
-        if (!isVoicemail(said.join(' '))) return;
-        stop();
-        found();
-      };
-      recorder.start();
-      timer = setTimeout(() => {
-        recorder.stop();
+        parts.push(data);
+        if (!on || busy || parts !== current) return;
+        busy = true;
+        const heard = await hear(new Blob(parts, { type: 'audio/webm' })).catch(() => null);
+        busy = false;
+        if (!on) return;
         const now = Date.now();
-        if (now - began < LONGEST_MS && (!firstWords || now - firstWords < TALK_MS)) clip(n + 1);
-      }, CLIP_MS);
+        if (heard?.said) {
+          firstWords ||= now;
+          report(heard.said, heard.who);
+        }
+        if (heard?.who || now - began > LONGEST_MS || (firstWords && now - firstWords > TALK_MS)) stop();
+        else if (!firstWords && parts.length >= 4) {
+          // Only ringing so far.
+          recorder.stop();
+          record();
+        }
+      };
+      recorder.start(STEP_MS);
     };
-    clip(0);
+    record();
     return stop;
   }
 

@@ -2,8 +2,7 @@
  * The only file that touches CTM's <ctm-phone-embed>. It turns CTM's events into typed ones and checks
  * that each method exists before calling it, because only some of them are in CTM's public docs.
  */
-import { changeHold, normalizePhone, type CallAction } from '@npd/shared';
-import { api } from '../lib/api';
+import { normalizePhone } from '@npd/shared';
 
 const CTM_API = 'https://app.calltrackingmetrics.com/api/v1';
 export const CTM_SCRIPT = 'https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js';
@@ -132,7 +131,7 @@ export class CtmPhone {
     return true;
   }
 
-  /** Why the last `resume` or `park` failed, to show the agent. */
+  /** Why the last `resume` failed, to show the agent. */
   problem = '';
   private callerId = '';
   /** `callerId` is a CTM tracking number's id; empty means the agent's CTM default. Unconfirmed on the live account; harmless if ignored. */
@@ -150,22 +149,34 @@ export class CtmPhone {
   hangup = () => this.run('hangup');
   mute = () => this.run('mute');
   hold = () => this.run('hold');
-  /** Asks CTM as the signed-in agent. If CTM turns that down, our server asks with the team's own keys. */
-  private async change(action: CallAction): Promise<boolean> {
+  /**
+   * Takes everyone off hold. CTM's `hold()` only ever puts people on hold, so this makes the same requests as the
+   * "Take off Hold" buttons in CTM's own panel, as the signed-in agent. False when someone may still be on hold.
+   */
+  async resume(): Promise<boolean> {
     this.problem = '';
-    if (!this.activityId) this.problem = 'CTM has not said which call this is';
-    else
-      try {
-        await changeHold((path, body) => this.request(path, body), this.activityId, action);
-      } catch (error) {
-        console.error('[ctm]', action, error);
-        await api(`/ctm/calls/${this.activityId}/${action}`, { method: 'POST', body: {} }).catch((e: Error) => (this.problem = `${(error as Error).message}; ${e.message}`));
-      }
+    try {
+      if (!this.activityId) throw new Error('CTM has not said which call this is');
+      const { participants = [] } = await this.request<{ participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>(`/${this.activityId}/participants.json?v2=1`);
+      const others = participants.filter((p) => !p.moderator);
+      if (!others.length) throw new Error('CTM listed nobody on the call');
+      const held = others.filter((p) => p.held);
+      // CTM can be slow to mark someone as held; "off" is harmless for anyone who isn't.
+      await Promise.all((held.length ? held : others).map(async (p) => {
+        const result = await this.request<{ success?: boolean }>(`/${this.activityId}/holdwait/${p.sid}`, { hold: 'off' });
+        if (result.success === false) throw new Error('CTM refused');
+      }));
+    } catch (error) {
+      console.error('[ctm] resume', error);
+      this.problem = (error as Error).message;
+    }
     return !this.problem;
   }
-  resume = () => this.change('resume');
-  park = () => this.change('park');
-  /** CTM's phone only takes keypad presses typed on the keyboard while it has the focus. */
+  /**
+   * Parks the call: the caller waits on hold, any teammate can pick up, and this agent is free. CTM's phone passes `type` on as the
+   * action to take, so this is its own Park button. CTM then ends the call here, and says nothing when it can't.
+   */
+  park = () => this.run('transfer', { type: 'park' });  /** CTM's phone only takes keypad presses typed on the keyboard while it has the focus. */
   typeKeys(): boolean {
     const frame = this.el.querySelector('iframe');
     frame?.focus({ preventScroll: true });
@@ -195,7 +206,11 @@ export class CtmPhone {
       });
       if (response.status !== 400 && response.status !== 401) break;
     }
-    if (!response?.ok) throw new Error(`CTM answered ${response?.status}`);
+    if (!response?.ok) {
+      const said = (await response?.json().catch(() => null)) as { error?: unknown; message?: unknown; reason?: unknown } | null;
+      const why = said?.error ?? said?.message ?? said?.reason;
+      throw new Error(`CTM answered ${response?.status}${why ? ` (${JSON.stringify(why).slice(0, 120)})` : ''}`);
+    }
     return response.json() as Promise<T>;
   }  answer = (ringId: string | null) => !!ringId && this.run('answer', ringId);
   transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });

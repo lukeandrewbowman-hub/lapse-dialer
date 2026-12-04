@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { waitFor } from 'xstate';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
 import { Title } from '../components/Title';
@@ -91,10 +92,11 @@ function Today() {
 function DialPad() {
   const { callNumber, ctm, dialer, openDrawer, onScreen } = usePhone();
   const ready = usePhoneState((s) => s.matches('ready'));
-  const [value, setValue] = useState('');
-  /** With nothing typed, Call rings the client on screen. */
-  const shown = value ? null : onScreen;
-  const [panel, setPanel] = useState<'' | 'keypad' | 'parked'>('');
+  /** The number of the client on screen is filled in until the agent changes it. */
+  const [typed, setTyped] = useState<string | null>(null);
+  useEffect(() => setTyped((t) => t || null), [onScreen?.phone]);
+  const value = typed ?? (onScreen ? formatPhone(onScreen.phone) : '');
+  const shown = onScreen && normalizePhone(value) === onScreen.phone ? onScreen : null;  const [panel, setPanel] = useState<'' | 'keypad' | 'parked'>('');
   const parked = useQuery({ queryKey: ['parked'], queryFn: () => ctm!.parked(), enabled: !!ctm && ready, refetchInterval: 30_000, retry: false });
   const toast = useToast();
   const pickUp = (call: ParkedCall) => {
@@ -111,18 +113,18 @@ function DialPad() {
     <button className={`btn h-11 shadow-none ${panel === name ? 'bg-navy text-white hover:bg-navy-hi' : 'bg-canvas hover:bg-tint'}`} aria-expanded={panel === name} onClick={() => toggle(name)}><Icon name={name === 'keypad' ? 'keypad' : 'park'} className="size-4" />{label}</button>
   );
   const go = () => {
-    const number = value ? normalizePhone(value) : shown?.phone;
+    const number = normalizePhone(value);
     if (!number) return toast('Enter a 10-digit number');
-    void callNumber(number).then(() => setValue(''));
+    void callNumber(number).then(() => setTyped(null));
   };
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-accent">
-        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none placeholder:text-ink-3 data-filled:placeholder:text-ink" data-filled={shown ? '' : undefined} inputMode="tel" placeholder={shown ? formatPhone(shown.phone) : 'Enter a number'} aria-label="Number to call"
-          value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }} />
-        {value && <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" onClick={() => setValue(value.slice(0, -1))}>⌫</button>}
+        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none placeholder:text-ink-3" inputMode="tel" placeholder="Enter a number" aria-label="Number to call"
+          value={value} onFocus={(e) => typed === null && e.target.select()} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }} />
+        {value && <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" title={typed === null ? 'Clear the number' : 'Delete'} onClick={() => setTyped(typed === null ? '' : value.slice(0, -1))}>{typed === null ? '✕' : '⌫'}</button>}
       </div>
-      <button className="btn-good h-12 min-w-0 rounded-xl text-[15px]" onClick={go}><Icon name="phone" /><span className="truncate">Call{shown && ` ${shown.name.split(' ')[0] || formatPhone(shown.phone)}`}</span></button>
+      <button className="btn-primary h-12 min-w-0 rounded-xl text-[15px]" onClick={go}><Icon name="phone" /><span className="truncate">Call{shown && ` ${shown.name.split(' ')[0] || formatPhone(shown.phone)}`}</span></button>
       <div className="grid grid-cols-2 gap-2">
         {tab('keypad', 'Keypad')}
         {tab('parked', parked.data?.length ? `Parked (${parked.data.length})` : 'Parked')}
@@ -130,7 +132,7 @@ function DialPad() {
       {panel === 'keypad' && (
         <div className="grid grid-cols-3 gap-2">
           {PAD.map(([digit, letters]) => (
-            <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-card shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setValue(value + digit)}>
+            <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-card shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setTyped((typed ?? '') + digit)}>
               <b className="text-[16px] font-medium">{digit}</b><small className="text-[9px] tracking-wider text-ink-3">{letters}</small>
             </button>
           ))}
@@ -212,25 +214,32 @@ function OnCall() {
   const name = target?.name ?? (known || (c.number ? formatPhone(c.number) : 'Unknown caller'));
   const shown = target ? formatPhone(target.phone) : known ? formatPhone(c.number) : '';
   const run = (ok: boolean | undefined, why: string) => ok || void openDrawer(why);
-  const failed = (what: string) => toast(`${what} didn't work: ${ctm?.problem || 'phone not ready'}. Try again.`);
   async function hold() {
     if (!c.held) return void (ctm?.hold() && phone.send({ type: 'TOGGLE_HOLD' }));
     setResuming(true);
     const ok = await ctm?.resume();
     setResuming(false);
     if (ok) phone.send({ type: 'TOGGLE_HOLD' });
-    else failed('Resume');
+    else toast(`Resume didn't work: ${ctm?.problem || 'phone not ready'}. Try again.`);
   }
   async function park() {
     setParking(true);
-    const ok = await ctm?.park();
+    const parked = !!ctm?.park() && (await waitFor(phone, (s) => !s.matches('live'), { timeout: 10_000 }).then(() => true, () => false));
     setParking(false);
-    if (ok) toast('Call parked');
-    else failed('Park');
+    toast(parked ? 'Call parked' : "The call wasn't parked. Try again.");
   }
-  const type = () => {
-    setPanel('keypad');
-    if (!ctm?.typeKeys()) toast('Press Keypad again, then type');
+  // CTM's frame has the focus while the agent types to it.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const back = () => setTyping(false);
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, []);
+  const type = () => setTyping(!!ctm?.typeKeys());
+  const keypad = () => {
+    setPanel(panel === 'keypad' ? '' : 'keypad');
+    if (panel !== 'keypad') type();
+    else window.focus();
   };
   if (state === 'ringing') {
     return (
@@ -268,13 +277,18 @@ function OnCall() {
       </Caller>
       <div className="grid grid-cols-3 gap-y-4">
         <Round icon="mic" label={c.muted ? 'Unmute' : 'Mute'} look={c.muted ? PRESSED : undefined} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })} />
-        <Round icon="keypad" label="Keypad" look={panel === 'keypad' ? PRESSED : undefined} disabled={!live} onClick={type} />
+        <Round icon="keypad" label="Keypad" look={panel === 'keypad' ? PRESSED : undefined} disabled={!live} onClick={keypad} />
         <Round icon={c.held ? 'play' : 'pause'} label={c.held ? 'Resume' : 'Hold'} look={c.held ? PRESSED : undefined} disabled={!live || resuming} onClick={hold} />
         <Round icon="plus" label="Add call" look={panel === 'add' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')} />
         <Round icon="transfer" label="Transfer" look={panel === 'transfer' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')} />
         <Round icon="park" label="Park" disabled={!live || parking} onClick={park} />
       </div>
-      {panel === 'keypad' && <p className="rounded-xl bg-tint px-3 py-2.5 text-center font-medium">Type the numbers on your keyboard.<span className="block text-[12px] font-normal text-ink-2">Clicked somewhere else? Press Keypad again.</span></p>}
+      {panel === 'keypad' && (
+        <div className="flex flex-col gap-2">
+          <button className={`cursor-pointer rounded-xl px-3 py-2.5 font-medium ${typing ? 'bg-tint text-accent' : 'bg-canvas'}`} onClick={type}>{typing ? 'Type the numbers on your keyboard' : 'Click here, then type the numbers'}</button>
+          <button className="btn" onClick={() => openDrawer('Press Keypad, then the numbers')}>Click the numbers instead</button>
+        </div>
+      )}
       {panel === 'add' && <button className="btn h-11 justify-between px-4" onClick={() => add(AETNA, 'Aetna')}><span>Add Aetna</span><span className="font-mono text-ink-2">{formatPhone(AETNA)}</span></button>}
       {(panel === 'add' || panel === 'transfer') && (
         <>

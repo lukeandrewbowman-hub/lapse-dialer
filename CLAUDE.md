@@ -83,17 +83,16 @@ and record an outcome.
 - **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
-- `hold()` only puts people on hold. To resume or park, `changeHold` (`packages/shared/src/ctm.ts`) asks CTM's calls API, first as the agent (`Authentication: ID <token> <sessionId>`,
-  then the token alone), then from our server with the team's keys. Resume needs the body `{hold: "off"}`. It failed on real calls three times; the server route (Dec 4) still needs a
-  real call. When it fails, the reason is in the message on screen and, as "CTM hold", in Render's log. Never open CTM's panel for it: Luke dislikes that.
-- Keypad presses during a call: CTM's phone only takes them from the keyboard while its frame has the focus (`typeKeys`). Untested on a real call.
+- `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` with `{hold: "off"}` for each held participant, as the agent (`CtmPhone.resume`). Not yet confirmed on a real
+  call. When it fails, the message on screen has CTM's reason. Our API keys get a 403 for live calls, so don't try from the server. Never open CTM's panel for it: Luke dislikes that.
+- Park: `transfer({type: 'park'})`, which CTM's phone passes to its own Park action. POSTing to `/hold/{sid}` ourselves gets a 422. Not yet confirmed on a real call.- Keypad presses during a call: CTM's phone only takes them from the keyboard while its frame has the focus (`typeKeys`). Untested on a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).
   `PhoneProvider` sets the chosen status again up to 3 times, then tries another away status. Not yet confirmed on the real phone.
 - CTM also reports Offline by itself while dialing (its profile refresh, a missed call, a second session, the station check). Only a status the agent picked
   (`kept` in `PhoneProvider`) pauses the dialer; three dials in a row that never connect while offline pause it too.
-- Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
+- Parked calls (untested on a real call): `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
@@ -131,7 +130,8 @@ and record an outcome.
   recording to Deepgram, and Haiku picks the outcome. Unclear ones show "Needs outcome" in the queue. Pressing Answered during the call still asks. Untested on real recordings
   (CTM's `audio` field). Transcripts aren't stored.
 - Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
-  in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
+  and sends everything since the first words every 1.5 s; Deepgram turns it into text and `createJudge` (sure wording, else Haiku) tells who picked up: nobody (any greeting or recording), call screening, or a person.
+  Nobody: hangs up, except on the last try, when the agent can leave a message. Screening (Apple, Google) is never hung up on: the agent has to talk through it. Nothing heard is stored.
 - Each tracked outcome (`outcomes.tracked`, Settings > Outcomes) has its own page in the sidebar (`Results.tsx`: Payment fixes, Renewals, Marketplace transfers), with By agent and Add. Results come from `outcome_log`, written by `decide`.
   A fix says which policies and how many months (`outcome_log.policies`); the commission saved uses the client's state and is frozen when saved (`priced`). "Next week" puts a question off (`later_on`).
   Outcomes with `needs_payment_date` ask for pay today or postdate, one or more payments and a new draft date. Someone answers on the page whether it went through, then the same
@@ -140,7 +140,7 @@ and record an outcome.
 - Outcomes and callbacks can be edited later (`editOutcome`, `editCallback`): the result keeps its agent and day. Agents edit their own outcomes, managers anyone's.
 - Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Agent commission (for Cameron, the owner; no base pay). Statements, Commissions and Rates pages were removed (Dec 4): don't bring them back. One line per client (`salesOf`); "Option 1: X" is an option of X.
   Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
-  Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans have no rate yet.
+  Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans pay too little to track: no rate, on purpose (Luke, Dec 4).
 - Aetna pays twice a week: Thursday's statement has Sunday-Wednesday payments, Monday's has Thursday-Saturday. 45 days after a policy's paid-to date it takes back
   premium x rate x (9 - months paid): `atRisk`, checked to the cent against statements (Dec 4). Saves have a back
   payment and, separately, a new regular draft date (`outcome_log.next_draft`). Unconfirmed: that Aetna pays the commission again when a payment is fixed after the take-back.

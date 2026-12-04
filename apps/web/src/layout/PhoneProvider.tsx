@@ -12,7 +12,7 @@ import { api } from '../lib/api';
 import { myTimeZone } from '../lib/format';
 import { clientQuery, tldQuery, voicemailQuery } from '../lib/queries';
 import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
-import { canScreen, dialerMachine } from '../phone/dialerMachine';
+import { dialerMachine, listens } from '../phone/dialerMachine';
 import { Ear } from '../phone/ear';
 import { phoneMachine } from '../phone/phoneMachine';
 import { useToast } from './toast';
@@ -220,7 +220,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [interrupted, phoneReady, outcomeFor, dialer, navigate]);
 
-  // Voicemails are hung up on before the last try.
+  // The dialer hangs up on voicemail before the last try.
   const ear = useMemo(() => new Ear(), []);
   useEffect(() => () => ear.close(), [ear]);
   const detects = useQuery(voicemailQuery).data?.on;
@@ -231,10 +231,10 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     toast('Voicemail detection is off. To turn it on, reload the page and share this tab with its sound.');
   }, [detects, ear, toast]);
   const onLine = useSelector(phone, (s) => s.matches('live'));
-  const screening = useSelector(dialer, (s) => (s.matches('calling') && canScreen(s.context) ? s.context.callId : null));
+  const listening = useSelector(dialer, (s) => (s.matches('calling') && listens(s.context) ? s.context.callId : null));
   useEffect(() => {
-    if (onLine && screening) return ear.listen(() => dialer.send({ type: 'VOICEMAIL' }));
-  }, [onLine, screening, ear, dialer]);
+    if (onLine && listening) return ear.listen((said, who) => dialer.send({ type: 'HEARD', said, who }));
+  }, [onLine, listening, ear, dialer]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {

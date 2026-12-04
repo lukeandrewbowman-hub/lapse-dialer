@@ -1,4 +1,4 @@
-import { changeHold, normalizePhone, type CallAction, type Directory } from '@npd/shared';
+import { normalizePhone, type Directory } from '@npd/shared';
 import type { Env } from '../env';
 
 const API = 'https://api.calltrackingmetrics.com/api/v1';
@@ -19,8 +19,6 @@ export interface Ctm {
   recording(ctmCallId: string): Promise<Blob | null>;
   /** The numbers agents can call from, and the people they can transfer to. */
   directory(): Promise<Directory>;
-  /** Takes a call off hold, or parks it. Throws the reason when CTM doesn't. */
-  changeHold(callId: string, action: CallAction): Promise<void>;
 }
 
 type CtmCall = Record<string, unknown>;
@@ -82,12 +80,6 @@ export function createCtm(env: Env): Ctm | null {
       directory = { at: Date.now(), value: toDirectory(numbers, people) };
       return directory.value;
     },
-    changeHold: (callId, action) =>
-      changeHold(async <T>(path: string, body?: object) => {
-        const response = await request(`${APP}/accounts/${encodeURIComponent(account)}/calls${path}`, body);
-        if (!response.ok) throw new Error(`CTM answered ${response.status}`);
-        return (await response.json()) as T;
-      }, callId, action),
     async phoneAccess(user) {
       const me = { email: user.email, first_name: user.firstName, last_name: user.lastName, session_id: user.sessionId };
       const response = await request(`${APP}/accounts/${encodeURIComponent(account)}/phone_access`, me);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isVoicemail } from './voicemail';
+import { heardIn } from './voicemail';
 
 it.each([
   "Hi, you've reached Rosa. Please leave a message.",
@@ -7,11 +7,19 @@ it.each([
   'The person you are trying to reach is not available. At the tone, please record your message.',
   'Sorry I can’t take your call right now',
   'The voice mailbox is full and cannot accept messages',
-  "Leave your name and number and I'll call you back",
-  'please leave. A message', // split between two clips
-])('knows a voicemail: %s', (said) => expect(isVoicemail(said)).toBe(true));
+  "We're sorry, your call cannot be completed as dialed.",
+  'The number you have dialed is not in service',
+  'please leave. A message',
+])('knows nobody answered: %s', (said) => expect(heardIn(said)).toBe('nobody'));
+
+it.each([
+  "Hi, if you record your name and reason for calling, I'll see if this person is available.",
+  "The person you're calling is using a screening service from Google. Go ahead and say your name and why you're calling.",
+  "I'll see if they're available. You can also leave a message.",
+])('knows call screening: %s', (said) => expect(heardIn(said)).toBe('screening'));
 
 it.each([
   '', 'Hello?', "She's not available right now, do you want to leave a message?", 'Can I take a message?', 'I got your voicemail yesterday',
-  "Hi, if you record your name and reason for calling, I'll see if this person is available.",
-])('leaves a person alone: %s', (said) => expect(isVoicemail(said)).toBe(false));
+  // Either a greeting or a screener, so not decided by wording alone.
+  'Please leave your name and reason for calling',
+])('leaves the rest open: %s', (said) => expect(heardIn(said)).toBe(''));

@@ -1,7 +1,13 @@
-// Only wording a machine uses. A person may say "he's not available" or "do you want to leave a message?",
-// and call screening ("record your name and reason for calling") can still end with a person.
-const GREETINGS = [
-  /(?<!\b(?:to|can|could|wanna) )\bleave (?:me |us )?(?:a |your )?(?:brief |short |quick |detailed |voice )*(?:message|name)\b/,
+/** Who picked up: nobody (a greeting or recording), a call screener with the client behind it, or the client. Empty while unclear. */
+export type Heard = 'nobody' | 'screening' | 'person' | '';
+
+// Only wording that leaves no doubt. Everything else is for Claude to judge.
+const SCREENING = [
+  /\b(?:call screening|screening service|screening (?:this|your|their|his|her) calls?)\b/,
+  /\bsee if (?:this person|they|he|she)(?:'s|'re| is| are)? available\b/,
+];
+const NOBODY = [
+  /(?<!\b(?:to|can|could|wanna) )\bleave (?:me |us )?(?:a |your )?(?:brief |short |quick |detailed |voice )*message\b/,
   /\b(?:after|at) the (?:tone|beep)\b/,
   /\bforwarded to (?:an? |the )?(?:automat|voice)/,
   /\brecord your (?:voice )?message\b/,
@@ -9,10 +15,13 @@ const GREETINGS = [
   /\bmail ?box (?:is full|(?:that )?has not been set up)/,
   /\b(?:trying to reach|you are calling|you're calling) is (?:currently )?(?:not available|unavailable)/,
   /\b(?:can't|cannot|unable to|not able to) (?:take|answer|get to) your call\b/,
+  /\b(?:call|number) (?:cannot|can't|can not) be completed\b/,
+  /\bnumber you (?:have )?(?:dialed|called|are calling|reached|have reached) (?:is|has been) (?:not|no longer|disconnected|changed|temporarily)/,
 ];
 
-/** Whether these first words of a call are a voicemail greeting. */
-export function isVoicemail(said: string): boolean {
+/** What the first words of a call say by themselves. */
+export function heardIn(said: string): Heard {
   const words = said.toLowerCase().replace(/’/g, "'").replace(/[^a-z']+/g, ' ');
-  return GREETINGS.some((g) => g.test(words));
+  if (SCREENING.some((s) => s.test(words))) return 'screening';
+  return NOBODY.some((g) => g.test(words)) ? 'nobody' : '';
 }

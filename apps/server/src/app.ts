@@ -15,7 +15,7 @@ import { dealRoutes } from './routes/deals';
 import { dialingRoutes } from './routes/dialing';
 import { importRoutes } from './routes/imports';
 import { createCtm, type Ctm } from './services/ctm';
-import { createTranscriber, type Transcribe } from './services/listener';
+import { createJudge, createTranscriber, type Transcribe } from './services/listener';
 import { createMatcher, type Matcher } from './services/matcher';
 import { createTld, type Tld } from './services/tld';
 import { authRoutes } from './routes/auth';
@@ -88,7 +88,7 @@ export async function buildApp({
   dealRoutes(app, db, requireUser);
   settingsRoutes(app, db, requireUser);
   ctmRoutes(app, requireUser, ctm);
-  voicemailRoutes(app, requireUser, transcribe);
+  voicemailRoutes(app, requireUser, transcribe, createJudge(env));
 
   const serveWeb = webRoot !== undefined && existsSync(webRoot);
   if (serveWeb) await app.register(fastifyStatic, { root: webRoot });

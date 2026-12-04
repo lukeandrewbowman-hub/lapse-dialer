@@ -3,7 +3,7 @@
  * Server calls are actors supplied by the page (and by tests), so this file has no network code.
  */
 import { assign, fromPromise, setup } from 'xstate';
-import type { ChosenPolicy, EndCallResult, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
+import type { ChosenPolicy, EndCallResult, Heard, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
 
 export interface Pick {
   startEntryId?: string;
@@ -33,7 +33,7 @@ export interface DialerContext {
   interrupted: boolean;
   pending: 'redial' | 'next' | null;
   markedAnswered: boolean;
-  /** This call reached a voicemail, and the dialer hung up. */
+  /** Nobody picked up but a machine, and the dialer hung up. */
   voicemail: boolean;
   wrap: (EndCallResult & { measured: number }) | null;
   message: string;
@@ -50,7 +50,8 @@ export type DialerEvent =
   | { type: 'BACK' }
   | { type: 'REDIAL' }
   | { type: 'MARK_ANSWERED' }
-  | { type: 'VOICEMAIL' }
+  /** The first words of the call, and who they show has picked up. */
+  | { type: 'HEARD'; said: string; who: Heard }
   | { type: 'CALL_ENDED'; talkSeconds: number }
   | { type: 'INBOUND' }
   | { type: 'SAVE'; outcome: SavedOutcome }
@@ -63,8 +64,10 @@ const blank: DialerContext = {
   markedAnswered: false, voicemail: false, wrap: null, message: 'Choose a client in the queue, then press Start.', notice: '', resting: 0,
 };
 
-/** Voicemails are hung up on until the last try, when the agent can leave a message. */
-export const canScreen = (c: DialerContext) => c.running && !c.markedAnswered && !!c.target && c.target.tryNo < c.maxTries;
+/** Whether the dialer listens to who picked up. */
+export const listens = (c: DialerContext) => c.running && !c.markedAnswered && !!c.target;
+const LAST_TRY = 'Voicemail on the last try: leave a message after the beep.';
+const SCREENED = "Call screening: say your name and why you're calling.";
 
 export const dialerMachine = setup({
   types: { context: {} as DialerContext, events: {} as DialerEvent },
@@ -193,8 +196,18 @@ export const dialerMachine = setup({
       on: {
         PAUSE: { actions: [assign({ running: false, message: 'Paused: finish this call; nothing new will be dialed.' }), 'cancelDial'] },
         RESUME: { actions: assign({ running: true, message: 'Resumed: continues when this call ends.' }) },
-        MARK_ANSWERED: { actions: assign({ markedAnswered: true }) },
-        VOICEMAIL: { guard: ({ context }) => canScreen(context), actions: [assign({ voicemail: true }), 'hangup'] },
+        MARK_ANSWERED: { actions: assign({ markedAnswered: true, message: '' }) },
+        HEARD: [
+          // On the last try the agent can leave a message.
+          {
+            guard: ({ context, event }) => listens(context) && event.who === 'nobody' && context.target!.tryNo < context.maxTries,
+            actions: [assign({ voicemail: true }), 'hangup'],
+          },
+          {
+            guard: ({ context }) => listens(context),
+            actions: assign({ message: ({ event }) => (event.who === 'nobody' ? LAST_TRY : event.who === 'screening' ? SCREENED : event.who ? '' : `Heard: ${event.said.slice(-90)}`) }),
+          },
+        ],
         CALL_ENDED: { target: 'ending' },
         // Moving on mid-call hangs up; the call is still saved.
         NEXT: { target: 'movingOn', actions: ['toNext', 'hangup'] },

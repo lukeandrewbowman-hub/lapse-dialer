@@ -31,10 +31,7 @@ export function WeeklyPay() {
 
   // While another week loads, the old one is still on screen.
   const busy = save.isPending || query.isPlaceholderData;
-  const mark = (deals: Deal[], result: Status | 'later') => {
-    save.mutate({ deals, result });
-    if (result === 'paid' && deals.some((d) => d.agentCents === null)) toast('No commission rate yet: click the client to enter the amount');
-  };
+  const mark = (deals: Deal[], result: Status | 'later') => save.mutate({ deals, result });
   /** One line: a client's policies together, or one of them under its name. */
   const answers = (deals: Deal[], apart: boolean, more: ReactNode, product?: string) => {
     const d = deals[0]!;

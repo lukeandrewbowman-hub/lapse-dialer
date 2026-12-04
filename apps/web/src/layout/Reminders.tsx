@@ -8,10 +8,13 @@ import { desktopAlert } from '../lib/alerts';
 import { useNow } from '../lib/now';
 import { callbacksQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
+import { usePhoneState } from './PhoneProvider';
 
 export function Reminders() {
   const me = useSuspenseQuery(meQuery).data!;
   const now = useNow();
+  // Beside the phone during a call, so it never covers Hang up.
+  const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   const callbacks = useQuery(callbacksQuery).data ?? [];
   const [closed, setClosed] = useState<string[]>([]);
   const shown = callbacks
@@ -33,7 +36,7 @@ export function Reminders() {
   });
 
   return (
-    <div className="fixed right-[18px] bottom-[18px] z-20 flex w-[330px] flex-col gap-2 max-[1400px]:w-[300px]">
+    <div className={`fixed bottom-[18px] z-20 flex w-[330px] flex-col gap-2 max-[1400px]:w-[300px] ${idle ? 'right-[18px]' : 'right-[366px] max-[1400px]:right-[336px]'}`}>
       {shown.slice(0, 3).map((c) => {
         const close = () => setClosed((keys) => [...keys, c.key]);
         return (
