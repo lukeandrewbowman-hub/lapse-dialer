@@ -20,7 +20,7 @@ and record an outcome.
   Any change to the `.gs` means Luke must paste it in and deploy a new version, which he dislikes, so avoid
   back-end changes to the legacy app unless necessary.
 - **New app:** Phases 0–3 and the hold/Resume fix are merged to `main` and live at https://north-point-dialer.onrender.com.
-  Merging doesn't update the live app: in Render, use Manual Deploy > Deploy latest commit. Merge and deploy in batches.
+  Every push to `main` goes live by itself about 4 minutes later, once the tests pass (`deploy` in `ci.yml`). So merge in batches, and only when Luke says so.
   Next: real-call tests (caller ID, hold and Resume, transfer to a teammate), then Phase 4 (moving agents off the old dialer).
   See `README.md` for commands. `legacy/index.html` is a snapshot of the live page; the live copy is the root `index.html`.
 - Aetna's policySummary: monthly price = yearly premium / 12 (its modal premium is quarterly). `entry_policies.paid_to` is set when the lapse date is
