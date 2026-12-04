@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { formatCents, productParts, salesOf, type Deal, type DealPage } from '@npd/shared';
 import { DealForm } from '../components/DealForm';
 import { DealStatus, Earned } from '../components/DealStatus';
@@ -34,12 +34,10 @@ export function DealsPage() {
   );
 }
 
-/** Equally wide columns, so more of them fit as the page gets wider. */
-const row = 'flex w-full items-center gap-2.5 px-4 text-left';
-const cell = 'min-w-0 flex-1';
-const number = `${cell} text-right font-mono`;
-const wide = 'hidden @5xl:block';
-const status = 'w-[124px] shrink-0';
+/** Columns as wide as what's in them, with the rest of the width shared out evenly. */
+const row = 'col-span-full grid grid-cols-subgrid items-baseline px-4 text-left';
+const number = 'font-mono whitespace-nowrap';
+const wide = 'hidden @min-[1180px]:block';
 function DealList({ admin }: { admin: boolean }) {
   const [period, setPeriod] = useState<Period>('month');
   const [agent, setAgent] = useState('');
@@ -81,34 +79,39 @@ function DealList({ admin }: { admin: boolean }) {
           {admin && <select className="field max-w-48" aria-label="Agent" value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Everyone</option>{data.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
           <button className="btn-primary ml-auto" onClick={() => setOpen('new')}>Log a deal</button>
         </div>
-        <div className={`${row} table-head h-auto min-h-10 shrink-0 py-1.5`}>
-          <span className={`${cell} flex-[1.7]`}>Client</span><span className={`${cell} ${wide}`}>Agent</span><span className={`${cell} ${wide}`}>Signed up</span>
-          {sold.map((name) => <span key={name} title={name} className={`${cell} line-clamp-3 text-right text-[12px] leading-tight`}>{name}</span>)}
-          <span className={`${cell} text-right ${wide}`}>Premium</span><span className={`${cell} text-right`}>Business</span><span className={`${cell} text-right`}>Agent</span><span className={status}>Status</span>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          {!shown.length && <p className="p-4 text-ink-3">No deals here yet.</p>}
+        <div className="grid min-h-0 flex-1 grid-cols-[repeat(var(--few),auto)] content-start gap-x-2.5 overflow-auto @min-[1180px]:gap-x-5 @min-[1180px]:grid-cols-[repeat(var(--all),auto)]"
+          style={{ '--few': sold.length + 4, '--all': sold.length + 7 } as CSSProperties}>
+          <div className={`${row} table-head sticky top-0 z-10 h-auto min-h-10 items-center py-1.5 leading-tight @min-[1180px]:whitespace-nowrap`}>
+            <span>Client</span><span className={wide}>Agent</span><span className={wide}>Signed up</span>
+            {sold.map((name) => <span key={name}>{name}</span>)}
+            <span className={wide}>Premium</span><span>Business</span><span>{admin ? 'Agent pay' : 'Your pay'}</span><span>Status</span>
+          </div>
+          {!shown.length && <p className="col-span-full p-4 text-ink-3">No deals here yet.</p>}
           {salesOf(shown).map((sale) => {
             const d = sale[0]!;
             const since = sale.find((x) => x.since)?.since;
             return (
-              <button key={d.id} data-testid="deal-row" className={`${row} min-h-[54px] cursor-pointer border-b border-line py-1.5 hover:bg-pane disabled:cursor-default disabled:hover:bg-white`}
+              <button key={d.id} data-testid="deal-row" className={`${row} cursor-pointer border-b border-line py-3 hover:bg-pane disabled:cursor-default disabled:hover:bg-white`}
                 disabled={!admin && sale.some((x) => x.status !== 'pending')} onClick={() => setOpen(sale)}>
-                <span className={`${cell} flex-[1.7]`}><b className="block truncate font-semibold">{d.client}</b><span className="block truncate text-[12px] text-ink-2 @5xl:hidden">{monthDay(d.soldOn)}{admin && ` · ${d.agent}`}</span></span>
-                <span className={`${cell} truncate ${wide}`}>{d.agent}</span>
-                <span className={`${cell} ${wide}`}>{monthDay(d.soldOn)}{d.postdate && <span className="block truncate text-[12px] text-ink-3">pays {monthDay(d.postdate)}</span>}</span>
-                {sold.map((name) => (
-                  <span key={name} className={number}>
-                    {sale.filter((x) => productParts(x.product).product === name).map((x) => (
-                      <span key={x.id} className={`block ${x.status === 'failed' ? 'text-bad line-through' : ''}`}>{formatCents(x.premiumCents)}
-                        {productParts(x.product).option && <span className="block truncate font-sans text-[12px] text-ink-2">{productParts(x.product).option}</span>}</span>
-                    ))}
-                  </span>
-                ))}
+                <span className="min-w-24"><b className="block truncate font-semibold">{d.client}</b><span className="block truncate text-[12px] text-ink-2 @min-[1180px]:hidden">{monthDay(d.soldOn)}{admin && ` · ${d.agent}`}</span></span>
+                <span className={`min-w-0 truncate ${wide}`}>{d.agent}</span>
+                <span className={`whitespace-nowrap ${wide}`}>{monthDay(d.soldOn)}{d.postdate && <span className="block text-[12px] text-ink-3">pays {monthDay(d.postdate)}</span>}</span>
+                {sold.map((name) => {
+                  const policies = sale.filter((x) => productParts(x.product).product === name);
+                  return (
+                    <span key={name} className={number}>
+                      {!policies.length && <span className="text-ink-3">–</span>}
+                      {policies.map((x) => (
+                        <span key={x.id} className={`block ${x.status === 'failed' ? 'text-bad line-through' : ''}`}>{formatCents(x.premiumCents)}
+                          {productParts(x.product).option && <span className="block font-sans text-[12px] text-ink-2">{productParts(x.product).option}</span>}</span>
+                      ))}
+                    </span>
+                  );
+                })}
                 <span className={`${number} ${wide}`}>{total(sale, 'premiumCents')}</span>
                 <span className={number}><Earned deals={sale} of="businessCents" /></span>
                 <span className={number}><Earned deals={sale} of="agentCents" /></span>
-                <span className={status}><DealStatus deals={sale} />{since && <span className="block truncate pl-2.5 text-[12px] text-ink-2" title="Latest result on the Tracking page">{since}</span>}</span>
+                <span className="min-w-max"><DealStatus deals={sale} />{since && <span className="block truncate pl-2.5 text-[12px] text-ink-2" title="Latest result on the Tracking page">{since}</span>}</span>
               </button>
             );
           })}
