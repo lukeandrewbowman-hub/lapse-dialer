@@ -42,13 +42,14 @@ it('knows its weeks', () => {
 
 it('estimates what each policy earns, with the rate of its state', async () => {
   const heart = product('Heart');
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 112 } }, ann)).statusCode).toBe(403);
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 112 } })).statusCode).toBe(200);
+  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } }, ann)).statusCode).toBe(403);
+  expect(products.find((p) => p.id === heart)!.stateRates).toMatchObject({ TX: 112, WY: 102 });
+  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } })).statusCode).toBe(200);
   const policies = [{ productId: heart, premiumCents: 5000 }, { productId: product('Option 1'), premiumCents: 4000 }, { productId: product('Private'), premiumCents: 1000 }, { productId: product('Marketplace'), premiumCents: 0 }];
   expect((await send('POST', '/api/deals', { ...deal, policies }, ann)).statusCode).toBe(200);
   const own = await deals(ann);
   const earned = (name: string) => own.find((d) => d.productId === product(name));
-  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 50400, agentCents: 5000, status: 'pending' });
+  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 49500, agentCents: 5000, status: 'pending' });
   expect(earned('Option 1')).toMatchObject({ businessCents: 21600, agentCents: 2000 });
   expect(earned('Private')).toMatchObject({ businessCents: null, agentCents: null });
   expect(earned('Marketplace')).toMatchObject({ businessCents: 2500, agentCents: 2000, monthly: true });

@@ -78,6 +78,13 @@
       "when": 1796370000000,
       "tag": "0010_monthly_commission",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796380000000,
+      "tag": "0011_aetna_rates",
+      "breakpoints": true
     }
   ]
 }

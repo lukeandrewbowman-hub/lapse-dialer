@@ -113,7 +113,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await deal.getByLabel('State').selectOption('TX');
   await deal.getByLabel('Product').selectOption({ label: 'Cancer' });
   await deal.getByLabel('Monthly premium').fill('50');
-  await expect(deal.getByTestId('estimate')).toHaveText('Business $481.50 · Agent $50.00');
+  await expect(deal.getByTestId('estimate')).toHaveText('Business $504.00 · Agent $50.00');
   await deal.getByRole('button', { name: '+ Add another policy' }).click();
   await deal.getByLabel('Product').nth(1).selectOption({ label: 'Option 3: Dental, Vision & Hearing' });
   await deal.getByLabel('Monthly premium').nth(1).fill('$40');
