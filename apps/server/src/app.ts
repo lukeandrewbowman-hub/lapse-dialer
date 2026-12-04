@@ -11,6 +11,7 @@ import { noJobs, type Jobs } from './jobs';
 import { campaignRoutes } from './routes/campaigns';
 import { clientRoutes } from './routes/clients';
 import { ctmRoutes } from './routes/ctm';
+import { dealRoutes } from './routes/deals';
 import { dialingRoutes } from './routes/dialing';
 import { importRoutes } from './routes/imports';
 import { createCtm, type Ctm } from './services/ctm';
@@ -84,6 +85,7 @@ export async function buildApp({
   clientRoutes(app, db, requireUser, tld);
   importRoutes(app, db, requireUser, matcher, tld);
   teamRoutes(app, db, requireUser);
+  dealRoutes(app, db, requireUser);
   settingsRoutes(app, db, requireUser);
   ctmRoutes(app, requireUser, ctm);
   voicemailRoutes(app, requireUser, transcribe);

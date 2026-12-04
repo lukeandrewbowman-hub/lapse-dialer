@@ -22,7 +22,7 @@ export function OutcomeSheet() {
   const listed = afterCall ? null : outcomeFor;
   const open = afterCall || !!listed;
   const target = listed ?? dialed.target;
-  const callId = listed ? (listed.entryId ?? listed.phone) : dialed.callId;
+  const callId = listed ? (listed.edit?.id ?? listed.entryId ?? listed.phone) : dialed.callId;
   const [listSaving, setListSaving] = useState(false);
   const saving = dialerSaving || listSaving;
   const outcomes = useQuery(outcomesQuery).data ?? [];
@@ -44,9 +44,9 @@ export function OutcomeSheet() {
   // A fresh sheet for each call.
   useEffect(() => {
     if (!open || !callId) return;
-    setPick(answered || listed ? '' : (noAnswer?.id ?? ''));
+    setPick(listed?.edit?.outcomeId ?? (answered || listed ? '' : (noAnswer?.id ?? '')));
     setNotes('');
-    setPaymentDate('');
+    setPaymentDate(listed?.edit?.paymentDate ?? '');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
     resetTime();
@@ -74,9 +74,16 @@ export function OutcomeSheet() {
   const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
-  async function saveListed({ entryId, name, phone, onSaved }: Listed, body: object) {
+  async function saveListed({ entryId, name, phone, edit, onSaved }: Listed, body: object) {
     setListSaving(true);
     try {
+      if (edit) {
+        await api(`/results/${edit.id}`, { method: 'PATCH', body });
+        setOutcomeFor(null);
+        refresh();
+        toast('Outcome changed');
+        return setListSaving(false);
+      }
       const { action } = await api<OutcomeResult>(entryId ? `/entries/${entryId}/outcome` : `/clients/${phone}/outcome`, { method: 'POST', body: { ...body, name } });
       const id = entryId ?? (dialed.target?.phone === phone ? dialed.target.entryId : '');
       dialer.send({ type: 'OUTCOME_SET', entryId: id, action });
@@ -121,6 +128,7 @@ export function OutcomeSheet() {
   }, [counting, autoSave]);
 
   if (!open || !target) return null;
+  const title = listed?.edit ? 'Edit outcome' : listed ? 'Set outcome' : 'How did the call go?';
   const touch = () => setTouched(true);
   const setOutcome = (id: string) => {
     touch();
@@ -128,7 +136,7 @@ export function OutcomeSheet() {
   };
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]" onPointerDown={touch}>
-      <div role="dialog" aria-label={listed ? 'Set outcome' : 'How did the call go?'} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-pop"
+      <div role="dialog" aria-label={title} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-pop"
         onKeyDown={(e) => {
           if (e.target instanceof HTMLOptionElement) return; // choosing from a menu
           if (e.key === 'Escape') return cancel();
@@ -140,7 +148,7 @@ export function OutcomeSheet() {
           if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) && n >= 1 && n <= 9 && outcomes[n - 1]) setOutcome(outcomes[n - 1]!.id);
         }}>
         <div className="border-b border-line px-5 py-4">
-          <div className="text-[16px] font-semibold">{listed ? 'Set outcome' : 'How did the call go?'}</div>
+          <div className="text-[16px] font-semibold">{title}</div>
           <div className="mt-0.5 font-mono text-ink-2">{[target.name, formatPhone(target.phone), !listed && mmss(talk)].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-4">

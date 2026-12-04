@@ -1,14 +1,16 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDncSchema, callbackSchema, dashboardQuery, normalizePhone, PAID, paymentSchema, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
+import { addDncSchema, callbackEditSchema, callbackSchema, dashboardQuery, normalizePhone, outcomeSchema, PAID, paymentSchema, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomeLog, outcomes, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
-import { scheduleCallback } from '../services/callbacks';
+import { editCallback, scheduleCallback } from '../services/callbacks';
+import { editOutcome } from '../services/calls';
 import { fullName } from '../services/queue';
 import { loadSettings } from '../services/settings';
 
+const params = z.object({ id: z.uuid() });
 const DAYS = 14;
 /** A page closed mid-call never reports the end, so older calls don't count as live. */
 const LONGEST_CALL = 60 * 60_000;
@@ -87,7 +89,7 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
 
   app.patch('/api/payments/:id', async (req) => {
     await requireUser(req);
-    const { id } = z.object({ id: z.uuid() }).parse(req.params);
+    const { id } = params.parse(req.params);
     const { date, paid } = paymentSchema.parse(req.body);
     const set = { ...(date && { paymentDate: date }), ...(paid !== undefined && { paid, paidAt: paid === null ? null : new Date() }) };
     const [row] = Object.keys(set).length ? await db.update(outcomeLog).set(set).where(eq(outcomeLog.id, id)).returning({ id: outcomeLog.id }) : [];
@@ -135,6 +137,16 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   app.post('/api/callbacks', async (req) => {
     const user = await requireUser(req);
     return scheduleCallback(db, user.id, callbackSchema.parse(req.body));
+  });
+  app.patch('/api/callbacks/:id', async (req) => {
+    const user = await requireUser(req);
+    return editCallback(db, user.id, params.parse(req.params).id, callbackEditSchema.parse(req.body));
+  });
+
+  /** Corrects an outcome already saved, on the Tracking page or on a call. */
+  app.patch('/api/results/:id', async (req) => {
+    const user = await requireUser(req);
+    return editOutcome(db, user, params.parse(req.params).id, outcomeSchema.parse(req.body));
   });
 
   app.get('/api/dnc', async (req): Promise<DncPage> => {

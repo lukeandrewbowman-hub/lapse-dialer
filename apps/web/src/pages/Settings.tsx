@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { formatPhone, hourLabel, OUTCOME_COLORS, OUTCOME_KINDS, outcomeKind, type AuditRow, type Outcome, type OutcomeKind, type Settings, type User } from '@npd/shared';
+import { formatCents, formatPhone, hourLabel, OUTCOME_COLORS, OUTCOME_KINDS, outcomeKind, type AuditRow, type Outcome, type OutcomeKind, type Settings, type User } from '@npd/shared';
 import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
@@ -178,6 +178,10 @@ function describe({ action, target, detail }: AuditRow): string {
     case 'folder.delete': return 'Deleted a folder';
     case 'note.reveal': return `Showed hidden numbers in a note on ${phone(d.phone)}`;
     case 'product.rename': return d.name ? `Renamed product ${target} to ${d.name}` : `Removed the name given to product ${target}`;
+    case 'product.create': return `Added product ${d.name}`;
+    case 'product.update': return d.to ? `Renamed product ${d.name} to ${d.to}` : `Changed the commission for ${d.name}`;
+    case 'deal.delete': return `Deleted ${d.client}'s deal (${formatCents(Number(d.premiumCents))} a month)`;
+    case 'pay.base': return `Base pay for ${d.name}: ${formatCents(Number(d.weeklyCents))} a week from ${d.week}`;
     case 'dnc.add': return d.count ? `Added ${d.count} numbers to the Do Not Call list` : `Added ${phone(target)} to the Do Not Call list`;
     case 'dnc.remove': return `Took ${phone(target)} off the Do Not Call list`;
     case 'setting.update': return `${RULE_NAMES[target ?? ''] ?? target}: ${shown(d.from)} to ${shown(d.to)}`;

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { formatPhone, normalizePhone, type FoundClient } from '@npd/shared';
+import { formatPhone, normalizePhone, type Callback, type FoundClient } from '@npd/shared';
 import { usePhone } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { askForAlerts } from '../lib/alerts';
@@ -15,13 +15,13 @@ interface Who {
   timezone?: string | null;
 }
 
-function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; close: () => void }) {
+function Form({ client, editing, onSaved, close }: { client?: Who; editing?: Callback; onSaved?: () => void; close: () => void }) {
   const toast = useToast();
   const { refresh } = usePhone();
   const [name, setName] = useState(client?.name ?? '');
   const [phone, setPhone] = useState(client?.phone ?? '');
-  const time = useCallbackTime(normalizePhone(phone) ?? undefined);
-  const [notes, setNotes] = useState('');
+  const time = useCallbackTime(normalizePhone(phone) ?? undefined, editing);
+  const [notes, setNotes] = useState(editing?.notes ?? '');
   const q = name.trim();
   const known = useQuery({
     queryKey: ['lookup', q],
@@ -29,11 +29,13 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
     enabled: !client && !phone && q.length >= 2,
   }).data;
   const save = useMutation({
-    mutationFn: (callbackAt: string) => api('/callbacks', { method: 'POST', body: { entryId: client?.entryId, name: q, phone, callbackAt, notes } }),
+    mutationFn: (callbackAt: string) => (editing
+      ? api(`/callbacks/${editing.entryId}`, { method: 'PATCH', body: { callbackAt, notes } })
+      : api('/callbacks', { method: 'POST', body: { entryId: client?.entryId, name: q, phone, callbackAt, notes } })),
     onSuccess: () => {
       refresh();
       onSaved?.();
-      toast('Callback scheduled');
+      toast(editing ? 'Callback changed' : 'Callback scheduled');
       close();
     },
     onError: (e) => toast(e.message),
@@ -47,9 +49,9 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
   }
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]">
-      <form role="dialog" aria-label="Schedule callback" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !(e.target instanceof HTMLOptionElement) && close()}
+      <form role="dialog" aria-label={editing ? 'Edit callback' : 'Schedule callback'} onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !(e.target instanceof HTMLOptionElement) && close()}
         className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-pop">
-        <div className="text-[16px] font-semibold">Schedule callback</div>
+        <div className="text-[16px] font-semibold">{editing ? 'Edit callback' : 'Schedule callback'}</div>
         {client ? <div className="text-ink-2">{[client.name, formatPhone(client.phone)].filter(Boolean).join(' · ')}</div> : (
           <div className="grid grid-cols-2 gap-2">
             <input className="field" placeholder="Name" aria-label="Name" required autoFocus autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
@@ -65,10 +67,20 @@ function Form({ client, onSaved, close }: { client?: Who; onSaved?: () => void; 
         <textarea className="field h-20 resize-none py-2" placeholder="What to call about (optional)" aria-label="Notes" autoFocus={!!client} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button className="btn-primary" disabled={save.isPending}>Schedule</button>
+          <button className="btn-primary" disabled={save.isPending}>{editing ? 'Save' : 'Schedule'}</button>
         </div>
       </form>
     </div>
+  );
+}
+
+export function EditCallback({ callback, className = 'btn h-8' }: { callback: Callback; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className={className} aria-label={`Edit callback with ${callback.name}`} onClick={() => setOpen(true)}>Edit</button>
+      {open && <Form client={callback} editing={callback} close={() => setOpen(false)} />}
+    </>
   );
 }
 

@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
-  afterCall, applyOutcome, ASK_AFTER_SECONDS, hourLabel, nextTryNumber, timeIn, withinCallingHours,
-  type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type clientOutcomeSchema, type outcomeSchema, type startCallSchema, type StartCallResult,
+  afterCall, applyOutcome, ASK_AFTER_SECONDS, hasRole, hourLabel, nextTryNumber, timeIn, withinCallingHours,
+  type CallState, type endCallSchema, type EndCallResult, type OutcomeResult, type clientOutcomeSchema, type outcomeSchema, type startCallSchema, type StartCallResult, type User,
 } from '@npd/shared';
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomeLog, outcomes } from '../db/schema';
@@ -187,10 +187,40 @@ export async function setClientOutcome(db: Db, userId: string, phone: string, { 
     const { entryId } = await scheduleCallback(db, userId, { name, phone, callbackAt: input.callbackAt, notes: '' });
     return setOutcome(db, userId, entryId, input);
   }
+  return decide(db, userId, { ...(await lastCall(db, userId, phone)), entryId: null, clientId: await clientFor(db, phone, name) }, input);
+}
+
+async function clientFor(db: Db, phone: string, name = '') {
   const [firstName, ...rest] = name.split(/\s+/);
   await db.insert(clients).values({ phone, firstName: firstName || null, lastName: rest.join(' ') || null }).onConflictDoNothing();
   const [client] = await db.select({ id: clients.id }).from(clients).where(eq(clients.phone, phone));
-  return decide(db, userId, { ...(await lastCall(db, userId, phone)), entryId: null, clientId: client!.id }, input);
+  return client!.id;
+}
+
+/**
+ * Corrects an outcome, however old. The result stays with its agent and its day. `id` is the result's or the call's.
+ * The client's place in the list only follows if nothing has happened there since.
+ */
+export async function editOutcome(db: Db, user: User, id: string, input: Outcome): Promise<OutcomeResult> {
+  const [log] = await db.select().from(outcomeLog).where(or(eq(outcomeLog.id, id), eq(outcomeLog.callId, id))).orderBy(desc(outcomeLog.at)).limit(1);
+  const callId = log ? log.callId : id;
+  const [call] = callId ? await db.select().from(calls).where(eq(calls.id, callId)) : [];
+  const owner = log?.userId ?? call?.userId;
+  const at = log?.at ?? call?.endedAt ?? call?.startedAt;
+  if (!owner || !at) throw new HttpError(404, 'That outcome is no longer listed.');
+  if (owner !== user.id && !hasRole(user.role, 'manager')) throw new HttpError(403, "Only a manager can change someone else's outcome.");
+  const number = call && (call.direction === 'in' ? call.fromNumber : call.toNumber);
+  const clientId = log?.clientId ?? call?.clientId ?? (number ? await clientFor(db, number) : null);
+  if (!clientId) throw new HttpError(404, 'That outcome is no longer listed.');
+  const [client] = await db.select({ phone: clients.phone, dnc: doNotCall.phone }).from(clients).leftJoin(doNotCall, eq(doNotCall.phone, clients.phone)).where(eq(clients.id, clientId));
+  if (client?.dnc) throw new HttpError(409, `${DNC_MESSAGE} An admin has to take it off first.`);
+  const place = log?.campaignId ? and(eq(entries.campaignId, log.campaignId), eq(entries.clientId, clientId)) : call?.entryId ? eq(entries.id, call.entryId) : undefined;
+  const [entry] = place ? await db.select().from(entries).where(place) : [];
+  const started = call?.startedAt ?? at;
+  const current = entry && (!entry.lastDialedAt || entry.lastDialedAt <= started || entry.lastDialedAt <= at)
+    && (!entry.outcomeAt || entry.outcomeAt < started || entry.outcomeId === (log?.outcomeId ?? call?.outcomeId));
+  const called = call ?? { id: null, direction: 'out' as const, fromNumber: null, toNumber: client!.phone, notes: null };
+  return decide(db, owner, { ...called, entryId: current ? entry.id : null, clientId }, input, { by: user.id, at, log, campaignId: entry?.campaignId });
 }
 
 /** An outcome set from the list, without calling. It also goes on this agent's last call to the client, if there was one. */
@@ -202,7 +232,14 @@ export async function setOutcome(db: Db, userId: string, entryId: string, input:
   return decide(db, userId, { ...(await lastCall(db, userId, row.phone, entryId)), entryId, clientId: row.clientId }, input);
 }
 
-async function decide(db: Db, userId: string, call: Called, input: Outcome): Promise<OutcomeResult> {
+interface Correction {
+  by: string;
+  at: Date;
+  log?: typeof outcomeLog.$inferSelect;
+  campaignId?: string;
+}
+
+async function decide(db: Db, userId: string, call: Called, input: Outcome, edit?: Correction): Promise<OutcomeResult> {
   const [outcome] = await db.select().from(outcomes).where(and(eq(outcomes.id, input.outcomeId), eq(outcomes.active, true)));
   if (!outcome) throw new HttpError(400, 'Pick an outcome.');
   const now = new Date();
@@ -213,17 +250,19 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome): Pro
   return db.transaction(async (tx) => {
     if (callbackAt) await keepFree(tx, userId, callbackAt, call.clientId);
     if (call.id) await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || call.notes }).where(eq(calls.id, call.id));
-    if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId, body: input.notes });
+    if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId: edit?.by ?? userId, body: input.notes });
     if (call.clientId) {
-      // Changing an outcome within a day corrects it; later, it is a new result.
-      await tx.delete(outcomeLog).where(and(
+      // Changing an outcome within a day corrects it; later, it is a new result unless it is being edited.
+      if (edit?.log) await tx.delete(outcomeLog).where(eq(outcomeLog.id, edit.log.id));
+      else if (!edit) await tx.delete(outcomeLog).where(and(
         eq(outcomeLog.userId, userId), eq(outcomeLog.clientId, call.clientId), gt(outcomeLog.at, new Date(now.getTime() - 864e5)),
         call.id ? eq(outcomeLog.callId, call.id) : isNull(outcomeLog.callId),
       ));
       const [place] = call.entryId ? await tx.select({ campaignId: entries.campaignId }).from(entries).where(eq(entries.id, call.entryId)) : [];
       if (outcome.isFinal) await tx.insert(outcomeLog).values({
-        userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId, at: now,
+        userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId ?? edit?.campaignId, at: edit?.at ?? now,
         paymentDate: outcome.needsPaymentDate ? input.paymentDate : null,
+        ...(edit?.log?.outcomeId === outcome.id && { paid: edit.log.paid, paidAt: edit.log.paidAt }),
       });
     }
     const number = call.direction === 'in' ? call.fromNumber : call.toNumber;

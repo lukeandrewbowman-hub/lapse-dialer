@@ -119,6 +119,7 @@ function Sidebar() {
         </Link>
         <Link to="/dashboard" className={nav} activeProps={active}><Icon name="people" />Team</Link>
         <Link to="/tracking" className={nav} activeProps={active}><Icon name="check" />Tracking</Link>
+        <Link to="/deals" className={nav} activeProps={active}><Icon name="dollar" />Deals</Link>
         <Link to="/do-not-call" className={nav} activeProps={active}><Icon name="block" />Do Not Call</Link>
         {rule}
         {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}><Icon name="chart" />Manage campaigns</Link>}

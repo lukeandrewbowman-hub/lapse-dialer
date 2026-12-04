@@ -8,6 +8,7 @@ import { meQuery } from './lib/session';
 import { CallbacksPage } from './pages/Callbacks';
 import { CampaignPage } from './pages/Campaign';
 import { ClientPage } from './pages/Client';
+import { DealsPage } from './pages/Deals';
 import { DoNotCallPage } from './pages/DoNotCall';
 import { Home } from './pages/Home';
 import { ImportPage } from './pages/Import';
@@ -45,6 +46,7 @@ const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => app, path: '/clients/$phone', component: ClientPage }),
     createRoute({ getParentRoute: () => app, path: '/dashboard', component: TeamPage }),
     createRoute({ getParentRoute: () => app, path: '/tracking', component: TrackingPage }),
+    createRoute({ getParentRoute: () => app, path: '/deals', component: DealsPage }),
     createRoute({ getParentRoute: () => app, path: '/callbacks', component: CallbacksPage }),
     createRoute({ getParentRoute: () => app, path: '/do-not-call', component: DoNotCallPage }),
     createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),

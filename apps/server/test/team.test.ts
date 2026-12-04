@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { AuditRow, Callback, Dashboard, DncPage, NextResult, Outcome, QueueEntry, Tracker } from '@npd/shared';
+import type { AuditRow, Callback, ClientFile, Dashboard, DncPage, NextResult, Outcome, QueueEntry, Tracker } from '@npd/shared';
 import { clients } from '../src/db/schema';
 import { testServer } from './helpers';
 
@@ -110,6 +110,26 @@ describe('tracking', () => {
   });
 });
 
+describe('correcting an outcome', () => {
+  const edit = (id: string, name: string, who = ann) => call('PATCH', `/api/results/${id}`, { cookie: who.cookie, body: { outcomeId: outcomeId(name) } });
+  const rows = async () => (await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`)).rows;
+  it('keeps the agent and the day, and puts the client back in the list', async () => {
+    const before = (await rows()).find((r) => r.client === 'Ria Renewed')!;
+    expect((await edit(before.id, 'Payment fixed', admin)).statusCode).toBe(200);
+    const fixed = (await rows()).find((r) => r.client === 'Ria Renewed')!;
+    expect(fixed).toMatchObject({ at: before.at, userId: ann.id, outcomeId: outcomeId('Payment fixed'), campaign: 'Team test' });
+    expect((await edit(fixed.id, 'No answer')).statusCode).toBe(200);
+    expect((await rows()).some((r) => r.client === 'Ria Renewed')).toBe(false);
+    expect((await get<QueueEntry[]>(`/api/campaigns/${campaignId}/entries`)).find((e) => e.name === 'Ria Renewed')).toMatchObject({ status: 'in_progress', outcome: 'No answer' });
+  });
+  it("works from a call, but not on a teammate's", async () => {
+    const file = await get<ClientFile>('/api/clients/5553010003');
+    expect((await edit(file.calls.find((c) => c.outcome === 'Payment fixed')!.id, 'Renewal')).statusCode).toBe(200);
+    expect((await rows()).filter((r) => r.client === 'Pat Paid')).toMatchObject([{ outcomeId: outcomeId('Renewal'), userId: ann.id }]);
+    expect((await edit((await rows()).find((r) => r.client === 'Max Market')!.id, 'Renewal')).statusCode).toBe(403);
+  });
+});
+
 describe('Do Not Call list', () => {
   it('takes many numbers, keeps callbacks off, and only an admin removes one', async () => {
     const res = await call('POST', '/api/dnc', { cookie: ann.cookie, body: { phones: ['(555) 301-0005', '5553010005', '+1 555 301 0099'], reason: 'Asked by email' } });
@@ -150,6 +170,14 @@ describe('callbacks without a call', () => {
       expect.objectContaining({ name: 'Nora None', campaign: 'Team test', at, by: 'Ann Agent', notes: 'Second draft' }),
       expect.objectContaining({ name: 'Walk In', campaign: 'Callbacks', at: after, by: 'Ann Agent', notes: 'New time' }),
     ]));
+  });
+  it("can be changed, and stay the same agent's", async () => {
+    const { entryId } = (await get<Callback[]>('/api/callbacks')).find((c) => c.name === 'Nora None')!;
+    const move = (callbackAt: string) => call('PATCH', `/api/callbacks/${entryId}`, { cookie: admin.cookie, body: { callbackAt, notes: 'Moved' } });
+    expect((await move(after)).statusCode).toBe(409);
+    const later = new Date(Date.now() + 18_000_000).toISOString();
+    expect((await move(later)).statusCode).toBe(200);
+    expect((await get<Callback[]>('/api/callbacks')).find((c) => c.name === 'Nora None')).toMatchObject({ at: later, by: 'Ann Agent', notes: 'Moved' });
   });
   it('need a future time and a number we may call', async () => {
     expect((await schedule({ phone: '5553010004', callbackAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);

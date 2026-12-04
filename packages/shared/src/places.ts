@@ -14,6 +14,8 @@ const ZONES: Record<string, string> = {
 };
 const BY_STATE = new Map(Object.entries(ZONES).flatMap(([zone, states]) => states.split(' ').map((s) => [s, zone] as const)));
 
+export const STATES: readonly string[] = [...BY_STATE.keys()].sort();
+
 /** The parts of split states that keep a different time, by the first three digits of the zip code. */
 const BY_ZIP = new Map(
   Object.entries({

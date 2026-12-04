@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { formatCents, formatPhone, productLabel, splitQuotes, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
+import { formatCents, formatPhone, hasRole, productLabel, splitQuotes, type ClientFile, type Note, type TldPolicy } from '@npd/shared';
+import { usePhone } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { dateTime, mmss, shortDate, timeOrDate } from '../lib/format';
 import { callbacksQuery, clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Icon, type IconName } from './Icon';
+import { EditCallback } from './ScheduleCallback';
 import { Title } from './Title';
 
 /** A labeled detail. It keeps its place when empty, so everything is always in the same spot. */
@@ -95,6 +97,8 @@ const TABS = ['Notes', 'Calls', 'Callbacks'] as const;
 function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; loading: boolean }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Notes');
   const [all, setAll] = useState(false);
+  const me = useSuspenseQuery(meQuery).data!;
+  const { setOutcomeFor } = usePhone();
   const callbacks = (useQuery(callbacksQuery).data ?? []).filter((c) => c.phone === file.phone);
   const rows = { Notes: notes, Calls: file.calls, Callbacks: callbacks }[tab];
   const some = <T,>(list: T[]) => (all ? list : list.slice(0, FEW));
@@ -110,12 +114,16 @@ function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; lo
       {!rows.length && <p className="py-2 text-ink-3">{tab === 'Notes' && loading ? 'Loading…' : { Notes: 'No notes.', Calls: 'No calls yet.', Callbacks: 'No callbacks waiting.' }[tab]}</p>}
       {tab === 'Notes' && some(notes).map((n) => <NoteItem key={n.id} phone={file.phone} note={n} />)}
       {tab === 'Calls' && some(file.calls).map((c) => (
-        <Event key={c.id} icon={c.direction} under={[dateTime(c.at), c.by].filter(Boolean).join(' · ')} side={!!c.talkSeconds && <span className="font-mono text-ink-2">{mmss(c.talkSeconds)}</span>}>
+        <Event key={c.id} icon={c.direction} under={[dateTime(c.at), c.by].filter(Boolean).join(' · ')} side={<span className="flex gap-3">
+          {!!c.talkSeconds && <span className="font-mono text-ink-2">{mmss(c.talkSeconds)}</span>}
+          {(c.userId === me.id || hasRole(me.role, 'manager')) && !file.dnc && <button className={more} aria-label={`Edit outcome of the call on ${dateTime(c.at)}`}
+            onClick={() => setOutcomeFor({ name: file.client?.name ?? '', phone: file.phone, timezone: null, edit: { id: c.id, outcomeId: c.outcomeId } })}>Edit</button>}
+        </span>}>
           {c.outcome ?? (c.talkSeconds ? 'Talked' : 'Not connected')}
         </Event>
       ))}
       {tab === 'Callbacks' && some(callbacks).map((c) => (
-        <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
+        <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')} side={<EditCallback callback={c} className={more} />}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
       ))}
     </section>
   );

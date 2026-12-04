@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { Activity, Callback, Campaign, ClientFile, Dashboard, Directory, Folder, Outcome, QueueEntry, Settings, Sort, Stats, TldFile } from '@npd/shared';
+import type { Activity, Callback, Campaign, ClientFile, Dashboard, Directory, Folder, Outcome, Product, QueueEntry, Settings, Sort, Stats, TldFile } from '@npd/shared';
 import { api } from './api';
 import { myTimeZone, startOfToday } from './format';
 
@@ -35,4 +35,5 @@ export const clientQuery = (phone: string) =>
 export const tldQuery = (phone: string) =>
   queryOptions({ queryKey: ['tld', phone], queryFn: () => api<TldFile>(`/clients/${phone}/tld`), enabled: !!phone, staleTime: 10 * 60_000, retry: false });
 export const directoryQuery = queryOptions({ queryKey: ['directory'], queryFn: () => api<Directory>('/ctm/directory'), staleTime: 10 * 60_000 });
+export const productsQuery = queryOptions({ queryKey: ['products'], queryFn: () => api<Product[]>('/products'), staleTime: 60_000 });
 export const productNamesQuery = queryOptions({ queryKey: ['product-names'], queryFn: () => api<Record<string, string>>('/product-names'), staleTime: 5 * 60_000 });
