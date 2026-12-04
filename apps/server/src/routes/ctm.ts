@@ -14,19 +14,6 @@ export function ctmRoutes(app: FastifyInstance, requireUser: Guard, ctm: Ctm | n
     return { numbers, agents: agents.filter((a) => a.email.toLowerCase() !== user.email) };
   });
 
-  /** For when CTM turns down the same request from the agent's own phone. */
-  app.post<{ Params: { id: string; action: string } }>('/api/ctm/calls/:id/:action', async (req) => {
-    await requireUser(req);
-    const { id, action } = req.params;
-    if (!/^\d{1,20}$/.test(id) || (action !== 'resume' && action !== 'park')) throw new HttpError(400, 'Unknown call or action.');
-    if (!ctm) throw new HttpError(503, 'The CTM keys are not set');
-    await ctm.changeHold(id, action).catch((error: Error) => {
-      req.log.error({ action, reason: error.message }, 'CTM hold');
-      throw new HttpError(502, error.message);
-    });
-    return { ok: true };
-  });
-
   app.register(async (scope) => {
     // CTM's phone chooses its own request format. Nothing in the body is used.
     scope.removeAllContentTypeParsers();

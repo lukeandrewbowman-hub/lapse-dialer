@@ -83,10 +83,9 @@ and record an outcome.
 - **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
-- `hold()` only puts people on hold. To resume or park, `changeHold` (`packages/shared/src/ctm.ts`) asks CTM's calls API, first as the agent (`Authentication: ID <token> <sessionId>`,
-  then the token alone), then from our server with the team's keys. Resume needs the body `{hold: "off"}`. It failed on real calls three times; the server route (Dec 4) still needs a
-  real call. When it fails, the reason is in the message on screen and, as "CTM hold", in Render's log. Never open CTM's panel for it: Luke dislikes that.
-- Keypad presses during a call: CTM's phone only takes them from the keyboard while its frame has the focus (`typeKeys`). Untested on a real call.
+- `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` with `{hold: "off"}` for each held participant, as the agent (`CtmPhone.resume`). Not yet confirmed on a real
+  call. When it fails, the message on screen has CTM's reason. Our API keys get a 403 for live calls, so don't try from the server. Never open CTM's panel for it: Luke dislikes that.
+- Park: `transfer({type: 'park'})`, which CTM's phone passes to its own Park action. POSTing to `/hold/{sid}` ourselves gets a 422. Not yet confirmed on a real call.- Keypad presses during a call: CTM's phone only takes them from the keyboard while its frame has the focus (`typeKeys`). Untested on a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).

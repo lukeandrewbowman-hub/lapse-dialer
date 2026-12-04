@@ -10,5 +10,4 @@ export * from './deals';
 export * from './notes';
 export * from './import';
 export * from './voicemail';
-export * from './ctm';
 export * from './api';

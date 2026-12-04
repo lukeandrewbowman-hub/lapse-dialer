@@ -48,21 +48,27 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
 }
 
 type Win = Dashboard['wins'][number];
+/** Only deals earn commission. Saves keep what the carrier had already paid. */
+const isDeal = (w: Win) => w.kind === 'deal';
+const isSave = (w: Win) => !isDeal(w);
 const money = (wins: Win[]) => wins.reduce((n, w) => n + w.cents, 0);
 
 /** The day's deals and saves, with what they are worth. */
 function Scoreboard({ data, wins, title }: { data: Dashboard; wins: Win[]; title: string }) {
   const kinds = [{ id: 'deal', name: 'Deals written' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
   const box = (key: string, name: string, value: string | number, small: string) => (
-    <div key={key} data-testid="score" className="min-w-0 border-l border-line px-4 first:border-0">
+    <div key={key} data-testid="score" className="min-w-0 border-l border-line px-3 first:border-0">
       <div className="truncate text-ink-2" title={name}>{name}</div>
-      <b className="block font-mono text-[22px] leading-8 font-semibold">{value}</b>
+      <b className="block font-mono text-[19px] leading-8 font-semibold">{value}</b>
       <div className="truncate text-[12px] text-ink-3">{small || '\u00a0'}</div>
     </div>
   );
   return (
-    <section aria-label="Scoreboard" className="card grid shrink-0 auto-cols-fr grid-flow-col py-3">
-      {box('money', `Commission, ${title}`, formatCents(money(wins)), `${formatCents(money(wins.filter((w) => w.postdated)))} postdated`)}
+    <section aria-label="Scoreboard" className="card grid shrink-0 auto-cols-fr grid-flow-col py-3 text-[13px]">
+      {([['Commission', isDeal], ['Commission saved', isSave]] as const).map(([name, counts]) => {
+        const own = wins.filter(counts);
+        return box(name, `${name}, ${title}`, formatCents(money(own)), `${formatCents(money(own.filter((w) => w.postdated)))} postdated`);
+      })}
       {kinds.map((k) => {
         const own = wins.filter((w) => w.kind === k.id);
         const dated = own.filter((w) => w.postdated).length;
@@ -81,21 +87,21 @@ export function TeamPage() {
   const isToday = day === data.today;
   const wins = data.wins.filter((w) => w.day === day);
   const kinds = [{ id: 'deal', name: 'Deals' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
-  const columns = { gridTemplateColumns: `minmax(0,1.3fr) minmax(0,1.2fr) repeat(${kinds.length + 4}, minmax(0,.62fr)) minmax(0,.95fr)` };
+  const columns = { gridTemplateColumns: `minmax(0,1.1fr) minmax(0,.9fr) repeat(${kinds.length + 4}, minmax(0,.62fr)) repeat(2, minmax(0,.9fr))` };
   const of = (userId: string) => sum(data.results.filter((r) => r.day === day && r.userId === userId));
   const agents = data.agents.map((a) => ({ ...a, t: of(a.id), wins: wins.filter((w) => w.userId === a.id) }))
     .sort((a, b) => b.wins.length - a.wins.length || b.t.dials - a.t.dials || a.name.localeCompare(b.name));
   const numbers = (t: Totals, own: Win[], callbacks: number) => [
-    t.dials.toLocaleString(), t.answered, minutes(t), callbacks, ...kinds.map((k) => own.filter((w) => w.kind === k.id).length), formatCents(money(own)),
+    t.dials.toLocaleString(), t.answered, minutes(t), callbacks, ...kinds.map((k) => own.filter((w) => w.kind === k.id).length), formatCents(money(own.filter(isDeal))), formatCents(money(own.filter(isSave))),
   ].map((v, i) => <span key={i} className={`text-right font-mono ${i > 3 && v && v !== '$0.00' ? 'font-bold text-good' : i > 3 ? 'text-ink-3' : ''}`}>{v}</span>);
-  const look = 'grid shrink-0 items-center gap-2 px-4';
+  const look = 'grid shrink-0 items-center gap-1.5 px-4';
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
       <Scoreboard data={data} wins={wins} title={isToday ? 'today' : dayName(day)} />
       <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className={`${look} table-head`} style={columns}>
           <span>Agent</span><span>{isToday ? 'Right now' : ''}</span>
-          {['Dials', 'Answered', 'Talk min', 'Callbacks', ...kinds.map((k) => k.name.split(' ').at(-1)!), 'Commission'].map((h) => <span key={h} className="truncate text-right text-[11.5px] capitalize" title={h}>{h}</span>)}
+          {['Dials', 'Answered', 'Talk min', 'Callbacks', ...kinds.map((k) => k.name.split(' ').at(-1)!), 'Commission', 'Saved'].map((h) => <span key={h} className="truncate text-right text-[11.5px] capitalize" title={h}>{h}</span>)}
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {agents.map((a) => (

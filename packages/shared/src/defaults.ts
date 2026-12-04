@@ -47,6 +47,7 @@ export const DEFAULT_OUTCOMES: readonly OutcomeDefault[] = [
   outcome('Other'),
   outcome('Renewal', { movesTo: 'converted', needsPaymentDate: true, color: 'green', tracked: true }),
   outcome('Marketplace transfer', { needsPaymentDate: true, color: 'green', tracked: true }),
+  outcome('Sold', { color: 'green' }),
 ];
 
 /** With automatic outcomes on, the agent is only asked after calls at least this long. */

@@ -93,12 +93,15 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('Connected');
   expect(resumed).toEqual(['client', 'client']);
-  // Park acts on the agent's own line, and CTM then ends the call for them.
+  // The keypad opens and closes. Park is CTM's own, which then ends the call for the agent.
+  await page.getByRole('button', { name: 'Keypad' }).click();
+  await expect(page.getByText(/type the numbers/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Keypad' }).click();
+  await expect(page.getByText(/type the numbers/i)).toBeHidden();
   await page.getByRole('button', { name: 'Park', exact: true }).click();
-  await expect(page.getByText('Call parked')).toBeVisible();
-  expect(resumed.at(-1)).toBe('me');
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['transfer', { type: 'park' }]);
   await emit(page, 'ctm:end-activity');
-
+  await expect(page.getByText('Call parked')).toBeVisible();
   // Nobody stayed on the line: it dials again by itself, and asks only after the last try.
   const sheet = page.getByRole('dialog', { name: 'How did the call go?' });
   for (const dials of [2, 3]) {
@@ -177,6 +180,10 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.screenshot({ path: 'test-results/parked.png' });
   await page.getByLabel('Parked calls').getByRole('button', { name: 'Answer' }).click();
   await expect.poll(() => ctmCalls(page)).toContainEqual(['answer', '552']);
+
+  // The client on screen is filled in, and can be cleared.
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByLabel('Number to call')).toHaveValue('');
 
   // A call from the dial pad, outside the dialer, is logged and the phone goes back to ready.
   await page.getByLabel('Number to call').fill('555 201 7777');
