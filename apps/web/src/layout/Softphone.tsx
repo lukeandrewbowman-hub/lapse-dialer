@@ -28,21 +28,20 @@ function StatusMenu() {
   const started = usePhoneState((s) => !(s.matches('starting') || s.matches('denied')));
   const [open, setOpen] = useState(false);
   const toast = useToast();
-  const list = ctm?.statusList() ?? [];
   const away = isAway(status);
   return (
     <div className="relative">
       <button
         className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-canvas px-3 text-[12px] font-semibold capitalize" data-testid="phone-status"
-        onClick={() => (list.length && ctm?.has('setStatus') ? setOpen(!open) : openDrawer('Change your status at the top of this panel'))}
+        onClick={() => (ctm?.has('setStatus') ? setOpen(!open) : openDrawer('Change your status at the top of this panel'))}
       >
         <i className={`size-[7px] rounded-full ${!started ? 'bg-ink-3' : away ? 'bg-warn' : 'bg-good'}`} />
-        {started ? status || 'Ready' : 'Not ready'}
+        {!started ? 'Not ready' : away ? 'offline' : 'online'}
       </button>
       {open && (
-        <div className="absolute top-8 right-0 z-20 flex min-w-[170px] flex-col rounded-[10px] bg-card p-1 shadow-pop">
-          {list.map((s) => (
-            <button key={s} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left capitalize hover:bg-canvas"
+        <div role="menu" className="absolute top-8 right-0 z-20 flex min-w-[130px] flex-col rounded-[10px] bg-card p-1 shadow-pop">
+          {['online', 'offline'].map((s) => (
+            <button key={s} role="menuitem" className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left capitalize hover:bg-canvas"
               onClick={() => {
                 setStatus(s);
                 toast(`Status: ${s}`);

@@ -28,14 +28,14 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row')).toHaveCount(3);
 
   // When CTM puts an agent who is away back online, they are set away again.
-  await page.getByRole('button', { name: 'online', exact: true }).click();
-  await page.getByRole('button', { name: 'Away', exact: true }).click();
-  await emit(page, 'ctm:status', { status: 'away' });
+  await page.getByTestId('phone-status').click();
+  await page.getByRole('menuitem', { name: 'offline' }).click();
+  await emit(page, 'ctm:status', { status: 'offline' });
   await emit(page, 'ctm:status', { status: 'online' });
-  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'Away').length).toBe(2);
-  await expect(page.getByTestId('phone-status')).toContainText('away');
-  await page.getByRole('button', { name: 'away', exact: true }).click();
-  await page.getByRole('button', { name: 'Online', exact: true }).click();
+  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'offline').length).toBe(2);
+  await expect(page.getByTestId('phone-status')).toContainText('offline');
+  await page.getByTestId('phone-status').click();
+  await page.getByRole('menuitem', { name: 'online' }).click();
   await emit(page, 'ctm:status', { status: 'online' });
   await expect(page.getByTestId('phone-status')).toContainText('online');
 
