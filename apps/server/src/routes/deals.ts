@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lte, or, type SQL } from 'drizzle-orm
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  addDays, basePaySchema, commission, dealEditSchema, dealRange, dealResultSchema, dueWeek, newDealsSchema, payWeekQuery, productSchema,
+  addDays, basePaySchema, commission, dealRange, dealResultSchema, dueWeek, payWeekQuery, productSchema, saleSchema,
   type Deal, type DealPage, type PayWeek, type Product, type User,
 } from '@npd/shared';
 import type { Db } from '../db';
@@ -18,7 +18,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   async function listDeals(where: SQL | undefined): Promise<Deal[]> {
     const rows = await db.select({ d: deals, p: products, agent: users.name }).from(deals)
       .innerJoin(products, eq(products.id, deals.productId)).innerJoin(users, eq(users.id, deals.userId))
-      .where(where).orderBy(desc(deals.soldOn), desc(deals.createdAt));
+      .where(where).orderBy(desc(deals.soldOn), desc(deals.createdAt), asc(products.sortOrder));
     const phones = [...new Set(rows.flatMap((r) => r.d.phone ?? []))];
     const results = phones.length
       ? await db.selectDistinctOn([clients.phone], { phone: clients.phone, log: outcomeLog, name: outcomes.name }).from(outcomeLog)
@@ -31,7 +31,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       const r = latest.get(d.phone ?? '');
       const since = r && r.log.at.toISOString().slice(0, 10) > d.soldOn ? (r.log.paid === null ? r.name : r.log.paid ? 'Payment successful' : 'Payment failed') : null;
       return {
-        id: d.id, userId: d.userId, agent, client: d.client, phone: d.phone, state: d.state, productId: d.productId, product: p.name, premiumCents: d.premiumCents,
+        id: d.id, userId: d.userId, agent, client: d.client, phone: d.phone, state: d.state, productId: d.productId, product: p.name, carrier: p.carrier, monthly: p.monthly, endedOn: d.endedOn, premiumCents: d.premiumCents,
         soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, notes: d.notes, status: d.status, payWeek: d.payWeek,
         businessCents: d.businessCents ?? estimate.businessCents, agentCents: d.agentCents ?? estimate.agentCents,
         receivedCents: d.receivedCents, chargebackCents: d.chargebackCents, since,
@@ -55,7 +55,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
 
   const productList = (): Promise<Product[]> =>
     db.select({
-      id: products.id, name: products.name, agentRate: products.agentRate, businessRate: products.businessRate,
+      id: products.id, name: products.name, carrier: products.carrier, monthly: products.monthly, agentRate: products.agentRate, businessRate: products.businessRate,
       months: products.months, stateRates: products.stateRates, active: products.active,
     }).from(products).orderBy(asc(products.sortOrder), asc(products.name));
 
@@ -97,42 +97,41 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     };
   });
 
-  app.post('/api/deals', async (req, reply) => {
+  /** Logs, changes and removes a client's policies in one go. */
+  app.post('/api/deals', async (req) => {
     const user = await requireUser(req);
-    const { policies, userId, ...deal } = newDealsSchema.parse(req.body);
-    for (const p of policies) await productOf(p.productId);
-    await db.insert(deals).values(policies.map((p) => ({ ...deal, notes: deal.notes || null, ...p, userId: user.role === 'admin' && userId ? userId : user.id })));
-    reply.status(201);
-    return { ok: true };
-  });
-
-  app.patch('/api/deals/:id', async (req) => {
-    const user = await requireUser(req);
-    const old = await editable(user, params.parse(req.params).id);
-    const { money, userId, ...deal } = dealEditSchema.parse(req.body);
     const admin = user.role === 'admin';
-    const priced = deal.productId !== old.productId || deal.premiumCents !== old.premiumCents || deal.state !== old.state;
-    const estimate = commission(await productOf(deal.productId), deal.premiumCents, deal.state);
-    await db.update(deals).set({
-      ...deal,
-      notes: deal.notes || null,
-      ...(admin && userId && { userId }),
-      ...(old.status === 'paid' && priced && { businessCents: estimate.businessCents, agentCents: estimate.agentCents ?? 0 }),
-      // A new payment date decides the week again.
-      ...(old.status === 'pending' && deal.postdate !== old.postdate && { payWeek: null }),
-      ...(admin && money),
-    }).where(eq(deals.id, old.id));
+    const { policies, removed, userId, ...shared } = saleSchema.parse(req.body);
+    const sale = { ...shared, notes: shared.notes || null };
+    const old = new Map<string, typeof deals.$inferSelect>();
+    for (const id of [...removed, ...policies.flatMap((p) => p.id ?? [])]) old.set(id, await editable(user, id));
+    const rates = new Map<string, Awaited<ReturnType<typeof productOf>>>();
+    for (const p of policies) rates.set(p.productId, await productOf(p.productId));
+    const owner = admin ? userId : undefined;
+    await db.transaction(async (tx) => {
+      if (removed.length) await tx.delete(deals).where(inArray(deals.id, removed));
+      for (const { id, money, ...policy } of policies) {
+        const was = id && old.get(id);
+        if (!was) {
+          await tx.insert(deals).values({ ...sale, ...policy, userId: owner ?? user.id });
+          continue;
+        }
+        const priced = policy.productId !== was.productId || policy.premiumCents !== was.premiumCents || sale.state !== was.state;
+        const estimate = commission(rates.get(policy.productId)!, policy.premiumCents, sale.state);
+        await tx.update(deals).set({
+          ...sale,
+          ...policy,
+          ...(owner && { userId: owner }),
+          ...(was.status === 'paid' && priced && { businessCents: estimate.businessCents, agentCents: estimate.agentCents ?? 0 }),
+          // A new payment date decides the week again.
+          ...(was.status === 'pending' && sale.postdate !== was.postdate && { payWeek: null }),
+          ...(admin && money),
+        }).where(eq(deals.id, was.id));
+      }
+    });
+    for (const id of removed) await audit(user.id, 'deal.delete', { client: old.get(id)!.client, premiumCents: old.get(id)!.premiumCents });
     return { ok: true };
   });
-
-  app.delete('/api/deals/:id', async (req) => {
-    const user = await requireUser(req);
-    const deal = await editable(user, params.parse(req.params).id);
-    await db.delete(deals).where(eq(deals.id, deal.id));
-    await audit(user.id, 'deal.delete', { client: deal.client, premiumCents: deal.premiumCents });
-    return { ok: true };
-  });
-
   app.get('/api/pay', async (req): Promise<PayWeek> => {
     await requireUser(req, 'admin');
     const { week } = payWeekQuery.parse(req.query);

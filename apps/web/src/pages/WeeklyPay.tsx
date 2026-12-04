@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { addDays, formatCents, toCents, weekOf, type DealStatus as Status, type PayWeek } from '@npd/shared';
+import { Fragment, useState, type ReactNode } from 'react';
+import { addDays, formatCents, productParts, salesOf, toCents, weekOf, type Deal, type DealStatus as Status, type PayWeek } from '@npd/shared';
 import { DealForm } from '../components/DealForm';
 import { DealStatus, Earned } from '../components/DealStatus';
 import { Title } from '../components/Title';
@@ -15,12 +15,14 @@ const list = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,.8fr)_84px_80px_84px_224p
 export function WeeklyPay() {
   const [week, setWeek] = useState(() => weekOf(dayOf(new Date())));
   const [agent, setAgent] = useState('');
+  /** The client whose policies are answered one by one. */
   const [open, setOpen] = useState('');
+  const [editing, setEditing] = useState<Deal[] | null>(null);
   const client = useQueryClient();
   const toast = useToast();
   const query = useQuery({ queryKey: ['pay', week], queryFn: () => api<PayWeek>(`/pay?week=${week}`), placeholderData: keepPreviousData });
   const save = useMutation({
-    mutationFn: ({ path, body }: { path: string; body: object }) => api(path, { method: 'PATCH', body: { week, ...body } }),
+    mutationFn: (changes: { path: string; body: object }[]) => Promise.all(changes.map(({ path, body }) => api(path, { method: 'PATCH', body: { week, ...body } }))),
     onError: (e) => toast(e.message),
     onSettled: () => Promise.all(['pay', 'deals'].map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
@@ -29,7 +31,35 @@ export function WeeklyPay() {
 
   // While another week loads, the old one is still on screen.
   const busy = save.isPending || query.isPlaceholderData;
-  const mark = (id: string, result: Status | 'later') => save.mutate({ path: `/pay/deals/${id}`, body: { result } });
+  const mark = (deals: Deal[], result: Status | 'later') => {
+    save.mutate(deals.map((d) => ({ path: `/pay/deals/${d.id}`, body: { result } })));
+    if (result === 'paid' && deals.some((d) => d.agentCents === null)) toast('No commission rate yet: click the client to enter the amount');
+  };
+  /** One line: a client's policies together, or one of them under its name. */
+  const answers = (deals: Deal[], apart: boolean, more: ReactNode, product?: string) => {
+    const d = deals[0]!;
+    return (
+      <div key={d.id} data-testid="pay-deal" className={`${list} border-b border-line py-1.5 ${product ? 'min-h-11 bg-pane' : 'min-h-[54px]'}`}>
+        {product ? <span className="col-span-3 truncate pl-4">{product}</span> : <>
+          <span className="min-w-0"><button className="block max-w-full cursor-pointer truncate text-left font-semibold hover:text-accent" title="Change this deal" onClick={() => setEditing(deals)}>{d.client}</button>
+            <span className="block truncate text-[12px] text-ink-2" title={deals.map((x) => x.product).join('\n')}>{more} {deals.map((x) => productParts(x.product).option || x.product).join(', ')}</span></span>
+          <span className="truncate">{d.agent}</span>
+          <span>{monthDay(d.soldOn)}<span className="block truncate text-[12px] text-ink-3">{d.postdate ? `pays ${monthDay(d.postdate)}` : d.underwriting && 'Underwriting'}</span></span>
+        </>}
+        <span className="text-right font-mono">{formatCents(deals.reduce((n, x) => n + x.premiumCents, 0))}</span>
+        <span className="text-right font-mono"><Earned deals={deals} of="agentCents" /></span>
+        {apart ? <span><DealStatus deals={deals} /></span> : d.status === 'pending' ? (
+          <span className="flex gap-1.5">
+            <button className="btn-primary h-8 flex-1 px-2" disabled={busy} onClick={() => mark(deals, 'paid')}>Yes</button>
+            <button className="btn h-8 flex-1 px-2" disabled={busy} onClick={() => mark(deals, 'failed')}>No</button>
+            <button className="btn h-8 px-2.5" disabled={busy} onClick={() => mark(deals, 'later')}>Next week</button>
+          </span>
+        ) : (
+          <span className="flex min-w-0 items-center gap-2"><DealStatus deals={deals} /><button className="ml-auto cursor-pointer text-accent hover:underline" disabled={busy} onClick={() => mark(deals, 'pending')}>Undo</button></span>
+        )}
+      </div>
+    );
+  };
   const agents = data.agents.map((a) => {
     const own = data.deals.filter((d) => d.userId === a.id);
     const commission = own.reduce((n, d) => n + (d.status === 'paid' ? (d.agentCents ?? 0) : 0), 0);
@@ -37,8 +67,8 @@ export function WeeklyPay() {
   });
   const sum = (key: 'commission' | 'baseCents' | 'total') => formatCents(agents.reduce((n, a) => n + a[key], 0));
   // Those still to answer come first.
-  const shown = data.deals.filter((d) => !agent || d.userId === agent).sort((a, b) => Number(a.status !== 'pending') - Number(b.status !== 'pending'));
-  const editing = data.deals.find((d) => d.id === open);
+  const settled = (sale: Deal[]) => Number(sale.every((d) => d.status !== 'pending'));
+  const shown = salesOf(data.deals.filter((d) => !agent || d.userId === agent)).sort((a, b) => settled(a) - settled(b));
   return (
     <>
       <div className="card flex max-h-[50%] shrink-0 flex-col overflow-hidden">
@@ -59,7 +89,7 @@ export function WeeklyPay() {
                 key={`${week} ${a.baseCents}`} defaultValue={(a.baseCents / 100).toFixed(2)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 onBlur={(e) => {
                   const weeklyCents = toCents(e.target.value) ?? 0;
-                  if (weeklyCents !== a.baseCents) save.mutate({ path: '/pay/base', body: { userId: a.id, weeklyCents } });
+                  if (weeklyCents !== a.baseCents) save.mutate([{ path: '/pay/base', body: { userId: a.id, weeklyCents } }]);
                 }} />
               <b className="text-right font-mono font-semibold">{formatCents(a.total)}</b>
             </div>
@@ -74,30 +104,20 @@ export function WeeklyPay() {
         <div className={`${list} table-head shrink-0`}><span>Client</span><span>Agent</span><span>Signed up</span><span className="text-right">Premium</span><span className="text-right">Commission</span><span>Did it go through?</span></div>
         <div className="min-h-0 flex-1 overflow-auto">
           {!shown.length && <p className="p-4 text-ink-3">No deals this week.</p>}
-          {shown.map((d) => (
-            <div key={d.id} data-testid="pay-deal" className={`${list} min-h-[54px] border-b border-line py-1.5`}>
-              <button className="min-w-0 cursor-pointer text-left hover:text-accent" title="Change this deal" onClick={() => setOpen(d.id)}><b className="block truncate font-semibold">{d.client}</b><span className="block truncate text-[12px] text-ink-2">{d.product}</span></button>
-              <span className="truncate">{d.agent}</span>
-              <span>{monthDay(d.soldOn)}<span className="block truncate text-[12px] text-ink-3">{d.postdate ? `pays ${monthDay(d.postdate)}` : d.underwriting && 'Underwriting'}</span></span>
-              <span className="text-right font-mono">{formatCents(d.premiumCents)}</span>
-              <Earned cents={d.agentCents} />
-              {d.status === 'pending' ? (
-                <span className="flex gap-1.5">
-                  <button className="btn-primary h-8 flex-1 px-2" disabled={busy} onClick={() => {
-                    mark(d.id, 'paid');
-                    if (d.agentCents === null) toast('No commission rate yet: click the client to enter the amount');
-                  }}>Yes</button>
-                  <button className="btn h-8 flex-1 px-2" disabled={busy} onClick={() => mark(d.id, 'failed')}>No</button>
-                  <button className="btn h-8 px-2.5" disabled={busy} onClick={() => mark(d.id, 'later')}>Next week</button>
-                </span>
-              ) : (
-                <span className="flex min-w-0 items-center gap-2"><DealStatus deal={d} /><button className="ml-auto cursor-pointer text-accent hover:underline" disabled={busy} onClick={() => mark(d.id, 'pending')}>Undo</button></span>
-              )}
-            </div>
-          ))}
+          {shown.map((sale) => {
+            const several = sale.length > 1;
+            // One answer for all a client's policies, or one for each.
+            const apart = several && (open === sale[0]!.id || sale.some((d) => d.status !== sale[0]!.status));
+            return (
+              <Fragment key={sale[0]!.id}>
+                {answers(sale, apart, several && <button className="cursor-pointer text-accent hover:underline" aria-expanded={apart} onClick={() => setOpen(open === sale[0]!.id ? '' : sale[0]!.id)}>{sale.length} policies</button>)}
+                {apart && sale.map((d) => answers([d], false, null, d.product))}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
-      {editing && <DealForm deal={editing} agents={data.agents} close={() => setOpen('')} />}
+      {editing && <DealForm sale={editing} agents={data.agents} close={() => setEditing(null)} />}
     </>
   );
 }

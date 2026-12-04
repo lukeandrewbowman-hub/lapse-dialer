@@ -39,6 +39,7 @@ interface PhoneKit {
   hearCalls(): Promise<void>;
   /** A call from the dial pad, outside the dialer. Opens that number's file. */
   callNumber(number: string): Promise<void>;
+  hangUp(): boolean;
   openDrawer(why?: string): void;
   /** The CTM number this agent calls from; empty for their CTM default. Remembered on this computer. */
   callerId: string;
@@ -91,6 +92,12 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     for (const key of ['entries', 'stats', 'activity', 'campaigns', 'client', 'dashboard', 'callbacks', 'parked', 'tracker']) void queryClient.invalidateQueries({ queryKey: [key] });
   }, [queryClient]);
 
+  /** False when CTM's phone can't hang up from here. */
+  const hangUp = useCallback(() => {
+    phone.send({ type: 'HANGUP' });
+    return !!ctmRef.current?.hangup();
+  }, [phone]);
+
   const dialer = useMemo(() => {
     const logic = dialerMachine.provide({
       actors: {
@@ -109,13 +116,13 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           phone.send({ type: 'DIAL', number });
           if (!ctmRef.current?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
         },
-        hangup: () => void ctmRef.current?.hangup(),
-        cancelDial: () => void (phone.getSnapshot().matches('dialing') && ctmRef.current?.hangup()),
+        hangup: () => void hangUp(),
+        cancelDial: () => void (phone.getSnapshot().matches('dialing') && hangUp()),
       },
     });
     return createActor(logic).start();
     // A new dialer for each campaign.
-  }, [campaignId, phone, openDrawer]);
+  }, [campaignId, phone, openDrawer, hangUp]);
   useEffect(() => () => void dialer.stop(), [dialer]);
   const dialerRef = useRef(dialer);
   dialerRef.current = dialer;
@@ -299,8 +306,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         phone.send(event);
         // Paused or moved on before CTM had started the call, when there was nothing to hang up yet.
         const d = dialerRef.current.getSnapshot();
-        if ((event.type === 'CTM.CONNECTING' || event.type === 'CTM.START') && d.matches('movingOn')) adapter.hangup();
-        if (event.type === 'CTM.CONNECTING' && d.matches('calling') && !d.context.running && phone.getSnapshot().matches('dialing')) adapter.hangup();
+        if ((event.type === 'CTM.CONNECTING' || event.type === 'CTM.START') && d.matches('movingOn')) hangUp();
+        if (event.type === 'CTM.CONNECTING' && d.matches('calling') && !d.context.running && phone.getSnapshot().matches('dialing')) hangUp();
       });
       setCtm(adapter);
       // The only sign-in: with CTM's own `auto` as well, the second one reloaded the phone while it was connecting.
@@ -314,7 +321,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       clearTimeout(late);
       stop();
     };
-  }, [phone, openDrawer, undoOnline]);
+  }, [phone, openDrawer, undoOnline, hangUp]);
 
   const callNumber = useCallback(
     async (number: string) => {
@@ -334,7 +341,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     [phone, dialer, ctm, toast, openDrawer, navigate],
   );
 
-  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
+  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, hangUp, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
 
   return (
     <PhoneContext.Provider value={kit}>

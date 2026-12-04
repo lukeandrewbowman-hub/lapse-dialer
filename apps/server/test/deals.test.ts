@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { addDays, weekOf, type Deal, type DealPage, type PayWeek, type Product } from '@npd/shared';
+import { addDays, earnedIn, salesOf, weekOf, type Deal, type DealPage, type PayWeek, type Product } from '@npd/shared';
 import { testServer } from './helpers';
 
 const { call, user } = testServer();
@@ -10,7 +10,7 @@ let bob: Who;
 let products: Product[] = [];
 const product = (name: string) => products.find((p) => p.name.startsWith(name))!.id;
 const get = async <T>(path: string, who = admin) => (await call('GET', path, { cookie: who.cookie })).json() as T;
-const send = (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: object, who = admin) => call(method, path, { cookie: who.cookie, body });
+const send = (method: 'POST' | 'PATCH', path: string, body?: object, who = admin) => call(method, path, { cookie: who.cookie, body });
 
 const monday = '2026-11-30';
 const deal = { client: 'Rosa Diaz', phone: '(555) 301-0001', state: 'TX', soldOn: '2026-12-01', underwriting: false, postdate: null as string | null, notes: '' };
@@ -25,6 +25,15 @@ beforeAll(async () => {
   products = await get('/api/products');
 });
 
+it('counts upfront commissions once, and monthly ones from the next month until the policy ends', () => {
+  const sold = { status: 'paid', soldOn: '2026-12-04', postdate: null, endedOn: null, businessCents: 2500, receivedCents: null, chargebackCents: null } as Deal;
+  const over = (d: Partial<Deal>) => ['2026-12', '2027-01', '2027-02', '2027-03'].map((m) => earnedIn({ ...sold, ...d }, m));
+  expect(over({ monthly: false, receivedCents: 3000, chargebackCents: 1000 })).toEqual([2000, 0, 0, 0]);
+  expect(over({ monthly: true })).toEqual([0, 2500, 2500, 2500]);
+  expect(over({ monthly: true, endedOn: '2027-02-10' })).toEqual([0, 2500, 2500, 0]);
+  expect(over({ monthly: true, status: 'failed' })).toEqual([0, 0, 0, 0]);
+});
+
 it('knows its weeks', () => {
   expect(weekOf('2026-12-06')).toBe(monday);
   expect(weekOf(monday)).toBe(monday);
@@ -33,18 +42,23 @@ it('knows its weeks', () => {
 
 it('estimates what each policy earns, with the rate of its state', async () => {
   const heart = product('Heart');
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 112 } }, ann)).statusCode).toBe(403);
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 112 } })).statusCode).toBe(200);
-  const policies = [{ productId: heart, premiumCents: 5000 }, { productId: product('Option 1'), premiumCents: 4000 }, { productId: product('Marketplace'), premiumCents: 1000 }];
-  expect((await send('POST', '/api/deals', { ...deal, policies }, ann)).statusCode).toBe(201);
+  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } }, ann)).statusCode).toBe(403);
+  expect(products.find((p) => p.id === heart)!.stateRates).toMatchObject({ TX: 112, WY: 102 });
+  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } })).statusCode).toBe(200);
+  const policies = [{ productId: heart, premiumCents: 5000 }, { productId: product('Option 1'), premiumCents: 4000 }, { productId: product('Private'), premiumCents: 1000 }, { productId: product('Marketplace'), premiumCents: 0 }];
+  expect((await send('POST', '/api/deals', { ...deal, policies }, ann)).statusCode).toBe(200);
   const own = await deals(ann);
   const earned = (name: string) => own.find((d) => d.productId === product(name));
-  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 50400, agentCents: 5000, status: 'pending' });
+  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 49500, agentCents: 5000, status: 'pending' });
   expect(earned('Option 1')).toMatchObject({ businessCents: 21600, agentCents: 2000 });
-  expect(earned('Marketplace')).toMatchObject({ businessCents: null, agentCents: null });
+  expect(earned('Private')).toMatchObject({ businessCents: null, agentCents: null });
+  expect(earned('Marketplace')).toMatchObject({ businessCents: 2500, agentCents: 2000, monthly: true });
+  expect(salesOf(own)).toHaveLength(1);
   expect(await deals(bob)).toEqual([]);
-  expect((await send('DELETE', `/api/deals/${own[0]!.id}`, undefined, bob)).statusCode).toBe(404);
-  expect((await send('DELETE', `/api/deals/${earned('Marketplace')!.id}`, undefined, ann)).statusCode).toBe(200);
+  const without = { ...deal, policies: own.filter((d) => ['Heart', 'Option 1'].some((n) => d.productId === product(n))), removed: [earned('Private')!.id, earned('Marketplace')!.id] };
+  expect((await send('POST', '/api/deals', without, bob)).statusCode).toBe(404);
+  expect((await send('POST', '/api/deals', without, ann)).statusCode).toBe(200);
+  expect(await deals(ann)).toHaveLength(2);
 });
 
 it('pays for what went through, plus base pay', async () => {
@@ -66,9 +80,9 @@ it('pays for what went through, plus base pay', async () => {
   expect(next.deals.map((d) => d.id)).toEqual([b.id]);
   expect(next.agents.find((p) => p.id === ann.id)!.baseCents).toBe(50000);
   // Settled deals are the owner's to change.
-  const edit = { ...deal, productId: a.productId, premiumCents: a.premiumCents };
-  expect((await send('PATCH', `/api/deals/${a.id}`, edit, ann)).statusCode).toBe(403);
-  expect((await send('PATCH', `/api/deals/${a.id}`, { ...edit, money: { receivedCents: 1234, chargebackCents: null } })).statusCode).toBe(200);
+  const edit = (money?: object) => ({ ...deal, policies: [{ id: a.id, productId: a.productId, premiumCents: a.premiumCents, money }] });
+  expect((await send('POST', '/api/deals', edit(), ann)).statusCode).toBe(403);
+  expect((await send('POST', '/api/deals', edit({ receivedCents: 1234, chargebackCents: null }))).statusCode).toBe(200);
   expect((await deals()).find((d) => d.id === a.id)).toMatchObject({ receivedCents: 1234, chargebackCents: null, agentCents: a.agentCents });
   await mark(a.id, 'pending');
   expect((await pay()).deals).toMatchObject([{ id: a.id, status: 'pending' }]);

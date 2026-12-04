@@ -78,6 +78,37 @@ describe('phone machine', () => {
     vi.useRealTimers();
   });
 
+  it('ignores news of a call that already failed', () => {
+    vi.useFakeTimers();
+    const phone = ready();
+    phone.send({ type: 'DIAL', number: '5552013344' });
+    phone.send({ type: 'CTM.FAILED' });
+    for (const type of ['CTM.CONNECTING', 'CTM.START', 'CTM.LIVE'] as const) phone.send({ type, number: '' });
+    expect(phone.getSnapshot().value).toBe('ready');
+    vi.advanceTimersByTime(3_000);
+    phone.send({ type: 'CTM.CONNECTING', number: '5552015566' });
+    expect(phone.getSnapshot().value).toBe('dialing');
+    vi.useRealTimers();
+  });
+
+  it('frees itself after a hang-up CTM never confirms, without touching the next call', () => {
+    vi.useFakeTimers();
+    const phone = ready();
+    for (const type of ['CTM.CONNECTING', 'CTM.START'] as const) {
+      phone.send({ type, number: '' });
+      phone.send({ type: 'HANGUP' });
+      vi.advanceTimersByTime(4_000);
+      expect(phone.getSnapshot().value).toBe('ready');
+    }
+    phone.send({ type: 'DIAL', number: '5552013344' });
+    phone.send({ type: 'HANGUP' });
+    phone.send({ type: 'CTM.END' });
+    phone.send({ type: 'DIAL', number: '5552015566' });
+    vi.advanceTimersByTime(10_000);
+    expect(phone.getSnapshot()).toMatchObject({ value: 'dialing', context: { number: '5552015566' } });
+    vi.useRealTimers();
+  });
+
   it('keeps showing the number that was dialed', () => {
     const phone = ready();
     phone.send({ type: 'DIAL', number: '5552013344' });
