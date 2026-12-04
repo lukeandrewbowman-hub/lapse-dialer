@@ -115,19 +115,23 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await deal.getByLabel('Monthly premium').fill('50');
   await expect(deal.getByTestId('estimate')).toHaveText('Business $481.50 · Agent $50.00');
   await deal.getByRole('button', { name: '+ Add another policy' }).click();
-  await deal.getByLabel('Product').nth(1).selectOption({ label: 'Option 3: dental, vision, hearing' });
+  await deal.getByLabel('Product').nth(1).selectOption({ label: 'Option 3: Dental, Vision & Hearing' });
   await deal.getByLabel('Monthly premium').nth(1).fill('$40');
   await page.screenshot({ path: 'test-results/deal.png' });
   await deal.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByTestId('deal-row')).toHaveCount(2);
+  await expect(page.getByTestId('deal-row')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/deals.png' });
   await page.getByRole('tab', { name: 'Weekly pay' }).click();
-  await page.getByTestId('pay-deal').filter({ hasText: 'Cancer' }).getByRole('button', { name: 'Yes' }).click();
+  await page.getByRole('button', { name: '2 policies' }).click();
+  await page.getByTestId('pay-deal').filter({ hasText: /^Cancer/ }).getByRole('button', { name: 'Yes' }).click();
   await page.getByLabel('Weekly base pay for Bea Boss').fill('400');
   await page.getByLabel('Weekly base pay for Bea Boss').press('Enter');
   await expect(page.getByTestId('pay-row').filter({ hasText: 'Bea Boss' })).toContainText('$450.00');
   await page.screenshot({ path: 'test-results/pay.png' });
-  await page.getByRole('tab', { name: 'Commission rates' }).click();
+  await page.getByRole('tab', { name: 'Commissions' }).click();
+  await expect(page.getByTestId('commission-row')).toHaveCount(14);
+  await page.screenshot({ path: 'test-results/commissions.png' });
+  await page.getByRole('tab', { name: 'Rates' }).click();
   await expect(page.getByTestId('product-row')).toHaveCount(7);
   await page.screenshot({ path: 'test-results/rates.png' });
 

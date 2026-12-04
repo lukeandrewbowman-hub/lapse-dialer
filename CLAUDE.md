@@ -133,9 +133,9 @@ and record an outcome.
 - Tracking page (Luke, Dec 3): final outcomes per agent across all campaigns, from `outcome_log`, written by `decide`. Which outcomes count is `outcomes.tracked` (Settings > Outcomes).
   An outcome with `needs_payment_date` asks for the day; Tracking lists those payments until someone marks each one successful or failed (`PATCH /api/payments/:id`).
 - Outcomes and callbacks can be edited later (`editOutcome`, `editCallback`): the result keeps its agent and day. Agents edit their own outcomes, managers anyone's.
-- Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Weekly pay (made for Cameron, the owner) and Commission rates.
-  Business = premium x months x %, by state; agent = % of one month. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
-  Waiting on Luke for Aetna's percentages by state, and the rates for Marketplace and private plans ("No rate" until then).
+- Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Weekly pay (made for Cameron, the owner), Commissions and Rates. One line per client on the page (`salesOf`), with a column per product; "Option 1: X" is an option of X.
+  Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
+  Waiting on Luke for Aetna's percentages by state, and the rates for private plans ("No rate" until then).
 - `BackToWork` (header) leads back to the dialer's campaign or the client on the phone, from any other page.
 - A dialed number is never replaced by one found in CTM's events: those include 10-digit ids.
 - New app's outcomes and their colors: `DEFAULT_OUTCOMES` (admins can edit both). Old dialer: Payment fixed (→ Converted), Will pay, Callback scheduled (date/time, returns when due), Not interested,

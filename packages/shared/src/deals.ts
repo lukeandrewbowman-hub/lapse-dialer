@@ -1,5 +1,6 @@
 /** Deals, what they earn, and the weekly pay that follows from them. */
 import { z } from 'zod';
+import { toCents } from './money';
 import { normalizePhone } from './phone';
 import { STATES } from './places';
 
@@ -9,6 +10,10 @@ export type DealStatus = (typeof DEAL_STATUSES)[number];
 export interface Product {
   id: string;
   name: string;
+  /** Who pays us, for the totals. */
+  carrier: string;
+  /** Paid every month while the policy lasts. The rates are then dollars: once for the agent, monthly for the business. */
+  monthly: boolean;
   /** The agent's share of one month's premium, in percent. Null until someone says. */
   agentRate: number | null;
   /** What the carrier pays on each month it advances, in percent. Null until someone says. */
@@ -28,6 +33,8 @@ export interface Deal {
   state: string | null;
   productId: string;
   product: string;
+  carrier: string;
+  monthly: boolean;
   premiumCents: number;
   soldOn: string;
   underwriting: boolean;
@@ -37,7 +44,9 @@ export interface Deal {
   status: DealStatus;
   /** The Monday of the week it counts in, once someone has said. */
   payWeek: string | null;
-  /** Estimates, until the deal goes through. Null when the product has no rate yet. */
+  /** When a policy that pays monthly was cancelled. */
+  endedOn: string | null;
+  /** Estimates, until the deal goes through. Null when the product has no rate yet. The business's is each month's when paid monthly. */
   businessCents: number | null;
   agentCents: number | null;
   receivedCents: number | null;
@@ -58,8 +67,9 @@ export interface PayWeek {
 }
 
 /** What a deal earns the business and its agent. */
-export function commission(p: Pick<Product, 'agentRate' | 'businessRate' | 'months' | 'stateRates'>, premiumCents: number, state: string | null) {
+export function commission(p: Pick<Product, 'monthly' | 'agentRate' | 'businessRate' | 'months' | 'stateRates'>, premiumCents: number, state: string | null) {
   const rate = (state ? p.stateRates[state] : undefined) ?? p.businessRate;
+  if (p.monthly) return { businessCents: toCents(rate), agentCents: toCents(p.agentRate) };
   return {
     businessCents: rate === null ? null : Math.round((premiumCents * p.months * rate) / 100),
     agentCents: p.agentRate === null ? null : Math.round((premiumCents * p.agentRate) / 100),
@@ -77,11 +87,39 @@ export const weekOf = (date: string): string => addDays(date, -((new Date(`${dat
 /** The week in which a deal's first payment should come in. */
 export const dueWeek = (d: Pick<Deal, 'payWeek' | 'postdate' | 'soldOn'>): string => d.payWeek ?? weekOf(d.postdate ?? d.soldOn);
 
+/** "Option 1: Dental, Vision & Hearing" is an option of the product after the colon. */
+export function productParts(name: string): { product: string; option: string } {
+  const at = name.indexOf(': ');
+  return at < 0 ? { product: name, option: '' } : { product: name.slice(at + 2), option: name.slice(0, at) };
+}
+
+/** What each client bought from an agent on one day, together. */
+export function salesOf(deals: Deal[]): Deal[][] {
+  const sales = new Map<string, Deal[]>();
+  for (const d of deals) {
+    const key = [d.userId, d.soldOn, d.phone, d.client.toLowerCase()].join('|');
+    sales.set(key, [...(sales.get(key) ?? []), d]);
+  }
+  return [...sales.values()];
+}
+
+const monthAfter = (month: string) => addDays(`${month}-28`, 5).slice(0, 7);
+
+/** What a deal brings the business in a month (yyyy-mm), after chargebacks. Monthly policies start paying the month after they're sold. */
+export function earnedIn(d: Deal, month: string): number {
+  if (d.status === 'failed') return 0;
+  const paid = (d.postdate ?? d.soldOn).slice(0, 7);
+  const start = monthAfter(d.soldOn.slice(0, 7));
+  const first = d.monthly && start > paid ? start : paid;
+  const back = month === first ? (d.chargebackCents ?? 0) : 0;
+  if (!d.monthly) return month === first ? (d.receivedCents ?? d.businessCents ?? 0) - back : 0;
+  return month >= first && (!d.endedOn || month <= d.endedOn.slice(0, 7)) ? (d.businessCents ?? 0) - back : 0;
+}
+
 const cents = z.number().int().min(0).max(100_000_00);
 const day = z.iso.date();
 const monday = day.refine((d) => weekOf(d) === d, 'Pick a Monday');
 const state = z.string().refine((s) => STATES.includes(s), 'Pick a state').nullable();
-const policy = z.object({ productId: z.uuid(), premiumCents: cents });
 const deal = z.object({
   client: z.string().trim().min(1).max(100),
   phone: z.string().nullable().transform((value, ctx) => {
@@ -98,11 +136,16 @@ const deal = z.object({
   /** Only admins can log a deal for someone else. */
   userId: z.uuid().optional(),
 });
-export const newDealsSchema = deal.extend({ policies: z.array(policy).min(1).max(10) });
-export const dealEditSchema = deal.extend({
-  ...policy.shape,
-  /** Admins only. */
-  money: z.object({ agentCents: cents, receivedCents: cents.nullable(), chargebackCents: cents.nullable() }).partial().optional(),
+/** A client's policies, new ones and ones already logged (with an id). */
+export const saleSchema = deal.extend({
+  policies: z.array(z.object({
+    id: z.uuid().optional(),
+    productId: z.uuid(),
+    premiumCents: cents,
+    /** Admins only. */
+    money: z.object({ agentCents: cents, receivedCents: cents.nullable(), chargebackCents: cents.nullable(), endedOn: day.nullable() }).partial().optional(),
+  })).max(20),
+  removed: z.array(z.uuid()).max(20).default([]),
 });
 export const dealRange = z.object({ since: day, until: day.optional() });
 
@@ -114,6 +157,8 @@ export const basePaySchema = z.object({ userId: z.uuid(), week: monday, weeklyCe
 const percent = z.number().min(0).max(1000);
 export const productSchema = z.object({
   name: z.string().trim().min(1).max(60),
+  carrier: z.string().trim().min(1).max(30),
+  monthly: z.boolean(),
   agentRate: percent.nullable(),
   businessRate: percent.nullable(),
   months: z.number().int().min(1).max(12),
@@ -121,5 +166,4 @@ export const productSchema = z.object({
   active: z.boolean(),
 }).partial().strict();
 
-export type DealEdit = z.input<typeof dealEditSchema>;
-export type NewDeals = z.input<typeof newDealsSchema>;
+export type Sale = z.input<typeof saleSchema>;

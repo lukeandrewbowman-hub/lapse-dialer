@@ -205,6 +205,10 @@ export const outcomeLog = pgTable('outcome_log', {
 export const products = pgTable('products', {
   id: id(),
   name: text().notNull().unique(),
+  /** Who pays us, for the totals. */
+  carrier: text().notNull().default('Other'),
+  /** Paid every month while the policy lasts. The rates are then dollars, not percentages. */
+  monthly: boolean().notNull().default(false),
   agentRate: doublePrecision(),
   businessRate: doublePrecision(),
   months: integer().notNull().default(9),
@@ -232,6 +236,8 @@ export const deals = pgTable('deals', {
   agentCents: integer(),
   receivedCents: integer(),
   chargebackCents: integer(),
+  /** When a policy that pays monthly was cancelled. */
+  endedOn: date(),
   createdAt: createdAt(),
 }, (t) => [index().on(t.soldOn), index().on(t.payWeek)]);
 
