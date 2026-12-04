@@ -199,6 +199,9 @@ export const outcomeLog = pgTable('outcome_log', {
   paymentDate: date(),
   paid: boolean(),
   paidAt: at(),
+  /** The regular draft after the back payment, and whether it went through. */
+  nextDraft: date(),
+  nextPaid: boolean(),
 }, (t) => [index().on(t.at)]);
 
 /** What agents sell, and what it pays. */
@@ -238,6 +241,9 @@ export const deals = pgTable('deals', {
   chargebackCents: integer(),
   /** When a policy that pays monthly was cancelled. */
   endedOn: date(),
+  startsOn: date(),
+  paidTo: date(),
+  chargedBackOn: date(),
   createdAt: createdAt(),
 }, (t) => [index().on(t.soldOn), index().on(t.payWeek)]);
 

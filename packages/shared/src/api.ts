@@ -62,6 +62,7 @@ export const outcomeSchema = z.object({
   notes: z.string().trim().max(5000).default(''),
   callbackAt: z.iso.datetime({ offset: true }).optional(),
   paymentDate: z.iso.date().optional(),
+  nextDraft: z.iso.date().optional(),
 });
 
 /** For anyone, in a list or not. The name is kept when they are new to us. */
@@ -134,7 +135,7 @@ export const dashboardQuery = z.object({ timeZone });
 export const trackerQuery = z.object({ since: z.iso.datetime({ offset: true }), until: z.iso.datetime({ offset: true }).optional() });
 
 /** A scheduled payment's day, or whether it went through. Null puts it back with those to check. */
-export const paymentSchema = z.object({ date: z.iso.date(), paid: z.boolean().nullable() }).partial().strict();
+export const paymentSchema = z.object({ date: z.iso.date(), paid: z.boolean().nullable(), /** The new regular draft, not the back payment. */ draft: z.boolean() }).partial().strict();
 
 interface Tracked {
   id: string;
@@ -147,6 +148,12 @@ interface Tracked {
   paymentDate: string | null;
   /** Whether a scheduled payment went through, once someone has checked. */
   paid: boolean | null;
+  /** The regular draft from then on, which is often on another day than the back payment. */
+  nextDraft: string | null;
+  nextPaid: boolean | null;
+  /** Commission the carrier would have taken back, and when. Null unless the outcome fixes a payment we know the policy of. */
+  savedCents: number | null;
+  takenBackOn: string | null;
 }
 
 export const PAID = 'paid';
@@ -159,6 +166,8 @@ export interface Tracker {
   rows: Tracked[];
   /** Scheduled payments nobody has checked yet, from any time, soonest first. */
   payments: Tracked[];
+  /** New draft dates nobody has checked yet. */
+  drafts: Tracked[];
 }
 
 /** Today's day is `today`; each agent and day with calls has one result. */

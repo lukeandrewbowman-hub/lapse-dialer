@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { addDays, earnedIn, salesOf, weekOf, type Deal, type DealPage, type PayWeek, type Product } from '@npd/shared';
+import { addDays, atRisk, earnedIn, salesOf, statementOf, weekOf, type Deal, type DealPage, type PayWeek, type Product, type StatementLine, type Tracker } from '@npd/shared';
 import { testServer } from './helpers';
 
 const { call, user } = testServer();
@@ -13,7 +13,7 @@ const get = async <T>(path: string, who = admin) => (await call('GET', path, { c
 const send = (method: 'POST' | 'PATCH', path: string, body?: object, who = admin) => call(method, path, { cookie: who.cookie, body });
 
 const monday = '2026-11-30';
-const deal = { client: 'Rosa Diaz', phone: '(555) 301-0001', state: 'TX', soldOn: '2026-12-01', underwriting: false, postdate: null as string | null, notes: '' };
+const deal = { client: 'Rosa Diaz', phone: '(555) 301-0001', state: 'TX', soldOn: '2026-12-01', underwriting: false, notes: '' };
 const deals = async (who = admin) => (await get<DealPage>('/api/deals?since=2026-11-01', who)).deals;
 const pay = (week = monday) => get<PayWeek>(`/api/pay?week=${week}`);
 const inWeek = async (week: string) => (await pay(week)).deals.map((d) => d.client);
@@ -31,6 +31,8 @@ it('counts upfront commissions once, and monthly ones from the next month until 
   expect(over({ monthly: false, receivedCents: 3000, chargebackCents: 1000 })).toEqual([2000, 0, 0, 0]);
   expect(over({ monthly: true })).toEqual([0, 2500, 2500, 2500]);
   expect(over({ monthly: true, endedOn: '2027-02-10' })).toEqual([0, 2500, 2500, 0]);
+  expect(over({ monthly: true, startsOn: '2027-02-01' })).toEqual([0, 0, 2500, 2500]);
+  expect(over({ monthly: false, chargebackCents: 1000, chargedBackOn: '2027-01-05' })).toEqual([2500, -1000, 0, 0]);
   expect(over({ monthly: true, status: 'failed' })).toEqual([0, 0, 0, 0]);
 });
 
@@ -89,7 +91,8 @@ it('pays for what went through, plus base pay', async () => {
 });
 
 it('keeps a postdated deal for the week its payment is in, and unanswered ones until someone answers', async () => {
-  await send('POST', '/api/deals', { ...deal, client: 'Pat Postdated', postdate: '2026-12-16', policies: [{ productId: product('Cancer'), premiumCents: 3000 }] }, bob);
+  await send('POST', '/api/deals', { ...deal, client: 'Pat Postdated', policies: [{ productId: product('Cancer'), premiumCents: 3000, postdate: '2026-12-16', startsOn: '2027-01-01', paidTo: '2027-02-01' }] }, bob);
+  expect((await deals()).find((x) => x.client === 'Pat Postdated')).toMatchObject({ postdate: '2026-12-16', startsOn: '2027-01-01', paidTo: '2027-02-01' });
   expect(await inWeek(monday)).not.toContain('Pat Postdated');
   expect(await inWeek('2026-12-14')).toContain('Pat Postdated');
   expect(await inWeek('2026-12-21')).toContain('Pat Postdated');
@@ -101,4 +104,54 @@ it('shows what has happened to the client since', async () => {
   await send('POST', '/api/deals', { ...deal, client: 'Old Deal', phone: '5553010077', soldOn, policies: [{ productId: product('Cancer'), premiumCents: 3000 }] }, bob);
   await send('POST', '/api/clients/5553010077/outcome', { outcomeId: outcomes.find((o) => o.name === 'Payment fixed')!.id, name: 'Old Deal' });
   expect((await get<DealPage>('/api/deals?since=2020-01-01')).deals.find((d) => d.client === 'Old Deal')!.since).toBe('Payment fixed');
+});
+
+it('knows which statement a payment is on', () => {
+  // Monday to Sunday.
+  expect(['11-30', '12-01', '12-02', '12-03', '12-04', '12-05', '12-06'].map((d) => statementOf(`2026-${d}`))).toEqual([
+    '2026-12-03', '2026-12-03', '2026-12-03', '2026-12-07', '2026-12-07', '2026-12-07', '2026-12-10',
+  ]);
+});
+
+it('works out what the carrier takes back, like its statements do', () => {
+  const policy = { productCode: 'CHASPLUS', productKind: null, premiumCents: 5000, lapseDate: null, paidTo: null };
+  const summary = (from: string, to: string) => atRisk({ ...policy, lapseDate: '2026-11-28', raw: { ORIGEFFDATE: from, PAIDTODATE: to } }, products, 'TX');
+  expect(summary('2026-10-14', '2026-10-14')).toEqual({ cents: 50400, on: '2026-11-28' }); // 9 months at 112%
+  expect(summary('2026-09-14', '2026-10-14')?.cents).toBe(44800);
+  expect(summary('2025-01-14', '2026-10-14')).toBeNull();
+  const statement = { ...policy, productCode: 'DVH FLX Option 1', productKind: 'Dental', raw: { EFFECTIVEDATE: '07/17/2026', PREMIUMDUEDATE: '12/17/2026' } };
+  expect(atRisk(statement, products, 'FL')?.cents).toBe(12500); // 4 months were paid: 5 left at 50%
+  expect(atRisk({ ...policy, productCode: 'Hospital', raw: {} }, products, 'TX')).toBeNull();
+});
+
+it('expects deals, take-backs and fixed payments on the right statements', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const lapse = addDays(today, 7);
+  const phone = '5553010088';
+  const row = { phone, firstName: 'Lara', lastName: 'Lapse', email: null, address: null, city: null, state: 'FL', zip: null, dob: null, product: 'CHASPLUS', paidTo: null, lapseDate: lapse, premium: '50', paymentStatus: null, lastPayment: null, raw: { POLICYNUMBER: 'X1' } };
+  expect((await send('POST', '/api/import', { name: 'Aetna lapses', carrier: 'Aetna', folder: null, fileName: 'a.xlsx', rowsIn: 1, mapping: {}, rows: [row] })).statusCode).toBe(201);
+  const path = `/api/statements?since=${today}&until=${addDays(today, 35)}&timeZone=UTC`;
+  expect((await call('GET', path, { cookie: ann.cookie })).statusCode).toBe(403);
+  await send('POST', '/api/deals', { ...deal, client: 'New Deal', phone, soldOn: today, policies: [{ productId: product('Cancer'), premiumCents: 1000, postdate: addDays(today, 3) }] });
+  const lines = async () => (await get<StatementLine[]>(path)).filter((l) => l.phone === phone).map((l) => [l.kind, l.statement, l.cents]);
+  const sold = ['deal', statementOf(addDays(today, 3)), 10080];
+  const back = ['back', statementOf(lapse), -48150];
+  expect(await lines()).toHaveLength(2);
+  expect(await lines()).toEqual(expect.arrayContaining([sold, back]));
+
+  const outcomes = await get<{ id: string; name: string }[]>('/api/outcomes');
+  const fix = (paymentDate: string) => send('POST', `/api/clients/${phone}/outcome`, { outcomeId: outcomes.find((o) => o.name === 'Payment scheduled')!.id, paymentDate, nextDraft: addDays(today, 30) });
+  await fix(addDays(lapse, 10));
+  expect(await lines()).toEqual(expect.arrayContaining([sold, back, ['saved', statementOf(addDays(lapse, 10)), 48150]]));
+  await fix(addDays(today, 2));
+  expect(await lines()).toEqual([sold]);
+
+  // The back payment and the draft after it are checked separately.
+  const board = async () => get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
+  const { drafts } = await board();
+  expect(drafts).toMatchObject([{ phone, nextDraft: addDays(today, 30), savedCents: 48150, takenBackOn: lapse }]);
+  await send('PATCH', `/api/payments/${drafts[0]!.id}`, { draft: true, paid: true });
+  const after = await board();
+  expect(after.drafts).toEqual([]);
+  expect(after.payments.filter((p) => p.phone === phone)).toHaveLength(1);
 });

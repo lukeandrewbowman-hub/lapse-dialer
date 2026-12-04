@@ -80,7 +80,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
 
   await page.getByRole('button', { name: 'Set outcome' }).first().click();
   await sheet.getByRole('button', { name: /Payment scheduled/ }).click();
-  await sheet.getByLabel('Payment date').fill('2030-01-15');
+  await sheet.getByLabel('Back payment').fill('2030-01-15');
   await page.screenshot({ path: 'test-results/payment-date.png' });
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toHaveCount(0);
@@ -128,6 +128,10 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByLabel('Weekly base pay for Bea Boss').press('Enter');
   await expect(page.getByTestId('pay-row').filter({ hasText: 'Bea Boss' })).toContainText('$450.00');
   await page.screenshot({ path: 'test-results/pay.png' });
+  await page.getByRole('tab', { name: 'Statements' }).click();
+  await expect(page.getByTestId('statement-row')).toHaveCount(8);
+  await expect(page.getByTestId('statement-line')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/statements.png' });
   await page.getByRole('tab', { name: 'Commissions' }).click();
   await expect(page.getByTestId('commission-row')).toHaveCount(14);
   await page.screenshot({ path: 'test-results/commissions.png' });

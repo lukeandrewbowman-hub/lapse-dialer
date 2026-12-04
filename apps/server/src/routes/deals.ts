@@ -1,13 +1,14 @@
-import { and, asc, desc, eq, gte, inArray, lte, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  addDays, basePaySchema, commission, dealRange, dealResultSchema, dueWeek, payWeekQuery, productSchema, saleSchema,
-  type Deal, type DealPage, type PayWeek, type Product, type User,
+  addDays, basePaySchema, commission, dealRange, dealResultSchema, dueWeek, payWeekQuery, productSchema, saleSchema, STATEMENT_CARRIER, statementOf, statementRange,
+  type Deal, type DealPage, type PayWeek, type Product, type StatementLine, type User,
 } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, basePay, clients, deals, outcomeLog, outcomes, products, users } from '../db/schema';
+import { auditLog, basePay, campaigns, clients, deals, outcomeLog, outcomes, products, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
+import { policiesAtRisk } from '../services/savings';
 
 const params = z.object({ id: z.uuid() });
 
@@ -32,9 +33,9 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       const since = r && r.log.at.toISOString().slice(0, 10) > d.soldOn ? (r.log.paid === null ? r.name : r.log.paid ? 'Payment successful' : 'Payment failed') : null;
       return {
         id: d.id, userId: d.userId, agent, client: d.client, phone: d.phone, state: d.state, productId: d.productId, product: p.name, carrier: p.carrier, monthly: p.monthly, endedOn: d.endedOn, premiumCents: d.premiumCents,
-        soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, notes: d.notes, status: d.status, payWeek: d.payWeek,
+        soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, startsOn: d.startsOn, paidTo: d.paidTo, notes: d.notes, status: d.status, payWeek: d.payWeek,
         businessCents: d.businessCents ?? estimate.businessCents, agentCents: d.agentCents ?? estimate.agentCents,
-        receivedCents: d.receivedCents, chargebackCents: d.chargebackCents, since,
+        receivedCents: d.receivedCents, chargebackCents: d.chargebackCents, chargedBackOn: d.chargedBackOn, since,
       };
     });
   }
@@ -124,7 +125,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
           ...(owner && { userId: owner }),
           ...(was.status === 'paid' && priced && { businessCents: estimate.businessCents, agentCents: estimate.agentCents ?? 0 }),
           // A new payment date decides the week again.
-          ...(was.status === 'pending' && sale.postdate !== was.postdate && { payWeek: null }),
+          ...(was.status === 'pending' && policy.postdate !== was.postdate && { payWeek: null }),
           ...(admin && money),
         }).where(eq(deals.id, was.id));
       }
@@ -132,6 +133,49 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     for (const id of removed) await audit(user.id, 'deal.delete', { client: old.get(id)!.client, premiumCents: old.get(id)!.premiumCents });
     return { ok: true };
   });
+
+  /** What the carrier's next statements should say: new deals, commission it takes back, and commission that returns. */
+  app.get('/api/statements', async (req): Promise<StatementLine[]> => {
+    await requireUser(req, 'admin');
+    const { since, until, timeZone } = statementRange.parse(req.query);
+    const from = addDays(since, -4);
+    const recent = new Date(Date.parse(since) - 120 * 864e5);
+    const [listed, policies, fixes] = await Promise.all([
+      listDeals(or(sql`coalesce(${deals.postdate}, ${deals.soldOn}) between ${from}::date and ${until}::date`, gte(deals.chargedBackOn, from))),
+      policiesAtRisk(db, gte(campaigns.createdAt, recent)),
+      db.select({ log: outcomeLog }).from(outcomeLog).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
+        .where(and(gte(outcomeLog.at, recent), or(eq(outcomes.needsPaymentDate, true), eq(outcomes.movesTo, 'converted')))).orderBy(asc(outcomeLog.at)),
+    ]);
+    const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+    const lines: StatementLine[] = [];
+    const add = (line: Omit<StatementLine, 'statement'>) => {
+      const statement = statementOf(line.date);
+      if (statement >= since && statement <= until) lines.push({ statement, ...line });
+    };
+    const charged = new Set<string | null>();
+    for (const d of listed) {
+      if (d.monthly || d.carrier !== STATEMENT_CARRIER) continue;
+      const { client, phone } = d;
+      const waiting = d.underwriting && d.status === 'pending';
+      if (d.status !== 'failed') add({ kind: 'deal', date: d.postdate ?? d.soldOn, client, phone, detail: waiting ? `${d.product}, in underwriting` : d.product, cents: waiting ? null : (d.receivedCents ?? d.businessCents) });
+      if (!d.chargebackCents || !d.chargedBackOn) continue;
+      add({ kind: 'back', date: d.chargedBackOn, client, phone, detail: d.product, cents: -d.chargebackCents });
+      charged.add(phone);
+    }
+    const seen = new Set<string>();
+    for (const p of policies) {
+      if (!p.on || seen.has(p.key) || charged.has(p.phone) || /already paid/i.test(p.outcome ?? '')) continue;
+      seen.add(p.key);
+      const fix = fixes.find(({ log }) => log.clientId === p.clientId && log.at >= p.since && log.paid !== false && log.nextPaid !== false)?.log;
+      const paidOn = fix && (fix.paymentDate ?? dayOf(fix.at));
+      if (paidOn && paidOn <= p.on) continue;
+      const line = { client: p.client, phone: p.phone, detail: p.campaign };
+      add({ ...line, kind: 'back', date: p.on, cents: -p.cents });
+      if (paidOn) add({ ...line, kind: 'saved', date: paidOn, cents: p.cents });
+    }
+    return lines.sort((a, b) => a.statement.localeCompare(b.statement) || a.kind.localeCompare(b.kind) || a.client.localeCompare(b.client));
+  });
+
   app.get('/api/pay', async (req): Promise<PayWeek> => {
     await requireUser(req, 'admin');
     const { week } = payWeekQuery.parse(req.query);

@@ -24,7 +24,7 @@ type DialerActor = ActorRefFrom<typeof dialerMachine>;
 export type Listed = Pick<Target, 'name' | 'phone' | 'timezone'> & {
   entryId?: string;
   /** Corrects an outcome already saved, on this tracked result or call. */
-  edit?: { id: string; outcomeId: string | null; paymentDate?: string | null };
+  edit?: { id: string; outcomeId: string | null; paymentDate?: string | null; nextDraft?: string | null };
   onSaved?(action: OutcomeResult['action']): void;
 };
 

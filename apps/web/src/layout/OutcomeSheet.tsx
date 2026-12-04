@@ -34,6 +34,7 @@ export function OutcomeSheet() {
   const [pick, setPick] = useState('');
   const [notes, setNotes] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
+  const [nextDraft, setNextDraft] = useState('');
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
@@ -47,6 +48,7 @@ export function OutcomeSheet() {
     setPick(listed?.edit?.outcomeId ?? (answered || listed ? '' : (noAnswer?.id ?? '')));
     setNotes('');
     setPaymentDate(listed?.edit?.paymentDate ?? '');
+    setNextDraft(listed?.edit?.nextDraft ?? '');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
     resetTime();
@@ -71,6 +73,8 @@ export function OutcomeSheet() {
   }, [afterCall, callId, touched, markedAnswered, noAnswer?.id]);
 
   const chosen = outcomes.find((o) => o.id === pick);
+  /** The payment that was missed is or will be paid, and the regular draft often moves to another day. */
+  const fixes = !!chosen && (chosen.needsPaymentDate || chosen.movesTo === 'converted');
   const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
@@ -105,8 +109,8 @@ export function OutcomeSheet() {
       askForAlerts();
       callbackAt = time.at.toISOString();
     }
-    if (chosen.needsPaymentDate && !paymentDate) return toast('Pick the payment date');
-    const outcome = { outcomeId: chosen.id, notes, callbackAt, paymentDate: chosen.needsPaymentDate ? paymentDate : undefined };
+    if (chosen.needsPaymentDate && !paymentDate) return toast('Pick the date of the back payment');
+    const outcome = { outcomeId: chosen.id, notes, callbackAt, paymentDate: chosen.needsPaymentDate ? paymentDate : undefined, nextDraft: (fixes && nextDraft) || undefined };
     if (listed) void saveListed(listed, outcome);
     else dialer.send({ type: 'SAVE', outcome });
   }
@@ -163,10 +167,11 @@ export function OutcomeSheet() {
             ))}
           </div>
           {chosen?.needsCallbackTime && <CallbackTime time={time} zone={target.timezone} />}
-          {chosen?.needsPaymentDate && (
-            <label className="flex items-center gap-3 font-medium">Payment date
-              <input type="date" className="field w-44" value={paymentDate} onChange={(e) => { touch(); setPaymentDate(e.target.value); }} />
-            </label>
+          {fixes && (
+            <div className="grid grid-cols-2 gap-3 font-medium">
+              {chosen.needsPaymentDate && <label>Back payment<input type="date" className="field mt-1" value={paymentDate} onChange={(e) => { touch(); setPaymentDate(e.target.value); }} /></label>}
+              <label>New draft date, if it changes<input type="date" className="field mt-1" value={nextDraft} onChange={(e) => { touch(); setNextDraft(e.target.value); }} /></label>
+            </div>
           )}
           <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
             value={notes} onChange={(e) => { touch(); setNotes(e.target.value); }} />

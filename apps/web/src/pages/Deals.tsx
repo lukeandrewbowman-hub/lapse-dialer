@@ -11,10 +11,11 @@ import { productsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Commissions } from './Commissions';
 import { Rates } from './Rates';
+import { Statements } from './Statements';
 import { WeeklyPay } from './WeeklyPay';
 
 /** Agents only have their own deals. The rest is for the owner. */
-const TABS = { deals: 'Deals', pay: 'Weekly pay', earned: 'Commissions', rates: 'Rates' };
+const TABS = { deals: 'Deals', pay: 'Weekly pay', statements: 'Statements', earned: 'Commissions', rates: 'Rates' };
 type Tab = keyof typeof TABS;
 
 export function DealsPage() {
@@ -28,6 +29,7 @@ export function DealsPage() {
       </div>}
       {tab === 'deals' && <DealList admin={admin} />}
       {tab === 'pay' && <WeeklyPay />}
+      {tab === 'statements' && <Statements />}
       {tab === 'earned' && <Commissions />}
       {tab === 'rates' && <Rates />}
     </div>
@@ -95,7 +97,7 @@ function DealList({ admin }: { admin: boolean }) {
                 disabled={!admin && sale.some((x) => x.status !== 'pending')} onClick={() => setOpen(sale)}>
                 <span className="min-w-24"><b className="block truncate font-semibold">{d.client}</b><span className="block truncate text-[12px] text-ink-2 @min-[1180px]:hidden">{monthDay(d.soldOn)}{admin && ` · ${d.agent}`}</span></span>
                 <span className={`min-w-0 truncate ${wide}`}>{d.agent}</span>
-                <span className={`whitespace-nowrap ${wide}`}>{monthDay(d.soldOn)}{d.postdate && <span className="block text-[12px] text-ink-3">pays {monthDay(d.postdate)}</span>}</span>
+                <span className={`whitespace-nowrap ${wide}`}>{monthDay(d.soldOn)}</span>
                 {sold.map((name) => {
                   const policies = sale.filter((x) => productParts(x.product).product === name);
                   return (
@@ -103,7 +105,8 @@ function DealList({ admin }: { admin: boolean }) {
                       {!policies.length && <span className="text-ink-3">–</span>}
                       {policies.map((x) => (
                         <span key={x.id} className={`block ${x.status === 'failed' ? 'text-bad line-through' : ''}`}>{formatCents(x.premiumCents)}
-                          {productParts(x.product).option && <span className="block font-sans text-[12px] text-ink-2">{productParts(x.product).option}</span>}</span>
+                          {[productParts(x.product).option, x.postdate && `Drafts ${monthDay(x.postdate)}`, x.startsOn && `Starts ${monthDay(x.startsOn)}`, x.paidTo && `Paid to ${monthDay(x.paidTo)}`]
+                            .map((line) => line && <span key={line} className="block font-sans text-[12px] text-ink-2">{line}</span>)}</span>
                       ))}
                     </span>
                   );

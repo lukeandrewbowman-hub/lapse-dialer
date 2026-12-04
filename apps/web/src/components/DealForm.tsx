@@ -20,11 +20,17 @@ interface Policy {
   agent: string;
   received: string;
   back: string;
+  backOn: string;
   ended: string;
+  /** Empty means the sign-up date. */
+  draft: string;
+  starts: string;
+  paidTo: string;
 }
-const blank: Policy = { productId: '', premium: '', agent: '', received: '', back: '', ended: '' };
+const blank: Policy = { productId: '', premium: '', agent: '', received: '', back: '', backOn: '', ended: '', draft: '', starts: '', paidTo: '' };
 const typed = (d: Deal): Policy => ({
-  was: d, productId: d.productId, premium: dollars(d.premiumCents), agent: dollars(d.agentCents), received: dollars(d.receivedCents), back: dollars(d.chargebackCents), ended: d.endedOn ?? '',
+  was: d, productId: d.productId, premium: dollars(d.premiumCents), agent: dollars(d.agentCents), received: dollars(d.receivedCents), back: dollars(d.chargebackCents), backOn: d.chargedBackOn ?? '', ended: d.endedOn ?? '',
+  draft: d.postdate ?? '', starts: d.startsOn ?? '', paidTo: d.paidTo ?? '',
 });
 
 /** Logs what one client bought, or changes what was logged. */
@@ -36,7 +42,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
   const deal = sale?.[0];
   const [policies, setPolicies] = useState(() => sale?.map(typed) ?? [blank]);
   const [state, setState] = useState(deal?.state ?? '');
-  const [postdated, setPostdated] = useState(!!deal?.postdate);
+  const [soldOn, setSoldOn] = useState(deal?.soldOn ?? dayOf(new Date()));
   const admin = me.role === 'admin';
   const save = useMutation({
     mutationFn: (body: Sale) => api('/deals', { method: 'POST', body }),
@@ -68,21 +74,24 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
     if (!remove && policies.some((p) => toCents(p.premium) === null)) return toast('Enter the monthly premium');
     const kept = remove ? [] : policies;
     save.mutate({
-      client: text('client'), phone: text('phone') || null, state: state || null, soldOn: text('soldOn'), underwriting: text('underwriting') === 'yes',
-      postdate: postdated ? text('postdate') : null, notes: text('notes'), userId: text('userId') || undefined,
+      client: text('client'), phone: text('phone') || null, state: state || null, soldOn, underwriting: text('underwriting') === 'yes', notes: text('notes'), userId: text('userId') || undefined,
       removed: (sale ?? []).filter((d) => !kept.some((p) => p.was?.id === d.id)).map((d) => d.id),
       policies: kept.map((p) => ({
         id: p.was?.id, productId: p.productId, premiumCents: toCents(p.premium)!,
+        postdate: p.draft && p.draft !== soldOn ? p.draft : null, startsOn: p.starts || null, paidTo: p.paidTo || null,
         money: admin && p.was?.status === 'paid' ? {
           // Left alone, a changed premium works it out again.
           ...(p.agent !== dollars(p.was.agentCents) && { agentCents: toCents(p.agent) ?? 0 }),
-          receivedCents: toCents(p.received), chargebackCents: toCents(p.back), endedOn: p.ended || null,
+          receivedCents: toCents(p.received), chargebackCents: toCents(p.back), chargedBackOn: toCents(p.back) ? p.backOn || dayOf(new Date()) : null, endedOn: p.ended || null,
         } : undefined,
       })),
     });
   }
   const amount = (i: number, key: 'agent' | 'received' | 'back', label: string) => (
     <Field label={label}><input className="field h-8 text-right font-mono" inputMode="decimal" autoComplete="off" value={policies[i]![key]} onChange={(e) => change(i, { [key]: e.target.value })} /></Field>
+  );
+  const date = (i: number, key: 'draft' | 'starts' | 'paidTo' | 'backOn' | 'ended', label: string, shown = policies[i]![key]) => (
+    <Field label={label}><input type="date" className="field h-8 px-2" value={shown} onChange={(e) => change(i, { [key]: e.target.value })} /></Field>
   );
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]">
@@ -92,18 +101,24 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
           if (remove && !confirm(`Delete ${deal!.client}'s deal?`)) return e.preventDefault();
           submit(e, remove);
         }}
-        className="flex max-h-[95vh] w-[680px] max-w-[95vw] flex-col gap-3.5 overflow-auto rounded-2xl bg-white p-5 shadow-pop">
+        className="flex max-h-[95vh] w-[720px] max-w-[95vw] flex-col gap-3.5 overflow-auto rounded-2xl bg-white p-5 shadow-pop">
         <div className="text-[16px] font-semibold">{deal ? 'Edit deal' : 'Log a deal'}</div>
         <div className="grid grid-cols-[1.4fr_1fr_90px] gap-2.5">
           <Field label="Client"><input className="field" name="client" required maxLength={100} autoFocus autoComplete="off" defaultValue={deal?.client} /></Field>
           <Field label="Phone"><input className="field" name="phone" inputMode="tel" autoComplete="off" defaultValue={deal?.phone ? formatPhone(deal.phone) : ''} /></Field>
           <Field label="State"><select className="field" value={state} onChange={(e) => setState(e.target.value)}><option value="">Pick</option>{STATES.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
         </div>
-        <div className="grid grid-cols-4 gap-2.5">
-          <Field label="Sign-up date"><input type="date" className="field px-2" name="soldOn" required defaultValue={deal?.soldOn ?? dayOf(new Date())} /></Field>
+        <div className={`grid gap-2.5 ${admin ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <Field label="Sign-up date"><input type="date" className="field px-2" required value={soldOn} onChange={(e) => setSoldOn(e.target.value)} /></Field>
           <Field label="Approval"><select className="field" name="underwriting" defaultValue={deal?.underwriting ? 'yes' : 'no'}><option value="no">Right away</option><option value="yes">Underwriting</option></select></Field>
-          <Field label="First payment"><select className="field" value={postdated ? 'later' : 'now'} onChange={(e) => setPostdated(e.target.value === 'later')}><option value="now">Paid today</option><option value="later">Postdated</option></select></Field>
-          {postdated && <Field label="Payment date"><input type="date" className="field px-2" name="postdate" required defaultValue={deal?.postdate ?? ''} /></Field>}
+          {admin && (
+            <Field label="Agent">
+              <select className="field" name="userId" defaultValue={deal?.userId ?? me.id}>
+                {deal && !agents.some((a) => a.id === deal.userId) && <option value={deal.userId}>{deal.agent}</option>}
+                {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
         <div className="rounded-[10px] bg-canvas p-3">
           {policies.map((p, i) => (
@@ -116,15 +131,16 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
                 <input className="field max-w-32 text-right font-mono" aria-label="Monthly premium" placeholder="$ a month" inputMode="decimal" required autoComplete="off" value={p.premium} onChange={(e) => change(i, { premium: e.target.value })} />
                 {policies.length > 1 && <button type="button" className="size-8 cursor-pointer rounded-lg text-ink-2 hover:bg-white" aria-label="Remove policy" onClick={() => setPolicies(policies.filter((_, n) => n !== i))}>✕</button>}
               </div>
-              {admin && p.was?.status === 'paid' && (
-                <div className="mt-1.5 mb-3 grid grid-cols-3 gap-2">
+              <div className="mt-1.5 mb-3 grid grid-cols-3 gap-2">
+                {date(i, 'draft', 'First draft', p.draft || soldOn)}
+                {date(i, 'starts', 'Coverage starts')}
+                {date(i, 'paidTo', 'Paid up to')}
+                {admin && p.was?.status === 'paid' && <>
                   {amount(i, 'agent', "Agent's commission")}
-                  {p.was.monthly
-                    ? <Field label="Policy ended"><input type="date" className="field h-8 px-2" value={p.ended} onChange={(e) => change(i, { ended: e.target.value })} /></Field>
-                    : amount(i, 'received', 'Carrier paid us')}
-                  {amount(i, 'back', 'Charged back')}
-                </div>
-              )}
+                  {p.was.monthly ? date(i, 'ended', 'Policy ended') : amount(i, 'received', 'Carrier paid us')}
+                  <div className="grid grid-cols-2 gap-2">{amount(i, 'back', 'Charged back')}{date(i, 'backOn', 'On')}</div>
+                </>}
+              </div>
             </div>
           ))}
           <div className="flex min-h-6 items-center">
@@ -132,17 +148,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
             <span className="ml-auto text-ink-2" data-testid="estimate">Business <b className="text-ink">{business}</b> · Agent <b className="text-ink">{sum('agentCents')}</b></span>
           </div>
         </div>
-        <div className={`grid gap-2.5 ${admin ? 'grid-cols-[1fr_2fr]' : ''}`}>
-          {admin && (
-            <Field label="Agent">
-              <select className="field" name="userId" defaultValue={deal?.userId ?? me.id}>
-                {deal && !agents.some((a) => a.id === deal.userId) && <option value={deal.userId}>{deal.agent}</option>}
-                {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </Field>
-          )}
-          <Field label="Notes"><input className="field" name="notes" maxLength={2000} autoComplete="off" defaultValue={deal?.notes ?? ''} /></Field>
-        </div>
+        <Field label="Notes"><input className="field" name="notes" maxLength={2000} autoComplete="off" defaultValue={deal?.notes ?? ''} /></Field>
         <div className="flex flex-row-reverse gap-2">
           <button className="btn-primary" disabled={save.isPending}>Save</button>
           <button type="button" className="btn" onClick={close}>Cancel</button>

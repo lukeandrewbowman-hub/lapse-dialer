@@ -136,6 +136,9 @@ and record an outcome.
 - Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Weekly pay (made for Cameron, the owner), Commissions and Rates. One line per client on the page (`salesOf`), with a column per product; "Option 1: X" is an option of X.
   Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
   Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans have no rate yet.
+- Aetna pays twice a week (`statementOf`): Thursday's statement has Sunday-Wednesday payments, Monday's has Thursday-Saturday. 45 days after a policy's paid-to date it takes back
+  premium x rate x (9 - months paid): `atRisk`, checked to the cent against statements (Dec 4). Policies in campaigns, fixed payments and deals feed `/api/statements`. Saves have a back
+  payment and, separately, a new regular draft date (`outcome_log.next_draft`). Unconfirmed: that Aetna pays the commission again when a payment is fixed after the take-back.
 - `BackToWork` (header) leads back to the dialer's campaign or the client on the phone, from any other page.
 - CTM can announce a call after it failed, and says nothing when told to hang up a call it doesn't have. So `phoneMachine` ignores new-call events for 2 seconds after
   a call ends, and frees itself 4 seconds after a hang-up. Always hang up through `hangUp` (`PhoneProvider`), never `ctm.hangup()`.

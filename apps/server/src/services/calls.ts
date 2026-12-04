@@ -262,6 +262,7 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome, edit
       if (outcome.isFinal) await tx.insert(outcomeLog).values({
         userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId ?? edit?.campaignId, at: edit?.at ?? now,
         paymentDate: outcome.needsPaymentDate ? input.paymentDate : null,
+        nextDraft: outcome.needsPaymentDate || outcome.movesTo === 'converted' ? input.nextDraft : null,
         ...(edit?.log?.outcomeId === outcome.id && { paid: edit.log.paid, paidAt: edit.log.paidAt }),
       });
     }
