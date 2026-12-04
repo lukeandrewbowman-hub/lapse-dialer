@@ -26,7 +26,7 @@ export function Earned({ deals, of }: { deals: Deal[]; of: 'businessCents' | 'ag
   const add = (list: Deal[]) => list.reduce((n, d) => n + (d[of] ?? 0), 0);
   const alive = deals.filter((d) => d.status !== 'failed');
   const known = (alive.length ? alive : deals).filter((d) => d[of] !== null);
-  if (!known.length) return <span className="text-ink-3" title="No commission rate yet">No rate</span>;
+  if (!known.length) return <span className="text-ink-3">–</span>;
   if (of === 'agentCents') return <>{formatCents(add(known))}</>;
   const monthly = known.filter((d) => d.monthly);
   const upfront = known.filter((d) => !d.monthly);

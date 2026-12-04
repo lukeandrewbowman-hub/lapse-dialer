@@ -64,7 +64,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
   });
   const sum = (key: 'businessCents' | 'agentCents', list = estimates) => {
     const known = list.flatMap((e) => e[key] ?? []);
-    return known.length || !list.length ? formatCents(known.reduce((n, x) => n + x, 0)) : 'no rate yet';
+    return known.length || !list.length ? formatCents(known.reduce((n, x) => n + x, 0)) : '–';
   };
   const monthly = estimates.filter((e) => e.monthly);
   const upfront = estimates.filter((e) => !e.monthly);

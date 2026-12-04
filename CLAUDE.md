@@ -140,7 +140,7 @@ and record an outcome.
 - Outcomes and callbacks can be edited later (`editOutcome`, `editCallback`): the result keeps its agent and day. Agents edit their own outcomes, managers anyone's.
 - Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Agent commission (for Cameron, the owner; no base pay). Statements, Commissions and Rates pages were removed (Dec 4): don't bring them back. One line per client (`salesOf`); "Option 1: X" is an option of X.
   Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
-  Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans have no rate yet.
+  Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans pay too little to track: no rate, on purpose (Luke, Dec 4).
 - Aetna pays twice a week: Thursday's statement has Sunday-Wednesday payments, Monday's has Thursday-Saturday. 45 days after a policy's paid-to date it takes back
   premium x rate x (9 - months paid): `atRisk`, checked to the cent against statements (Dec 4). Saves have a back
   payment and, separately, a new regular draft date (`outcome_log.next_draft`). Unconfirmed: that Aetna pays the commission again when a payment is fixed after the take-back.
