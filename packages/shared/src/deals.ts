@@ -1,8 +1,11 @@
 /** Deals, what they earn, and the weekly pay that follows from them. */
 import { z } from 'zod';
+import { toIsoDate } from './import';
 import { toCents } from './money';
 import { normalizePhone } from './phone';
 import { STATES } from './places';
+import { kindOf } from './products';
+import { isTimeZone } from './rules';
 
 export const DEAL_STATUSES = ['pending', 'paid', 'failed'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
@@ -40,6 +43,9 @@ export interface Deal {
   underwriting: boolean;
   /** The day a later first payment is for. Null when it was paid the same day. */
   postdate: string | null;
+  /** When coverage starts, and the day it is paid up to, which is also the next draft. */
+  startsOn: string | null;
+  paidTo: string | null;
   notes: string | null;
   status: DealStatus;
   /** The Monday of the week it counts in, once someone has said. */
@@ -51,6 +57,7 @@ export interface Deal {
   agentCents: number | null;
   receivedCents: number | null;
   chargebackCents: number | null;
+  chargedBackOn: string | null;
   /** The latest result on Tracking since the deal, such as a payment fixed. */
   since: string | null;
 }
@@ -105,15 +112,70 @@ export function salesOf(deals: Deal[]): Deal[][] {
 
 const monthAfter = (month: string) => addDays(`${month}-28`, 5).slice(0, 7);
 
-/** What a deal brings the business in a month (yyyy-mm), after chargebacks. Monthly policies start paying the month after they're sold. */
+/** What a deal brings the business in a month (yyyy-mm), after chargebacks. Monthly policies pay from the month they start, or the one after they're sold. */
 export function earnedIn(d: Deal, month: string): number {
   if (d.status === 'failed') return 0;
   const paid = (d.postdate ?? d.soldOn).slice(0, 7);
-  const start = monthAfter(d.soldOn.slice(0, 7));
+  const start = d.startsOn?.slice(0, 7) ?? monthAfter(d.soldOn.slice(0, 7));
   const first = d.monthly && start > paid ? start : paid;
-  const back = month === first ? (d.chargebackCents ?? 0) : 0;
-  if (!d.monthly) return month === first ? (d.receivedCents ?? d.businessCents ?? 0) - back : 0;
-  return month >= first && (!d.endedOn || month <= d.endedOn.slice(0, 7)) ? (d.businessCents ?? 0) - back : 0;
+  const back = month === (d.chargedBackOn?.slice(0, 7) ?? first) ? (d.chargebackCents ?? 0) : 0;
+  if (!d.monthly) return (month === first ? (d.receivedCents ?? d.businessCents ?? 0) : 0) - back;
+  return (month >= first && (!d.endedOn || month <= d.endedOn.slice(0, 7)) ? (d.businessCents ?? 0) : 0) - back;
+}
+
+/** Who pays upfront commission twice a week. */
+export const STATEMENT_CARRIER = 'Aetna';
+/** The statement a day's payments are on: Thursday's has Sunday to Wednesday, Monday's has Thursday to Saturday. */
+export function statementOf(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return addDays(date, day < 4 ? 4 - day : 8 - day);
+}
+
+/** Days after the last paid-up day on which the carrier ends a policy and takes back commission. */
+const TAKEN_BACK_AFTER = 45;
+const monthsBetween = (from: string, to: string) =>
+  (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + +to.slice(5, 7) - +from.slice(5, 7) - (to.slice(8) < from.slice(8) ? 1 : 0);
+
+export interface CarrierPolicy {
+  productCode: string | null;
+  productKind: string | null;
+  premiumCents: number | null;
+  lapseDate: string | null;
+  /** Set when the lapse date is our estimate. */
+  paidTo: string | null;
+  raw: unknown;
+}
+
+/**
+ * The commission the carrier takes back when a policy ends: the months it advanced that the client hasn't paid for yet.
+ * Matches Aetna's statements of November and December 2026 to the cent. Null when we don't know what the policy pays.
+ */
+export function atRisk(policy: CarrierPolicy, products: (Pick<Product, 'name' | 'monthly' | 'agentRate' | 'businessRate' | 'months' | 'stateRates'>)[], state: string | null) {
+  const raw = Object.entries((policy.raw ?? {}) as Record<string, string>).map(([head, value]) => [head.replace(/[^a-z]/gi, '').toUpperCase(), value] as const);
+  const dated = (...heads: string[]) => heads.map((h) => toIsoDate(raw.find(([head]) => head === h)?.[1])).find(Boolean) ?? null;
+  const kind = kindOf(policy.productKind) ?? kindOf(policy.productCode);
+  const product = kind && products.find((p) => !p.monthly && kindOf(p.name) === kind);
+  if (!product || !policy.premiumCents) return null;
+  const starts = dated('ORIGEFFDATE', 'EFFECTIVEDATE', 'ISSUEDATE');
+  // A commission statement only has the day after the month that went unpaid.
+  const due = dated('PREMIUMDUEDATE');
+  const paidTo = due ? addDays(due, -30) : (dated('PAIDTODATE') ?? policy.paidTo);
+  const paid = starts && (due ? monthsBetween(starts, due) - 1 : paidTo ? monthsBetween(starts, paidTo) : 0);
+  const { businessCents } = commission({ ...product, months: Math.max(0, product.months - Math.max(0, paid || 0)) }, policy.premiumCents, state);
+  return !businessCents ? null : { cents: businessCents, on: policy.lapseDate && !policy.paidTo ? policy.lapseDate : paidTo && addDays(paidTo, TAKEN_BACK_AFTER) };
+}
+
+/** One line of an expected statement. */
+export interface StatementLine {
+  statement: string;
+  /** A deal, commission taken back, or commission that returns because the payment was fixed. */
+  kind: 'deal' | 'back' | 'saved';
+  date: string;
+  client: string;
+  phone: string | null;
+  detail: string;
+  /** Null when it can't count yet. */
+  cents: number | null;
 }
 
 const cents = z.number().int().min(0).max(100_000_00);
@@ -131,7 +193,6 @@ const deal = z.object({
   state,
   soldOn: day,
   underwriting: z.boolean(),
-  postdate: day.nullable(),
   notes: z.string().trim().max(2000),
   /** Only admins can log a deal for someone else. */
   userId: z.uuid().optional(),
@@ -142,12 +203,16 @@ export const saleSchema = deal.extend({
     id: z.uuid().optional(),
     productId: z.uuid(),
     premiumCents: cents,
+    postdate: day.nullable().default(null),
+    startsOn: day.nullable().default(null),
+    paidTo: day.nullable().default(null),
     /** Admins only. */
-    money: z.object({ agentCents: cents, receivedCents: cents.nullable(), chargebackCents: cents.nullable(), endedOn: day.nullable() }).partial().optional(),
+    money: z.object({ agentCents: cents, receivedCents: cents.nullable(), chargebackCents: cents.nullable(), chargedBackOn: day.nullable(), endedOn: day.nullable() }).partial().optional(),
   })).max(20),
   removed: z.array(z.uuid()).max(20).default([]),
 });
 export const dealRange = z.object({ since: day, until: day.optional() });
+export const statementRange = z.object({ since: day, until: day, timeZone: z.string().refine(isTimeZone, 'Unknown time zone') });
 
 /** `later` moves the deal to next week. `pending` takes an answer back. */
 export const dealResultSchema = z.object({ week: monday, result: z.enum([...DEAL_STATUSES, 'later']) });

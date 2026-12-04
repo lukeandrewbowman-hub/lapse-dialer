@@ -6,10 +6,11 @@ import {
   type Activity, type ClientFile, type FoundClient, type Outcome, type Stats, type TldFile,
 } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, entryPolicies, outcomes, productNames, users } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, entryPolicies, outcomeLog, outcomes, productNames, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
 import { setClientOutcome } from '../services/calls';
 import { fullName } from '../services/queue';
+import { paymentsOf } from '../services/savings';
 import { loadSettings } from '../services/settings';
 import { hideNumbers, tldFile, type Tld } from '../services/tld';
 
@@ -121,7 +122,7 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
     const [client] = await db.select().from(clients).where(eq(clients.phone, phone));
     const dnc = (await db.select().from(doNotCall).where(eq(doNotCall.phone, phone))).length > 0;
     if (!client) return { phone, client: null, dnc, policies: [], notes: [], calls: [] };
-    const [policies, notes, history] = await Promise.all([
+    const [policies, notes, history, results] = await Promise.all([
       db.select({ p: entryPolicies, campaign: campaigns.name }).from(entryPolicies)
         .innerJoin(entries, eq(entries.id, entryPolicies.entryId))
         .innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
@@ -131,7 +132,12 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
       db.select({ c: calls, by: users.name, outcome: outcomes.name }).from(calls)
         .leftJoin(users, eq(users.id, calls.userId)).leftJoin(outcomes, eq(outcomes.id, calls.outcomeId))
         .where(or(eq(calls.clientId, client.id), eq(party, phone))).orderBy(desc(calls.startedAt)).limit(30),
+      db.select().from(outcomeLog).where(eq(outcomeLog.clientId, client.id)).orderBy(desc(outcomeLog.at)),
     ]);
+    const datesOf = (callId: string) => {
+      const log = results.find((r) => r.callId === callId);
+      return { payments: log ? paymentsOf(log) : [], nextDraft: log?.nextDraft ?? null };
+    };
     return {
       phone, dnc,
       client: { id: client.id, name: nameOf(client), email: client.email, address: client.address, city: client.city, state: client.state, zip: client.zip },
@@ -140,7 +146,7 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
         lastPayment: p.lastPayment, paymentStatus: p.paymentStatus, campaign,
       })),
       notes: notes.map(({ n, by }) => hideNumbers({ id: n.id, body: n.body, by, at: n.createdAt.toISOString(), masked: false })),
-      calls: history.map(({ c, by, outcome }) => ({ id: c.id, at: c.startedAt.toISOString(), userId: c.userId, by, outcomeId: c.outcomeId, talkSeconds: c.talkSeconds, outcome, direction: c.direction })),
+      calls: history.map(({ c, by, outcome }) => ({ id: c.id, at: c.startedAt.toISOString(), userId: c.userId, by, outcomeId: c.outcomeId, talkSeconds: c.talkSeconds, outcome, direction: c.direction, ...datesOf(c.id) })),
     };
   });
 

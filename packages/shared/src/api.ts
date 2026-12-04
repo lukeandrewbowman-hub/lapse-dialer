@@ -61,7 +61,10 @@ export const outcomeSchema = z.object({
   outcomeId: id,
   notes: z.string().trim().max(5000).default(''),
   callbackAt: z.iso.datetime({ offset: true }).optional(),
-  paymentDate: z.iso.date().optional(),
+  /** Who the callback is for, when it isn't whoever took the call. */
+  callbackFor: id.optional(),
+  payments: z.array(z.iso.date()).max(12).default([]),
+  nextDraft: z.iso.date().optional(),
 });
 
 /** For anyone, in a list or not. The name is kept when they are new to us. */
@@ -74,10 +77,12 @@ export const callbackSchema = z.object({
   name: z.string().trim().max(100).default(''),
   phone,
   callbackAt: z.iso.datetime({ offset: true }),
+  /** Who it is for, when it isn't whoever makes it. */
+  callbackFor: id.optional(),
   notes: z.string().trim().max(5000).default(''),
 });
 
-export const callbackEditSchema = callbackSchema.pick({ callbackAt: true, notes: true });
+export const callbackEditSchema = callbackSchema.pick({ callbackAt: true, callbackFor: true, notes: true });
 
 const short = z.string().trim().max(300).nullable();
 const date = z.iso.date().nullable();
@@ -133,10 +138,10 @@ export const addDncSchema = z.object({
 export const dashboardQuery = z.object({ timeZone });
 export const trackerQuery = z.object({ since: z.iso.datetime({ offset: true }), until: z.iso.datetime({ offset: true }).optional() });
 
-/** A scheduled payment's day, or whether it went through. Null puts it back with those to check. */
-export const paymentSchema = z.object({ date: z.iso.date(), paid: z.boolean().nullable() }).partial().strict();
+/** Whether the payments went through, or the new regular draft after them. Null takes an answer back. */
+export const paymentSchema = z.object({ paid: z.boolean().nullable(), draft: z.boolean().default(false) });
 
-interface Tracked {
+export interface TrackedResult {
   id: string;
   at: string;
   userId: string;
@@ -144,23 +149,27 @@ interface Tracked {
   client: string;
   phone: string;
   campaign: string | null;
-  paymentDate: string | null;
-  /** Whether a scheduled payment went through, once someone has checked. */
+  /** The day of each payment. Empty when nobody said, which means the day of the call. */
+  payments: string[];
+  /** Whether they went through, once someone has answered. */
   paid: boolean | null;
+  /** The regular draft from then on, which is often on another day than the back payment. */
+  nextDraft: string | null;
+  nextPaid: boolean | null;
+  /** Commission the carrier would have taken back, and when. Null unless the outcome saves a policy we know. */
+  savedCents: number | null;
+  takenBackOn: string | null;
+  /** From before the period, and listed because it still needs an answer. */
+  old: boolean;
 }
-
-export const PAID = 'paid';
 
 /** Everyone's tracked outcomes, from every campaign and from calls outside them. Newest first. */
 export interface Tracker {
-  outcomes: Pick<Outcome, 'id' | 'name' | 'color'>[];
+  /** Those with `needsPaymentDate` have payments to follow up. */
+  outcomes: Pick<Outcome, 'id' | 'name' | 'color' | 'movesTo' | 'needsPaymentDate'>[];
   agents: { id: string; name: string }[];
-  /** Payments that went through have the outcome `PAID`, and count on the day someone marked them. */
-  rows: Tracked[];
-  /** Scheduled payments nobody has checked yet, from any time, soonest first. */
-  payments: Tracked[];
+  rows: TrackedResult[];
 }
-
 /** Today's day is `today`; each agent and day with calls has one result. */
 export interface Dashboard {
   today: string;
@@ -182,7 +191,7 @@ export interface Callback {
   phone: string;
   at: string;
   timezone: string | null;
-  /** Who agreed the callback, and what they wrote. */
+  /** Who it is for, and what to call about. */
   userId: string | null;
   by: string | null;
   notes: string | null;
@@ -355,7 +364,7 @@ export interface ClientFile {
   dnc: boolean;
   policies: { id: string; code: string | null; kind: string | null; premiumCents: number | null; lapseDate: string | null; paidTo: string | null; lastPayment: string | null; paymentStatus: string | null; campaign: string }[];
   notes: Note[];
-  calls: { id: string; at: string; userId: string | null; by: string | null; outcomeId: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in' }[];
+  calls: { id: string; at: string; userId: string | null; by: string | null; outcomeId: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in'; payments: string[]; nextDraft: string | null }[];
 }
 
 export interface Stats {

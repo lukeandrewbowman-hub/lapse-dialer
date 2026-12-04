@@ -76,40 +76,40 @@ describe('dashboard and callbacks', () => {
 describe('tracking', () => {
   it("counts each agent's results, also without a call, and a correction only once", async () => {
     const paid = await add('Sky Scheduled', '5553010040');
-    await talk(ann, paid, 'Payment scheduled', 60);
+    await talk(ann, paid, 'Will pay', 60);
     const set = (id: string, name: string) => call('POST', `/api/entries/${id}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId(name) } });
     await set(paid, 'Payment fixed');
     await set(await add('Ria Renewed', '5553010041'), 'Renewal');
     await call('POST', '/api/clients/5553010042/outcome', { cookie: admin.cookie, body: { outcomeId: outcomeId('Marketplace transfer'), name: 'Max Market' } });
     const since = (ms: number) => `/api/tracker?since=${encodeURIComponent(new Date(Date.now() - ms).toISOString())}`;
     const board = await get<Tracker>(since(3_600_000), ann);
-    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Payment scheduled', 'Payment successful', 'Renewal', 'Marketplace transfer']);
+    expect(board.outcomes.map((o) => o.name)).toEqual(['Payment fixed', 'Renewal', 'Marketplace transfer']);
     const said = board.rows.map((r) => [r.client, board.outcomes.find((o) => o.id === r.outcomeId)!.name, board.agents.find((a) => a.id === r.userId)!.name, r.campaign]);
     expect(said).toEqual([
       ['Max Market', 'Marketplace transfer', 'Ada Admin', null], ['Ria Renewed', 'Renewal', 'Ann Agent', 'Team test'],
       ['Sky Scheduled', 'Payment fixed', 'Ann Agent', 'Team test'], ['Pat Paid', 'Payment fixed', 'Ann Agent', 'Team test'],
     ]);
-    expect((await get<Tracker>(since(-3_600_000))).rows).toEqual([]);
+    expect((await get<Tracker>(since(-3_600_000))).rows.every((r) => r.old && r.paid === null)).toBe(true);
   });
 
-  it('keeps scheduled payments until someone says they went through', async () => {
-    await talk(ann, await add('Dee Dated', '5553010043'), 'Payment scheduled', 60, { paymentDate: '2030-01-15' });
-    const board = () => get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
-    const { payments: [due], rows } = await board();
-    expect(due).toMatchObject({ client: 'Dee Dated', paymentDate: '2030-01-15', paid: null, userId: ann.id });
-    expect(rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: outcomeId('Payment scheduled') });
-    const check = (body: object) => call('PATCH', `/api/payments/${due!.id}`, { cookie: admin.cookie, body });
-    await check({ date: '2030-01-20' });
-    expect((await board()).payments[0]!.paymentDate).toBe('2030-01-20');
+  it('keeps payments until someone says they went through, then asks about the new draft', async () => {
+    const day = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+    await talk(ann, await add('Dee Dated', '5553010043'), 'Payment fixed', 60, { payments: [day(9), day(2)], nextDraft: day(-1) });
+    // From a later period, so only those still to answer are listed.
+    const found = async () => (await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() + 3_600_000).toISOString())}`)).rows.find((r) => r.client === 'Dee Dated');
+    const due = (await found())!;
+    expect(due).toMatchObject({ payments: [day(2), day(9)], paid: null, nextDraft: day(-1), userId: ann.id, old: true });
+    const check = (body: object) => call('PATCH', `/api/payments/${due.id}`, { cookie: admin.cookie, body });
     expect((await check({ paid: true })).statusCode).toBe(200);
-    const after = await board();
-    expect(after.payments).toEqual([]);
-    expect(after.rows[0]).toMatchObject({ client: 'Dee Dated', outcomeId: 'paid', userId: ann.id });
+    expect(await found()).toMatchObject({ paid: true, nextPaid: null });
+    await check({ paid: true, draft: true });
+    expect(await found()).toBeUndefined();
     await check({ paid: null });
-    expect((await board()).payments).toHaveLength(1);
+    expect(await found()).toMatchObject({ paid: null });
+    const file = await get<ClientFile>('/api/clients/5553010043');
+    expect(file.calls[0]).toMatchObject({ payments: [day(2), day(9)], nextDraft: day(-1) });
   });
 });
-
 describe('correcting an outcome', () => {
   const edit = (id: string, name: string, who = ann) => call('PATCH', `/api/results/${id}`, { cookie: who.cookie, body: { outcomeId: outcomeId(name) } });
   const rows = async () => (await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`)).rows;
@@ -178,6 +178,21 @@ describe('callbacks without a call', () => {
     const later = new Date(Date.now() + 18_000_000).toISOString();
     expect((await move(later)).statusCode).toBe(200);
     expect((await get<Callback[]>('/api/callbacks')).find((c) => c.name === 'Nora None')).toMatchObject({ at: later, by: 'Ann Agent', notes: 'Moved' });
+  });
+  it('can be for a teammate, whose dialer is then the only one to call', async () => {
+    const id = await add('Tag Along', '5553010045');
+    const soon = new Date(Date.now() + 1000).toISOString();
+    await call('POST', `/api/entries/${id}/outcome`, { cookie: ann.cookie, body: { outcomeId: outcomeId('Callback scheduled'), callbackAt: soon, callbackFor: admin.id, notes: 'Wants Ada' } });
+    const found = async () => (await get<Callback[]>('/api/callbacks')).find((c) => c.name === 'Tag Along')!;
+    expect(await found()).toMatchObject({ userId: admin.id, by: 'Ada Admin', notes: 'From Ann Agent: Wants Ada' });
+    await new Promise((done) => setTimeout(done, 1100));
+    const next = async (who: Who) => (await call('POST', `/api/campaigns/${campaignId}/next`, { cookie: who.cookie, body: { timeZone: noon } })).json();
+    expect((await next(ann)).target?.name).not.toBe('Tag Along');
+    expect((await next(admin)).target?.name).toBe('Tag Along');
+    const later = new Date(Date.now() + 40 * 3_600_000).toISOString();
+    expect((await call('PATCH', `/api/callbacks/${id}`, { cookie: admin.cookie, body: { callbackAt: later, callbackFor: ann.id, notes: 'Back to Ann' } })).statusCode).toBe(200);
+    expect(await found()).toMatchObject({ userId: ann.id, notes: 'Back to Ann' });
+    expect((await call('PATCH', `/api/callbacks/${id}`, { cookie: admin.cookie, body: { callbackAt: later, callbackFor: id } })).statusCode).toBe(400);
   });
   it('need a future time and a number we may call', async () => {
     expect((await schedule({ phone: '5553010004', callbackAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);

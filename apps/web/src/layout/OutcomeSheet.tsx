@@ -5,7 +5,7 @@ import { formatPhone, type CallState, type OutcomeResult } from '@npd/shared';
 import { CallbackTime, useCallbackTime } from '../components/CallbackTime';
 import { askForAlerts } from '../lib/alerts';
 import { api } from '../lib/api';
-import { mmss } from '../lib/format';
+import { dayOf, mmss } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
 import { outcomesQuery, rulesQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
@@ -33,12 +33,13 @@ export function OutcomeSheet() {
 
   const [pick, setPick] = useState('');
   const [notes, setNotes] = useState('');
-  const [paymentDate, setPaymentDate] = useState('');
+  /** The day of each payment. The first is today's unless it's postdated. */
+  const [payments, setPayments] = useState<string[]>([]);
+  const [nextDraft, setNextDraft] = useState('');
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
-  const time = useCallbackTime(target?.phone);
-  const resetTime = time.reset;
+  const time = useCallbackTime(target?.phone, undefined, listed?.edit?.userId);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
   // A fresh sheet for each call.
@@ -46,10 +47,12 @@ export function OutcomeSheet() {
     if (!open || !callId) return;
     setPick(listed?.edit?.outcomeId ?? (answered || listed ? '' : (noAnswer?.id ?? '')));
     setNotes('');
-    setPaymentDate(listed?.edit?.paymentDate ?? '');
+    setPayments(listed?.edit?.payments.length ? listed.edit.payments : [dayOf(new Date())]);
+    setNextDraft(listed?.edit?.nextDraft ?? '');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
-    resetTime();
+    time.setAgent('');
+    time.reset();
     setTimeout(() => notesRef.current?.focus({ preventScroll: true }), 50);
   }, [open, callId]);
 
@@ -71,6 +74,8 @@ export function OutcomeSheet() {
   }, [afterCall, callId, touched, markedAnswered, noAnswer?.id]);
 
   const chosen = outcomes.find((o) => o.id === pick);
+  const today = dayOf(new Date());
+  const setPayment = (i: number, date: string) => setPayments(payments.map((d, n) => (n === i ? date : d)));
   const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
@@ -105,8 +110,8 @@ export function OutcomeSheet() {
       askForAlerts();
       callbackAt = time.at.toISOString();
     }
-    if (chosen.needsPaymentDate && !paymentDate) return toast('Pick the payment date');
-    const outcome = { outcomeId: chosen.id, notes, callbackAt, paymentDate: chosen.needsPaymentDate ? paymentDate : undefined };
+    if (chosen.needsPaymentDate && payments.includes('')) return toast('Pick the date of each payment');
+    const outcome = { outcomeId: chosen.id, notes, callbackAt, ...(callbackAt && { callbackFor: time.agent }), ...(chosen.needsPaymentDate && { payments, nextDraft: nextDraft || undefined }) };
     if (listed) void saveListed(listed, outcome);
     else dialer.send({ type: 'SAVE', outcome });
   }
@@ -164,9 +169,23 @@ export function OutcomeSheet() {
           </div>
           {chosen?.needsCallbackTime && <CallbackTime time={time} zone={target.timezone} />}
           {chosen?.needsPaymentDate && (
-            <label className="flex items-center gap-3 font-medium">Payment date
-              <input type="date" className="field w-44" value={paymentDate} onChange={(e) => { touch(); setPaymentDate(e.target.value); }} />
-            </label>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 font-medium">
+              <div className="flex flex-col gap-2">Payment
+                <div className="flex gap-2">
+                  {([['Pay today', payments[0] === today, today], ['Postdate', payments[0] !== today, '']] as const).map(([text, on, date]) => (
+                    <button key={text} type="button" aria-pressed={on} className={`h-10 flex-1 ${on ? 'btn-primary' : 'btn'}`} onClick={() => { if (!on) setPayment(0, date); }}>{text}</button>
+                  ))}
+                </div>
+                {payments.map((date, i) => (i > 0 || date !== today) && (
+                  <div key={i} className="flex gap-2">
+                    <input type="date" className="field" aria-label={i ? `Payment ${i + 1}` : 'Payment date'} value={date} onChange={(e) => { touch(); setPayment(i, e.target.value); }} />
+                    {i > 0 && <button type="button" className="btn px-3" aria-label={`Remove payment ${i + 1}`} onClick={() => setPayments(payments.filter((_, n) => n !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="cursor-pointer self-start text-accent hover:underline" onClick={() => setPayments([...payments, ''])}>+ Add another payment</button>
+              </div>
+              <label className="flex flex-col gap-2 self-start">New draft date, if it changes<input type="date" className="field" value={nextDraft} onChange={(e) => { touch(); setNextDraft(e.target.value); }} /></label>
+            </div>
           )}
           <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
             value={notes} onChange={(e) => { touch(); setNotes(e.target.value); }} />

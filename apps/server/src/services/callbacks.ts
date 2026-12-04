@@ -1,13 +1,21 @@
-import { and, desc, eq, gt, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { CALLBACK_LIST, CALLBACK_MINUTES, type callbackEditSchema, type callbackSchema } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes, users } from '../db/schema';
 import { HttpError } from '../http';
 import { firstAndLast } from './people';
 import { fullName, release, withClaimLock, type Tx } from './queue';
 import { loadSettings } from './settings';
 import { shareOutcome } from './sharing';
+
+/** Who a callback is for. When that is a teammate, the note says who spoke to the client. */
+export async function callbackFor(tx: Tx, userId: string, other: string | undefined, notes: string) {
+  if (!other || other === userId) return { callbackBy: userId, callbackNote: notes || null };
+  const people = await tx.select({ id: users.id, name: users.name, active: users.active }).from(users).where(inArray(users.id, [userId, other]));
+  if (!people.find((p) => p.id === other)?.active) throw new HttpError(400, 'Pick who the callback is for.');
+  return { callbackBy: other, callbackNote: [`From ${people.find((p) => p.id === userId)?.name}`, notes].filter(Boolean).join(': ') };
+}
 
 /** An agent can only call one person at a time. The same person's earlier callback is being replaced, so it doesn't count. */
 export async function keepFree(tx: Tx, userId: string, at: Date, clientId: string | null) {
@@ -23,8 +31,8 @@ export async function keepFree(tx: Tx, userId: string, at: Date, clientId: strin
   if (other) throw new HttpError(409, `There is already a callback with ${fullName(other)} around then. Pick another time.`);
 }
 
-/** Moves a callback that is still waiting. It stays with the agent who agreed it, in every campaign that lists it. */
-export async function editCallback(db: Db, userId: string, entryId: string, { callbackAt, notes }: z.output<typeof callbackEditSchema>) {
+/** Changes a callback that is still waiting, in every campaign that lists it. It stays with its agent unless another is picked. */
+export async function editCallback(db: Db, userId: string, entryId: string, { callbackAt, callbackFor: other, notes }: z.output<typeof callbackEditSchema>) {
   const at = new Date(callbackAt);
   if (at.getTime() < Date.now() - 60_000) throw new HttpError(400, 'Pick a callback time in the future.');
   return db.transaction(async (tx) => {
@@ -32,7 +40,8 @@ export async function editCallback(db: Db, userId: string, entryId: string, { ca
     if (!entry) throw new HttpError(404, 'That callback is no longer waiting.');
     // Before we kept who agreed a callback, it was the last caller.
     const [last] = entry.callbackBy ? [] : await tx.select({ userId: calls.userId }).from(calls).where(eq(calls.entryId, entryId)).orderBy(desc(calls.startedAt)).limit(1);
-    const callbackBy = entry.callbackBy ?? last?.userId ?? userId;
+    const owner = entry.callbackBy ?? last?.userId ?? userId;
+    const callbackBy = other && other !== owner ? (await callbackFor(tx, userId, other, notes)).callbackBy : owner;
     await keepFree(tx, callbackBy, at, entry.clientId);
     const copies = entry.outcomeAt && entry.callbackAt ? and(eq(entries.status, 'callback'), eq(entries.outcomeAt, entry.outcomeAt), eq(entries.callbackAt, entry.callbackAt)) : undefined;
     await tx.update(entries).set({ callbackAt: at, callbackBy, callbackNote: notes || null }).where(or(eq(entries.id, entryId), copies));
@@ -62,13 +71,14 @@ export async function scheduleCallback(db: Db, userId: string, input: z.output<t
       .onConflictDoUpdate({ target: clients.phone, set: { firstName: sql`coalesce(clients.first_name, excluded.first_name)`, lastName: sql`coalesce(clients.last_name, excluded.last_name)` } })
       .returning({ id: clients.id });
     const clientId = client!.id;
-    await keepFree(tx, userId, callbackAt, clientId);
+    const whose = await callbackFor(tx, userId, input.callbackFor, input.notes);
+    await keepFree(tx, whose.callbackBy, callbackAt, clientId);
     const [entry] = await tx.select({ id: entries.id, campaignId: entries.campaignId, outcomeAt: entries.outcomeAt }).from(entries).innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
       .where(and(eq(entries.clientId, clientId), isNull(campaigns.archivedAt), input.entryId ? eq(entries.id, input.entryId) : notInArray(entries.status, ['converted', 'dnc'])))
       .orderBy(desc(campaigns.createdAt)).limit(1);
     const [outcome] = await tx.select({ id: outcomes.id }).from(outcomes).where(and(eq(outcomes.needsCallbackTime, true), eq(outcomes.active, true))).orderBy(outcomes.sortOrder).limit(1);
     const callback = {
-      status: 'callback' as const, tries: 0, callbackAt, callbackBy: userId, callbackNote: input.notes || null, outcomeId: outcome?.id ?? null, outcomeAt: now,
+      status: 'callback' as const, tries: 0, callbackAt, ...whose, outcomeId: outcome?.id ?? null, outcomeAt: now,
     };
     let place = entry;
     if (place) await tx.update(entries).set(callback).where(eq(entries.id, place.id));

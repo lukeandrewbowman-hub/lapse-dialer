@@ -7,7 +7,7 @@ import {
 import type { Db } from '../db';
 import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomeLog, outcomes } from '../db/schema';
 import { HttpError } from '../http';
-import { keepFree, scheduleCallback } from './callbacks';
+import { callbackFor, keepFree, scheduleCallback } from './callbacks';
 import type { Ctm } from './ctm';
 import type { Listener } from './listener';
 import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
@@ -109,7 +109,7 @@ export async function endCall(db: Db, userId: string, callId: string, input: z.o
   if (auto && !result.answered) {
     // Stands unless the recording says otherwise.
     const [noAnswer] = await db.select({ id: outcomes.id }).from(outcomes).where(eq(outcomes.autoSave, true));
-    if (noAnswer) await decide(db, userId, call, { outcomeId: noAnswer.id, notes: '' });
+    if (noAnswer) await decide(db, userId, call, { outcomeId: noAnswer.id, notes: '', payments: [] });
   }
   if ((input.movedOn || auto) && call.entryId) await release(db, call.entryId, userId);
   return { ...result, talkSeconds, auto };
@@ -157,7 +157,7 @@ export async function hearOutcome(db: Db, ctm: Ctm, listener: Listener, callId: 
   const choice = choices[(await listener.outcome(recording, choices.map((o) => o.name))) - 1];
   // Listening takes a few seconds, in which the agent may have picked one.
   const still = choice && (await undecided(db, callId));
-  if (still?.userId) await decide(db, still.userId, still, { outcomeId: choice!.id, notes: '' });
+  if (still?.userId) await decide(db, still.userId, still, { outcomeId: choice!.id, notes: '', payments: [] });
   return true;
 }
 
@@ -184,7 +184,7 @@ export async function setClientOutcome(db: Db, userId: string, phone: string, { 
   if (entry) return setOutcome(db, userId, entry.id, input);
   const [outcome] = await db.select().from(outcomes).where(eq(outcomes.id, input.outcomeId));
   if (outcome?.needsCallbackTime && input.callbackAt) {
-    const { entryId } = await scheduleCallback(db, userId, { name, phone, callbackAt: input.callbackAt, notes: '' });
+    const { entryId } = await scheduleCallback(db, userId, { name, phone, callbackAt: input.callbackAt, callbackFor: input.callbackFor, notes: '' });
     return setOutcome(db, userId, entryId, input);
   }
   return decide(db, userId, { ...(await lastCall(db, userId, phone)), entryId: null, clientId: await clientFor(db, phone, name) }, input);
@@ -248,7 +248,8 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome, edit
     throw new HttpError(400, 'Pick a callback time in the future.');
   }
   return db.transaction(async (tx) => {
-    if (callbackAt) await keepFree(tx, userId, callbackAt, call.clientId);
+    const callback = callbackAt ? await callbackFor(tx, userId, input.callbackFor, input.notes) : { callbackBy: null, callbackNote: null };
+    if (callbackAt && callback.callbackBy) await keepFree(tx, callback.callbackBy, callbackAt, call.clientId);
     if (call.id) await tx.update(calls).set({ outcomeId: outcome.id, notes: input.notes || call.notes }).where(eq(calls.id, call.id));
     if (input.notes && call.clientId) await tx.insert(clientNotes).values({ clientId: call.clientId, userId: edit?.by ?? userId, body: input.notes });
     if (call.clientId) {
@@ -261,8 +262,8 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome, edit
       const [place] = call.entryId ? await tx.select({ campaignId: entries.campaignId }).from(entries).where(eq(entries.id, call.entryId)) : [];
       if (outcome.isFinal) await tx.insert(outcomeLog).values({
         userId, clientId: call.clientId, outcomeId: outcome.id, callId: call.id, campaignId: place?.campaignId ?? edit?.campaignId, at: edit?.at ?? now,
-        paymentDate: outcome.needsPaymentDate ? input.paymentDate : null,
-        ...(edit?.log?.outcomeId === outcome.id && { paid: edit.log.paid, paidAt: edit.log.paidAt }),
+        ...(outcome.needsPaymentDate && { paymentDate: input.payments[0], morePayments: input.payments.slice(1), nextDraft: input.nextDraft }),
+        ...(edit?.log?.outcomeId === outcome.id && { paid: edit.log.paid, paidAt: edit.log.paidAt, nextPaid: input.nextDraft ? edit.log.nextPaid : null }),
       });
     }
     const number = call.direction === 'in' ? call.fromNumber : call.toNumber;
@@ -277,7 +278,7 @@ async function decide(db: Db, userId: string, call: Called, input: Outcome, edit
     const own = await triesFor(tx, userId, row.maxTries);
     const { action: queued, ...place } = applyOutcome(outcome, row.entry.tries, Math.max(own, row.maxTries));
     const action = row.entry.tries >= own ? 'next' : queued;
-    const set = { ...place, callbackAt, callbackBy: callbackAt && userId, callbackNote: callbackAt && (input.notes || null), outcomeId: outcome.id, outcomeAt: now };
+    const set = { ...place, callbackAt, ...callback, outcomeId: outcome.id, outcomeAt: now };
     await tx.update(entries).set(set).where(eq(entries.id, row.entry.id));
     await shareOutcome(tx, userId, row.entry, outcome, set);
     if (action === 'next') await release(tx, row.entry.id, userId);

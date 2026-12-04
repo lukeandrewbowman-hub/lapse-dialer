@@ -85,6 +85,20 @@
       "when": 1796380000000,
       "tag": "0011_aetna_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796390000000,
+      "tag": "0012_draft_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0013_payment_fixed",
+      "breakpoints": true
     }
   ]
 }

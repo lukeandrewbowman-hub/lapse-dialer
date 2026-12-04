@@ -117,7 +117,7 @@ function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; lo
         <Event key={c.id} icon={c.direction} under={[dateTime(c.at), c.by].filter(Boolean).join(' · ')} side={<span className="flex gap-3">
           {!!c.talkSeconds && <span className="font-mono text-ink-2">{mmss(c.talkSeconds)}</span>}
           {(c.userId === me.id || hasRole(me.role, 'manager')) && !file.dnc && <button className={more} aria-label={`Edit outcome of the call on ${dateTime(c.at)}`}
-            onClick={() => setOutcomeFor({ name: file.client?.name ?? '', phone: file.phone, timezone: null, edit: { id: c.id, outcomeId: c.outcomeId } })}>Edit</button>}
+            onClick={() => setOutcomeFor({ name: file.client?.name ?? '', phone: file.phone, timezone: null, edit: c })}>Edit</button>}
         </span>}>
           {c.outcome ?? (c.talkSeconds ? 'Talked' : 'Not connected')}
         </Event>
