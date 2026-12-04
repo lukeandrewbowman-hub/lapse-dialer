@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, Outlet, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { hasRole } from '@npd/shared';
 import { Icon, Mark, type IconName } from '../components/Icon';
+import { iconOf, pluralOf } from '../components/Wins';
 import { api } from '../lib/api';
 import { initials } from '../lib/format';
 import { useNow } from '../lib/now';
-import { callbacksQuery, campaignsQuery, statsQuery } from '../lib/queries';
+import { callbacksQuery, campaignsQuery, outcomesQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
+import { isDark, setDark } from '../lib/theme';
 import { Activity } from './Activity';
 import { OutcomeSheet } from './OutcomeSheet';
 import { PhoneProvider, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
@@ -28,6 +29,7 @@ export function useTitle(title: string, back?: string) {
 
 const nav = 'flex h-11 items-center gap-3.5 rounded-2xl px-3.5 font-medium text-white/85 transition hover:bg-white/6 hover:text-white';
 const active = { className: 'bg-white/10 text-white' };
+const small = 'grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white';
 const backLink = 'flex min-w-0 items-center gap-3 text-[14.5px] font-medium hover:text-accent';
 const rule = <hr className="mx-3 my-2.5 border-white/15" />;
 
@@ -47,8 +49,8 @@ function PhoneProblem() {
   if (state !== 'denied' && state !== 'starting') return null;
   const bad = state === 'denied' || slow;
   return (
-    <div className="flex h-9 items-center gap-2 rounded-full bg-white px-3.5 text-[12.5px] font-medium text-ink-2 shadow-soft"
-      title={bad ? (micBlocked ? 'Click the icon left of the address bar and set Microphone to Allow.' : 'Open CTM phone in the menu: it says what it is waiting for.') : undefined}>
+    <div className="flex h-9 items-center gap-2 rounded-full bg-card px-3.5 text-[12.5px] font-medium text-ink-2 shadow-soft"
+      title={bad ? (micBlocked ? 'Click the icon left of the address bar and set Microphone to Allow.' : 'Open CTM phone, above the dial pad: it says what it is waiting for.') : undefined}>
       <span className={`size-2 rounded-full ${bad ? 'bg-bad' : 'bg-ink-3'}`} />
       {state === 'denied' ? 'Phone login refused' : !slow ? 'Phone starting…' : micBlocked ? 'Allow the microphone, then reload' : 'Phone did not start'}
     </div>
@@ -57,7 +59,7 @@ function PhoneProblem() {
 
 /** On any other page while dialing or talking: back to the campaign, or to the client on the phone. */
 function BackToWork() {
-  const { dialerCampaign } = usePhone();
+  const { dialerCampaign, onScreen } = usePhone();
   const { id, phone } = useParams({ strict: false });
   const campaign = useQuery(campaignsQuery).data?.find((c) => c.id === dialerCampaign);
   const started = useDialerState((s) => !s.matches('idle') && !s.matches('finished'));
@@ -65,7 +67,7 @@ function BackToWork() {
   const talkingTo = usePhoneState((s) => (s.matches('dialing') || s.matches('answering') || s.matches('live') ? s.context.number : ''));
   const look = 'btn max-w-[260px] min-w-0 shrink-0';
   if (talkingTo && !dialerCall) {
-    return phone === talkingTo ? null : <Link to="/clients/$phone" params={{ phone: talkingTo }} className={look}><Icon name="back" className="size-4" />Back to your call</Link>;
+    return onScreen?.phone === talkingTo ? null : <Link to="/clients/$phone" params={{ phone: talkingTo }} className={look}><Icon name="back" className="size-4" />Back to your call</Link>;
   }
   // A client's page already has this link as its title.
   if (!started || !campaign || id === campaign.id || phone) return null;
@@ -88,13 +90,11 @@ function Kpis() {
 
 function Sidebar() {
   const me = useSuspenseQuery(meQuery).data!;
-  const campaigns = useQuery(campaignsQuery).data ?? [];
-  const { openDrawer } = usePhone();
-  const { id: openCampaign } = useParams({ strict: false });
+  const tracked = (useQuery(outcomesQuery).data ?? []).filter((o) => o.tracked);
+  const [dark, redraw] = useState(isDark);
   const now = useNow();
   const due = (useQuery(callbacksQuery).data ?? []).filter((c) => new Date(c.at) <= now);
   const client = useQueryClient();
-  const navigate = useNavigate();
   async function signOut() {
     await api('/auth/sign-out', { method: 'POST', body: {} });
     client.clear();
@@ -106,37 +106,24 @@ function Sidebar() {
       <Link to="/" className="flex items-center gap-3 px-1.5 pb-6 text-[15px] font-semibold tracking-[-0.015em] whitespace-nowrap"><Mark />North Point Insurance</Link>
       <nav className="flex flex-col gap-1">
         <Link to="/" className={nav} activeProps={active} activeOptions={{ exact: true }}><Icon name="home" />Home</Link>
-        <div className={`${nav} relative has-[select:open]:bg-white/10 ${openCampaign ? active.className : ''}`}>
-          <Icon name="horn" /><span className="flex-1 truncate">{campaigns.find((c) => c.id === openCampaign)?.name ?? 'Campaigns'}</span><Icon name="down" className="size-4" />
-          <select aria-label="Campaign" className="menu-over" value={openCampaign ?? ''}
-            onChange={(e) => e.target.value && navigate({ to: '/campaigns/$id', params: { id: e.target.value } })}>
-            <option value="" hidden>Campaigns</option>
-            {campaigns.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id} className="text-ink">{c.name}</option>)}
-          </select>
-        </div>
+        <Link to="/campaigns" className={nav} activeProps={active}><Icon name="horn" />Campaigns</Link>
         <Link to="/callbacks" className={nav} activeProps={active}><Icon name="clock" />Callbacks
-          {due.length > 0 && <span className="ml-auto rounded-full bg-[#3b6cc4] px-2 font-mono text-[12px] font-semibold text-white" title="Callbacks due now">{due.length}</span>}
+          {due.length > 0 && <span className="ml-auto rounded-full bg-[#d03535] px-2 font-mono text-[12px] font-semibold text-white" title="Callbacks past due">{due.length}</span>}
         </Link>
         <Link to="/dashboard" className={nav} activeProps={active}><Icon name="people" />Team</Link>
-        <Link to="/tracking" className={nav} activeProps={active}><Icon name="check" />Tracking</Link>
-        <Link to="/deals" className={nav} activeProps={active}><Icon name="dollar" />Deals</Link>
+        <Link to="/deals" className={nav} activeProps={active}><Icon name="trophy" />Deals</Link>
+        {tracked.map((o, i) => <Link key={o.id} to="/results/$id" params={{ id: o.id }} className={nav} activeProps={active}><Icon name={iconOf(i)} />{pluralOf(o.name)}</Link>)}
         <Link to="/do-not-call" className={nav} activeProps={active}><Icon name="block" />Do Not Call</Link>
-        {rule}
-        {hasRole(me.role, 'manager') && <Link to="/campaigns/manage" className={nav} activeProps={active}><Icon name="chart" />Manage campaigns</Link>}
-        {hasRole(me.role, 'manager') && <Link to="/import" className={nav} activeProps={active}><Icon name="upload" />Import a file</Link>}
-        <Link to="/settings" className={nav} activeProps={active}><Icon name="gear" />Settings</Link>
       </nav>
-      <nav className="mt-auto flex flex-col gap-1">
-        <button className={`${nav} cursor-pointer`} onClick={() => openDrawer()}><Icon name="phone" />CTM phone</button>
-      </nav>
+      <div className="mt-auto" />
       {rule}
-      <div className="flex items-center gap-3 px-1.5 pt-1">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/14 text-[12px] font-semibold">{initials(me.name)}</span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold">{me.name}</div>
-          <div className="text-[11.5px] text-white/65 capitalize">{me.role}</div>
-        </div>
-        <button className="grid size-8 cursor-pointer place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white" aria-label="Sign out" title="Sign out" onClick={signOut}><Icon name="exit" /></button>
+      <div className="-mr-1 flex items-center pt-1">
+        <Link to="/settings" aria-label={`${me.name}, settings`} title="Your settings" className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-1 text-[13px] hover:bg-white/8" activeProps={active}>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/14 text-[12px] font-semibold">{initials(me.name)}</span>
+          <span className="min-w-0"><span className="block truncate font-semibold">{me.name}</span><span className="block text-[11.5px] text-white/65 capitalize">{me.role}</span></span>
+        </Link>
+        <button className={small} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={() => { setDark(!dark); redraw(!dark); }}><Icon name={dark ? 'sun' : 'moon'} /></button>
+        <button className={small} aria-label="Sign out" title="Sign out" onClick={signOut}><Icon name="exit" /></button>
       </div>
     </aside>
   );

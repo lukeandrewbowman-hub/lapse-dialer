@@ -1,8 +1,8 @@
 import { formatCents, type Deal } from '@npd/shared';
 import { daysUntil } from '../lib/format';
-import { TONES } from '../lib/outcomeColors';
+import { pill } from '../lib/outcomeColors';
 
-type Tone = keyof typeof TONES;
+type Tone = Parameters<typeof pill>[0];
 function standing(d: Deal): [string, Tone] {
   if (d.chargebackCents) return ['Charged back', 'red'];
   if (d.endedOn && daysUntil(d.endedOn) <= 0) return ['Ended', 'gray'];
@@ -18,7 +18,7 @@ export function DealStatus({ deals }: { deals: Deal[] }) {
   const same = all.every(([text]) => text === all[0]![0]);
   const [text, tone]: [string, Tone] = same ? all[0]! : [`${deals.filter((d) => d.status === 'paid').length} of ${deals.length} through`, 'yellow'];
   return <span title={same ? undefined : deals.map((d, i) => `${d.product}: ${all[i]![0]}`).join('\n')}
-    className={`inline-block max-w-full truncate rounded-full px-2.5 py-0.5 align-middle text-[12px] font-semibold ${TONES[tone].strong}`}>{text}</span>;
+    className={pill(tone)}>{text}</span>;
 }
 
 /** Policies' commissions together. Those without a rate, or that didn't go through, don't count. */

@@ -5,7 +5,6 @@ import { toCents } from './money';
 import { normalizePhone } from './phone';
 import { STATES } from './places';
 import { kindOf } from './products';
-import { isTimeZone } from './rules';
 
 export const DEAL_STATUSES = ['pending', 'paid', 'failed'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
@@ -70,7 +69,7 @@ export interface DealPage {
 export interface PayWeek {
   /** Still waiting for an answer, or decided in this week. */
   deals: Deal[];
-  agents: { id: string; name: string; baseCents: number }[];
+  agents: { id: string; name: string }[];
 }
 
 /** What a deal earns the business and its agent. */
@@ -101,8 +100,8 @@ export function productParts(name: string): { product: string; option: string } 
 }
 
 /** What each client bought from an agent on one day, together. */
-export function salesOf(deals: Deal[]): Deal[][] {
-  const sales = new Map<string, Deal[]>();
+export function salesOf<T extends Pick<Deal, 'userId' | 'soldOn' | 'phone' | 'client'>>(deals: T[]): T[][] {
+  const sales = new Map<string, T[]>();
   for (const d of deals) {
     const key = [d.userId, d.soldOn, d.phone, d.client.toLowerCase()].join('|');
     sales.set(key, [...(sales.get(key) ?? []), d]);
@@ -110,27 +109,8 @@ export function salesOf(deals: Deal[]): Deal[][] {
   return [...sales.values()];
 }
 
-const monthAfter = (month: string) => addDays(`${month}-28`, 5).slice(0, 7);
-
-/** What a deal brings the business in a month (yyyy-mm), after chargebacks. Monthly policies pay from the month they start, or the one after they're sold. */
-export function earnedIn(d: Deal, month: string): number {
-  if (d.status === 'failed') return 0;
-  const paid = (d.postdate ?? d.soldOn).slice(0, 7);
-  const start = d.startsOn?.slice(0, 7) ?? monthAfter(d.soldOn.slice(0, 7));
-  const first = d.monthly && start > paid ? start : paid;
-  const back = month === (d.chargedBackOn?.slice(0, 7) ?? first) ? (d.chargebackCents ?? 0) : 0;
-  if (!d.monthly) return (month === first ? (d.receivedCents ?? d.businessCents ?? 0) : 0) - back;
-  return (month >= first && (!d.endedOn || month <= d.endedOn.slice(0, 7)) ? (d.businessCents ?? 0) : 0) - back;
-}
-
-/** Who pays upfront commission twice a week. */
+/** Who pays upfront, and takes back commission when a policy ends early. */
 export const STATEMENT_CARRIER = 'Aetna';
-/** The statement a day's payments are on: Thursday's has Sunday to Wednesday, Monday's has Thursday to Saturday. */
-export function statementOf(date: string): string {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  return addDays(date, day < 4 ? 4 - day : 8 - day);
-}
-
 /** Days after the last paid-up day on which the carrier ends a policy and takes back commission. */
 const TAKEN_BACK_AFTER = 45;
 const monthsBetween = (from: string, to: string) =>
@@ -163,19 +143,6 @@ export function atRisk(policy: CarrierPolicy, products: (Pick<Product, 'name' | 
   const paid = starts && (due ? monthsBetween(starts, due) - 1 : paidTo ? monthsBetween(starts, paidTo) : 0);
   const { businessCents } = commission({ ...product, months: Math.max(0, product.months - Math.max(0, paid || 0)) }, policy.premiumCents, state);
   return !businessCents ? null : { cents: businessCents, on: policy.lapseDate && !policy.paidTo ? policy.lapseDate : paidTo && addDays(paidTo, TAKEN_BACK_AFTER) };
-}
-
-/** One line of an expected statement. */
-export interface StatementLine {
-  statement: string;
-  /** A deal, commission taken back, or commission that returns because the payment was fixed. */
-  kind: 'deal' | 'back' | 'saved';
-  date: string;
-  client: string;
-  phone: string | null;
-  detail: string;
-  /** Null when it can't count yet. */
-  cents: number | null;
 }
 
 const cents = z.number().int().min(0).max(100_000_00);
@@ -212,23 +179,9 @@ export const saleSchema = deal.extend({
   removed: z.array(z.uuid()).max(20).default([]),
 });
 export const dealRange = z.object({ since: day, until: day.optional() });
-export const statementRange = z.object({ since: day, until: day, timeZone: z.string().refine(isTimeZone, 'Unknown time zone') });
 
 /** `later` moves the deal to next week. `pending` takes an answer back. */
 export const dealResultSchema = z.object({ week: monday, result: z.enum([...DEAL_STATUSES, 'later']) });
 export const payWeekQuery = z.object({ week: monday });
-export const basePaySchema = z.object({ userId: z.uuid(), week: monday, weeklyCents: cents });
-
-const percent = z.number().min(0).max(1000);
-export const productSchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  carrier: z.string().trim().min(1).max(30),
-  monthly: z.boolean(),
-  agentRate: percent.nullable(),
-  businessRate: percent.nullable(),
-  months: z.number().int().min(1).max(12),
-  stateRates: z.record(z.string(), percent).refine((r) => Object.keys(r).every((s) => STATES.includes(s)), 'Pick a state'),
-  active: z.boolean(),
-}).partial().strict();
 
 export type Sale = z.input<typeof saleSchema>;

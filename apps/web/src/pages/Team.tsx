@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { Dashboard } from '@npd/shared';
+import { formatCents, type Dashboard } from '@npd/shared';
 import { Title } from '../components/Title';
+import { pluralOf } from '../components/Wins';
 import { useTitle } from '../layout/AppLayout';
 import { ago, mmss } from '../lib/format';
 import { dashboardQuery } from '../lib/queries';
@@ -10,7 +11,6 @@ type Totals = Omit<Dashboard['results'][number], 'userId' | 'day'>;
 const sum = (rows: Totals[]): Totals =>
   rows.reduce((a, r) => ({ dials: a.dials + r.dials, answered: a.answered + r.answered, talkSeconds: a.talkSeconds + r.talkSeconds, saved: a.saved + r.saved }),
     { dials: 0, answered: 0, talkSeconds: 0, saved: 0 });
-const contact = (t: Totals) => (t.dials ? `${((100 * t.answered) / t.dials).toFixed(1)}%` : '0%');
 const minutes = (t: Totals) => Math.round(t.talkSeconds / 60).toLocaleString();
 
 const dayDate = (day: string) => new Date(`${day}T12:00:00`);
@@ -26,15 +26,15 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
   const days = lastDays(data.today).map((d) => ({ day: d, ...sum(data.results.filter((r) => r.day === d)) }));
   const most = Math.max(1, ...days.map((d) => d.dials));
   return (
-    <div className="card bg-white px-4 pt-3 pb-2.5">
+    <div className="card px-4 pt-3 pb-2.5">
       <div className="mb-2"><Title icon="chart" text="Team dials, last 14 days"><span className="text-ink-3">Click a day to see it</span></Title></div>
       <div className="grid grid-cols-14 border-b border-line">
         {days.map((d) => (
           <button key={d.day} aria-label={`${dayName(d.day)}: ${d.dials} dials`} aria-pressed={d.day === day} onClick={() => onPick(d.day)}
-            className={`group relative flex h-[116px] cursor-pointer flex-col items-center justify-end rounded-t-md ${d.day === day ? 'bg-canvas' : 'hover:bg-pane'}`}>
+            className={`group relative flex h-[92px] cursor-pointer flex-col items-center justify-end rounded-t-md ${d.day === day ? 'bg-canvas' : 'hover:bg-pane'}`}>
             {(d.day === day || d.dials === most) && d.dials > 0 && <span className="mb-1 font-mono text-[11.5px] text-ink-2">{d.dials.toLocaleString()}</span>}
-            <i className="w-5 rounded-t bg-navy" style={{ height: d.dials ? Math.max(3, (84 * d.dials) / most) : 0 }} />
-            <span className="pointer-events-none absolute bottom-full z-10 hidden rounded-lg bg-ink px-3 py-2 text-left text-[12px] whitespace-nowrap text-white group-hover:block group-focus-visible:block">
+            <i className="w-5 rounded-t bg-navy" style={{ height: d.dials ? Math.max(3, (62 * d.dials) / most) : 0 }} />
+            <span className="pointer-events-none absolute bottom-full z-10 hidden rounded-lg bg-navy px-3 py-2 text-left text-[12px] whitespace-nowrap text-white group-hover:block group-focus-visible:block">
               <b>{dayName(d.day)}</b><br />{d.dials} dials · {d.answered} answered<br />{minutes(d)} talk min · {d.saved} saved
             </span>
           </button>
@@ -47,8 +47,30 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
   );
 }
 
-const columns = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_repeat(6,minmax(0,0.6fr))] items-center gap-3 px-4';
+type Win = Dashboard['wins'][number];
+const money = (wins: Win[]) => wins.reduce((n, w) => n + w.cents, 0);
 
+/** The day's deals and saves, with what they are worth. */
+function Scoreboard({ data, wins, title }: { data: Dashboard; wins: Win[]; title: string }) {
+  const kinds = [{ id: 'deal', name: 'Deals written' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
+  const box = (key: string, name: string, value: string | number, small: string) => (
+    <div key={key} data-testid="score" className="min-w-0 border-l border-line px-4 first:border-0">
+      <div className="truncate text-ink-2" title={name}>{name}</div>
+      <b className="block font-mono text-[22px] leading-8 font-semibold">{value}</b>
+      <div className="truncate text-[12px] text-ink-3">{small || '\u00a0'}</div>
+    </div>
+  );
+  return (
+    <section aria-label="Scoreboard" className="card grid shrink-0 auto-cols-fr grid-flow-col py-3">
+      {box('money', `Commission, ${title}`, formatCents(money(wins)), `${formatCents(money(wins.filter((w) => w.postdated)))} postdated`)}
+      {kinds.map((k) => {
+        const own = wins.filter((w) => w.kind === k.id);
+        const dated = own.filter((w) => w.postdated).length;
+        return box(k.id, k.name, own.length, [money(own) && formatCents(money(own)), dated && `${dated} postdated`].filter(Boolean).join(' · '));
+      })}
+    </section>
+  );
+}
 export function TeamPage() {
   useTitle('Team');
   const query = useQuery(dashboardQuery);
@@ -57,39 +79,39 @@ export function TeamPage() {
   if (!data) return <p className={query.error ? 'text-bad' : 'text-ink-3'}>{query.error?.message ?? 'Loading…'}</p>;
   const day = picked ?? data.today;
   const isToday = day === data.today;
+  const wins = data.wins.filter((w) => w.day === day);
+  const kinds = [{ id: 'deal', name: 'Deals' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
+  const columns = { gridTemplateColumns: `minmax(0,1.3fr) minmax(0,1.2fr) repeat(${kinds.length + 4}, minmax(0,.62fr)) minmax(0,.95fr)` };
   const of = (userId: string) => sum(data.results.filter((r) => r.day === day && r.userId === userId));
-  const total = sum(data.results.filter((r) => r.day === day));
-  const agents = data.agents.map((a) => ({ ...a, t: of(a.id) })).sort((a, b) => b.t.dials - a.t.dials || a.name.localeCompare(b.name));
-  const tile = (value: string | number, label: string) => (
-    <div className="card flex flex-col gap-1 bg-white px-4 py-3"><b className="font-mono text-[26px] leading-8 font-semibold tracking-[-0.025em]">{value}</b><span className="text-ink-2">{label}</span></div>
-  );
-  const numbers = (t: Totals) => [t.dials.toLocaleString(), t.answered, contact(t), minutes(t), t.saved].map((v, i) => <span key={i} className="text-right font-mono">{v}</span>);
+  const agents = data.agents.map((a) => ({ ...a, t: of(a.id), wins: wins.filter((w) => w.userId === a.id) }))
+    .sort((a, b) => b.wins.length - a.wins.length || b.t.dials - a.t.dials || a.name.localeCompare(b.name));
+  const numbers = (t: Totals, own: Win[], callbacks: number) => [
+    t.dials.toLocaleString(), t.answered, minutes(t), callbacks, ...kinds.map((k) => own.filter((w) => w.kind === k.id).length), formatCents(money(own)),
+  ].map((v, i) => <span key={i} className={`text-right font-mono ${i > 3 && v && v !== '$0.00' ? 'font-bold text-good' : i > 3 ? 'text-ink-3' : ''}`}>{v}</span>);
+  const look = 'grid shrink-0 items-center gap-2 px-4';
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <div className="grid grid-cols-5 gap-3.5">
-        {tile(total.dials.toLocaleString(), isToday ? 'Team dials today' : `Dials ${dayName(day)}`)}{tile(total.answered, 'Answered')}{tile(contact(total), 'Contact rate')}
-        {tile(minutes(total), 'Talk minutes')}{tile(total.saved, 'Policies saved')}
-      </div>
-      <Days data={data} day={day} onPick={(d) => setPicked(d === data.today ? null : d)} />
-      <div className="card flex min-h-0 flex-col overflow-hidden bg-white">
-        <div className={`${columns} table-head shrink-0`}>
+      <Scoreboard data={data} wins={wins} title={isToday ? 'today' : dayName(day)} />
+      <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className={`${look} table-head`} style={columns}>
           <span>Agent</span><span>{isToday ? 'Right now' : ''}</span>
-          {['Dials', 'Answered', 'Contact', 'Talk min', 'Saved', 'Callbacks'].map((h) => <span key={h} className="text-right">{h}</span>)}
+          {['Dials', 'Answered', 'Talk min', 'Callbacks', ...kinds.map((k) => k.name.split(' ').at(-1)!), 'Commission'].map((h) => <span key={h} className="truncate text-right text-[11.5px] capitalize" title={h}>{h}</span>)}
         </div>
-        <div className="min-h-0 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto">
           {agents.map((a) => (
-            <div key={a.id} data-testid="agent-row" className={`${columns} h-11 border-b border-line`}>
+            <div key={a.id} data-testid="agent-row" className={`${look} h-11 border-b border-line`} style={columns}>
               <b className="truncate font-semibold">{a.name}</b>
-              <span className="flex items-center gap-2 truncate text-ink-2">
-                {isToday && a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate">On a call: {a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span></>}
-                {isToday && !a.onCall && <span className="text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
+              <span className="flex min-w-0 items-center gap-2 truncate text-ink-2">
+                {isToday && a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span></>}
+                {isToday && !a.onCall && <span className="truncate text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
               </span>
-              {numbers(a.t)}<span className="text-right font-mono">{a.callbacks}</span>
+              {numbers(a.t, a.wins, a.callbacks)}
             </div>
           ))}
         </div>
-        <div className={`${columns} h-11 shrink-0 bg-pane font-semibold`}><span>Team</span><span />{numbers(total)}<span className="text-right font-mono">{agents.reduce((n, a) => n + a.callbacks, 0)}</span></div>
+        <div className={`${look} h-11 bg-pane font-semibold`} style={columns}><span>Team</span><span />{numbers(sum(data.results.filter((r) => r.day === day)), wins, agents.reduce((n, a) => n + a.callbacks, 0))}</div>
       </div>
+      <Days data={data} day={day} onPick={(d) => setPicked(d === data.today ? null : d)} />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { formatPhone, timeIn, type Callback } from '@npd/shared';
-import { EditCallback, ScheduleCallback } from '../components/ScheduleCallback';
+import { DeleteCallback, EditCallback, ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone } from '../layout/PhoneProvider';
 import { ago } from '../lib/format';
@@ -27,9 +27,14 @@ export function CallbacksPage() {
   const all = (query.data ?? []).filter((c) => !mine || c.userId === me.id);
   const now = useNow();
   const isToday = (c: Callback) => new Date(c.at).toDateString() === now.toDateString();
-  const due = all.filter((c) => new Date(c.at) <= now);
+  const soon = (c: Callback) => new Date(c.at).getTime() - now.getTime() < 3_600_000;
   const later = all.filter((c) => new Date(c.at) > now);
-  const groups: [string, Callback[]][] = [['Due now', due], ['Later today', later.filter(isToday)], ['Coming up', later.filter((c) => !isToday(c))]];
+  const groups: [string, Callback[], string, string][] = [
+    ['Past due', all.filter((c) => new Date(c.at) <= now), 'bg-bad text-white', 'bg-soft-red'],
+    ['Coming up soon', later.filter(soon), 'bg-[#f8cb2e] text-[#3d2a00]', 'bg-soft-yellow'],
+    ['Later today', later.filter((c) => !soon(c) && isToday(c)), 'bg-soft-blue text-accent', ''],
+    ['Another day', later.filter((c) => !soon(c) && !isToday(c)), 'bg-canvas', ''],
+  ];
   return (
     <div className="h-full overflow-auto pb-2">
       <div className="mb-3.5 flex items-center gap-5 border-b border-line">
@@ -43,13 +48,13 @@ export function CallbacksPage() {
       </div>
       {query.error && <p className="text-bad">{query.error.message}</p>}
       {query.data && !all.length && <p className="text-ink-2">No callbacks waiting.</p>}
-      {groups.filter(([, rows]) => rows.length).map(([title, rows]) => (
-        <section key={title} className="card mb-3.5 overflow-hidden bg-white">
-          <h2 className={`flex h-12 items-center gap-2.5 border-b border-line px-4 text-[15px] font-semibold ${title === 'Due now' ? 'text-[#b36a08]' : ''}`}>{title}<span className="font-mono text-ink-3">{rows.length}</span></h2>
+      {groups.filter(([, rows]) => rows.length).map(([title, rows, head, tint]) => (
+        <section key={title} className="card mb-3.5 overflow-hidden">
+          <h2 className={`flex h-11 items-center gap-2.5 px-4 text-[15px] font-semibold ${head}`}>{title}<span className="font-mono opacity-75">{rows.length}</span></h2>
           {rows.map((c) => (
-            <div key={c.entryId} data-testid="callback-row" className={`${columns} min-h-[52px] border-b border-line py-1.5 last:border-0`}>
-              <div><b className="font-semibold">{when(c)}</b>
-                <div className="text-[12px] text-ink-3">{title === 'Due now' ? ago(c.at) : c.timezone ? `${timeIn(c.timezone, new Date(c.at))} there` : ''}</div></div>
+            <div key={c.entryId} data-testid="callback-row" className={`${columns} min-h-[52px] border-b border-line py-1.5 last:border-0 ${tint}`}>
+              <div><b className={`font-semibold ${title === 'Past due' ? 'text-bad' : ''}`}>{when(c)}</b>
+                <div className="text-[12px] text-ink-3">{title === 'Past due' ? `Past due, ${ago(c.at).toLowerCase()}` : c.timezone ? `${timeIn(c.timezone, new Date(c.at))} there` : ''}</div></div>
               <div className="min-w-0"><div className="truncate font-medium">{c.name}</div><div className="font-mono text-[12px] text-ink-2">{formatPhone(c.phone)}</div></div>
               <div className="min-w-0"><div className="truncate">{c.campaign}</div><div className="truncate text-[12px] text-ink-3">{c.by}</div></div>
               <span className="line-clamp-2 text-ink-2" title={c.notes ?? undefined}>{c.notes}</span>
@@ -57,6 +62,7 @@ export function CallbacksPage() {
                 <EditCallback callback={c} />
                 <button className="btn h-8" onClick={() => setOutcomeFor({ entryId: c.entryId, name: c.name, phone: c.phone, timezone: c.timezone })}>Set outcome</button>
                 <Link to="/campaigns/$id" params={{ id: c.campaignId }} search={{ client: c.entryId }} className="btn h-8">Open</Link>
+                <DeleteCallback callback={c} />
               </div>
             </div>
           ))}

@@ -1,8 +1,10 @@
 import { beforeAll, expect, it } from 'vitest';
-import { addDays, atRisk, earnedIn, salesOf, statementOf, weekOf, type Deal, type DealPage, type PayWeek, type Product, type StatementLine, type Tracker } from '@npd/shared';
+import { eq } from 'drizzle-orm';
+import { addDays, atRisk, salesOf, weekOf, type ClientFile, type Deal, type DealPage, type PayWeek, type Product, type Tracker } from '@npd/shared';
+import { products as productTable } from '../src/db/schema';
 import { testServer } from './helpers';
 
-const { call, user } = testServer();
+const { t, call, user } = testServer();
 type Who = { id: string; cookie: string };
 let admin: Who;
 let ann: Who;
@@ -25,17 +27,6 @@ beforeAll(async () => {
   products = await get('/api/products');
 });
 
-it('counts upfront commissions once, and monthly ones from the next month until the policy ends', () => {
-  const sold = { status: 'paid', soldOn: '2026-12-04', postdate: null, endedOn: null, businessCents: 2500, receivedCents: null, chargebackCents: null } as Deal;
-  const over = (d: Partial<Deal>) => ['2026-12', '2027-01', '2027-02', '2027-03'].map((m) => earnedIn({ ...sold, ...d }, m));
-  expect(over({ monthly: false, receivedCents: 3000, chargebackCents: 1000 })).toEqual([2000, 0, 0, 0]);
-  expect(over({ monthly: true })).toEqual([0, 2500, 2500, 2500]);
-  expect(over({ monthly: true, endedOn: '2027-02-10' })).toEqual([0, 2500, 2500, 0]);
-  expect(over({ monthly: true, startsOn: '2027-02-01' })).toEqual([0, 0, 2500, 2500]);
-  expect(over({ monthly: false, chargebackCents: 1000, chargedBackOn: '2027-01-05' })).toEqual([2500, -1000, 0, 0]);
-  expect(over({ monthly: true, status: 'failed' })).toEqual([0, 0, 0, 0]);
-});
-
 it('knows its weeks', () => {
   expect(weekOf('2026-12-06')).toBe(monday);
   expect(weekOf(monday)).toBe(monday);
@@ -44,14 +35,12 @@ it('knows its weeks', () => {
 
 it('estimates what each policy earns, with the rate of its state', async () => {
   const heart = product('Heart');
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } }, ann)).statusCode).toBe(403);
   expect(products.find((p) => p.id === heart)!.stateRates).toMatchObject({ TX: 112, WY: 102 });
-  expect((await send('PATCH', `/api/products/${heart}`, { stateRates: { TX: 110 } })).statusCode).toBe(200);
   const policies = [{ productId: heart, premiumCents: 5000 }, { productId: product('Option 1'), premiumCents: 4000 }, { productId: product('Private'), premiumCents: 1000 }, { productId: product('Marketplace'), premiumCents: 0 }];
   expect((await send('POST', '/api/deals', { ...deal, policies }, ann)).statusCode).toBe(200);
   const own = await deals(ann);
   const earned = (name: string) => own.find((d) => d.productId === product(name));
-  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 49500, agentCents: 5000, status: 'pending' });
+  expect(earned('Heart')).toMatchObject({ agent: 'Ann Agent', phone: '5553010001', businessCents: 50400, agentCents: 5000, status: 'pending' });
   expect(earned('Option 1')).toMatchObject({ businessCents: 21600, agentCents: 2000 });
   expect(earned('Private')).toMatchObject({ businessCents: null, agentCents: null });
   expect(earned('Marketplace')).toMatchObject({ businessCents: 2500, agentCents: 2000, monthly: true });
@@ -63,24 +52,19 @@ it('estimates what each policy earns, with the rate of its state', async () => {
   expect(await deals(ann)).toHaveLength(2);
 });
 
-it('pays for what went through, plus base pay', async () => {
+it('counts the commission on what went through, at the rate of that day', async () => {
   expect((await call('GET', `/api/pay?week=${monday}`, { cookie: ann.cookie })).statusCode).toBe(403);
   const [a, b] = (await pay()).deals as [Deal, Deal];
   const mark = (id: string, result: string, week = monday) => send('PATCH', `/api/pay/deals/${id}`, { week, result });
   await mark(a.id, 'paid');
   await mark(b.id, 'later');
-  await send('PATCH', '/api/pay/base', { userId: ann.id, week: monday, weeklyCents: 40000 });
   const now = await pay();
   expect(now.deals).toMatchObject([{ id: a.id, status: 'paid', agentCents: a.agentCents }]);
-  expect(now.agents.find((p) => p.id === ann.id)!.baseCents).toBe(40000);
-  // A raise and new rates leave this week as it was.
-  await send('PATCH', '/api/pay/base', { userId: ann.id, week: addDays(monday, 7), weeklyCents: 50000 });
-  await send('PATCH', `/api/products/${a.productId}`, { agentRate: 10 });
-  expect((await pay()).agents.find((p) => p.id === ann.id)!.baseCents).toBe(40000);
+  // New rates leave this week as it was.
+  await t.database.db.update(productTable).set({ agentRate: 10 }).where(eq(productTable.id, a.productId));
   expect((await pay()).deals[0]!.agentCents).toBe(a.agentCents);
   const next = await pay(addDays(monday, 7));
   expect(next.deals.map((d) => d.id)).toEqual([b.id]);
-  expect(next.agents.find((p) => p.id === ann.id)!.baseCents).toBe(50000);
   // Settled deals are the owner's to change.
   const edit = (money?: object) => ({ ...deal, policies: [{ id: a.id, productId: a.productId, premiumCents: a.premiumCents, money }] });
   expect((await send('POST', '/api/deals', edit(), ann)).statusCode).toBe(403);
@@ -106,13 +90,6 @@ it('shows what has happened to the client since', async () => {
   expect((await get<DealPage>('/api/deals?since=2020-01-01')).deals.find((d) => d.client === 'Old Deal')!.since).toBe('Payment fixed');
 });
 
-it('knows which statement a payment is on', () => {
-  // Monday to Sunday.
-  expect(['11-30', '12-01', '12-02', '12-03', '12-04', '12-05', '12-06'].map((d) => statementOf(`2026-${d}`))).toEqual([
-    '2026-12-03', '2026-12-03', '2026-12-03', '2026-12-07', '2026-12-07', '2026-12-07', '2026-12-10',
-  ]);
-});
-
 it('works out what the carrier takes back, like its statements do', () => {
   const policy = { productCode: 'CHASPLUS', productKind: null, premiumCents: 5000, lapseDate: null, paidTo: null };
   const summary = (from: string, to: string) => atRisk({ ...policy, lapseDate: '2026-11-28', raw: { ORIGEFFDATE: from, PAIDTODATE: to } }, products, 'TX');
@@ -124,28 +101,28 @@ it('works out what the carrier takes back, like its statements do', () => {
   expect(atRisk({ ...policy, productCode: 'Hospital', raw: {} }, products, 'TX')).toBeNull();
 });
 
-it('expects deals, take-backs and fixed payments on the right statements', async () => {
+it('works out the commission saved on the policies picked, in the state the client lives in', async () => {
   const today = new Date().toISOString().slice(0, 10);
-  const lapse = addDays(today, 7);
   const phone = '5553010088';
-  const row = { phone, firstName: 'Lara', lastName: 'Lapse', email: null, address: null, city: null, state: 'FL', zip: null, dob: null, product: 'CHASPLUS', paidTo: null, lapseDate: lapse, premium: '50', paymentStatus: null, lastPayment: null, raw: { POLICYNUMBER: 'X1' } };
+  const row = { phone, firstName: 'Lara', lastName: 'Lapse', email: null, address: null, city: null, state: 'FL', zip: null, dob: null, product: 'CHASPLUS', paidTo: null, lapseDate: addDays(today, 7), premium: '50', paymentStatus: null, lastPayment: null, raw: { POLICYNUMBER: 'X1' } };
   expect((await send('POST', '/api/import', { name: 'Aetna lapses', carrier: 'Aetna', folder: null, fileName: 'a.xlsx', rowsIn: 1, mapping: {}, rows: [row] })).statusCode).toBe(201);
-  const path = `/api/statements?since=${today}&until=${addDays(today, 35)}&timeZone=UTC`;
-  expect((await call('GET', path, { cookie: ann.cookie })).statusCode).toBe(403);
-  await send('POST', '/api/deals', { ...deal, client: 'New Deal', phone, soldOn: today, policies: [{ productId: product('Cancer'), premiumCents: 1000, postdate: addDays(today, 3) }] });
-  const lines = async () => (await get<StatementLine[]>(path)).filter((l) => l.phone === phone).map((l) => [l.kind, l.statement, l.cents]);
-  const sold = ['deal', statementOf(addDays(today, 3)), 10080];
-  const back = ['back', statementOf(lapse), -48150];
-  expect(await lines()).toHaveLength(2);
-  expect(await lines()).toEqual(expect.arrayContaining([sold, back]));
-
   const outcomes = await get<{ id: string; name: string }[]>('/api/outcomes');
-  const fix = (...payments: string[]) => send('POST', `/api/clients/${phone}/outcome`, { outcomeId: outcomes.find((o) => o.name === 'Payment fixed')!.id, payments, nextDraft: addDays(today, 30) });
-  await fix(addDays(today, 2), addDays(lapse, 10));
-  expect(await lines()).toEqual(expect.arrayContaining([sold, back, ['saved', statementOf(addDays(lapse, 10)), 48150]]));
-  await fix(addDays(today, 2));
-  expect(await lines()).toEqual([sold]);
-
-  const { rows } = await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
-  expect(rows.filter((r) => r.phone === phone)).toMatchObject([{ nextDraft: addDays(today, 30), savedCents: 48150, takenBackOn: lapse }]);
+  const outcomeId = outcomes.find((o) => o.name === 'Payment fixed')!.id;
+  const fix = (body: object) => send('POST', `/api/clients/${phone}/outcome`, { outcomeId, ...body });
+  const saved = async () => (await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`)).rows.filter((r) => r.phone === phone);
+  // Nobody said which, so it is everything in the carrier's file.
+  await fix({ nextDraft: addDays(today, 30) });
+  expect(await saved()).toMatchObject([{ nextDraft: addDays(today, 30), savedCents: 48150, takenBackOn: addDays(today, 7), policies: [] }]);
+  const { policies } = await get<ClientFile>(`/api/clients/${phone}`);
+  const cancer = { id: policies[0]!.id, name: 'Cancer', premiumCents: 5000, months: 2 };
+  await fix({ policies: [cancer], state: 'TX' });
+  expect(await saved()).toMatchObject([{ savedCents: 50400, takenBackOn: addDays(today, 7), policies: [cancer] }]);
+  // One only TLD knows about has earned its commission after 9 months; a new one hasn't.
+  const other = { name: 'Dental', premiumCents: 4000, months: 1, carrier: 'AETNA' };
+  await fix({ policies: [cancer, { ...other, sold: '2020-01-05' }] });
+  expect(await saved()).toMatchObject([{ savedCents: 50400 }]);
+  await fix({ policies: [cancer, { ...other, carrier: 'Mutual' }] });
+  expect(await saved()).toMatchObject([{ savedCents: 50400 }]);
+  await fix({ policies: [cancer, other] });
+  expect((await saved())[0]!.savedCents).toBeGreaterThan(50400);
 });

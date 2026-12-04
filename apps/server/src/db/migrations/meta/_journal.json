@@ -99,6 +99,13 @@
       "when": 1796400000000,
       "tag": "0013_payment_fixed",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796500000000,
+      "tag": "0014_paid_policies",
+      "breakpoints": true
     }
   ]
 }

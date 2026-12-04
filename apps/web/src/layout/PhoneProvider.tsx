@@ -7,7 +7,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@xstate/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createActor, fromPromise, type ActorRefFrom, type SnapshotFrom } from 'xstate';
-import { ASK_AFTER_SECONDS, type EndCallResult, type NextResult, type OutcomeResult, type StartCallResult, type Target } from '@npd/shared';
+import { ASK_AFTER_SECONDS, type ChosenPolicy, type EndCallResult, type NextResult, type OutcomeResult, type StartCallResult, type Target } from '@npd/shared';
 import { api } from '../lib/api';
 import { myTimeZone } from '../lib/format';
 import { clientQuery, tldQuery, voicemailQuery } from '../lib/queries';
@@ -24,9 +24,16 @@ type DialerActor = ActorRefFrom<typeof dialerMachine>;
 export type Listed = Pick<Target, 'name' | 'phone' | 'timezone'> & {
   entryId?: string;
   /** Corrects an outcome already saved, on this tracked result or call. */
-  edit?: { id: string; outcomeId: string | null; userId: string | null; payments: string[]; nextDraft: string | null };
+  edit?: { id: string; outcomeId: string | null; userId: string | null; payments: string[]; nextDraft: string | null; policies: ChosenPolicy[] };
+  /** A result added by hand, with this outcome picked. */
+  pick?: string;
   onSaved?(action: OutcomeResult['action']): void;
 };
+
+interface OnScreen {
+  name: string;
+  phone: string;
+}
 
 interface PhoneKit {
   phone: PhoneActor;
@@ -41,6 +48,9 @@ interface PhoneKit {
   callNumber(number: string): Promise<void>;
   hangUp(): boolean;
   openDrawer(why?: string): void;
+  /** The client whose page is open: Call rings them. */
+  onScreen: OnScreen | null;
+  setOnScreen(client: OnScreen | null): void;
   /** The CTM number this agent calls from; empty for their CTM default. Remembered on this computer. */
   callerId: string;
   setCallerId(id: string): void;
@@ -76,6 +86,9 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   checkingRef.current = checking;
   const navigate = useNavigate();
   const [outcomeFor, setOutcomeFor] = useState<Listed | null>(null);
+  const [onScreen, setOnScreen] = useState<OnScreen | null>(null);
+  const onScreenRef = useRef(onScreen);
+  onScreenRef.current = onScreen;
   const [callerId, setCallerId] = useState(() => localStorage.getItem('npd.callerId') ?? '');
   useEffect(() => localStorage.setItem('npd.callerId', callerId), [callerId]);
   const callerIdRef = useRef(callerId);
@@ -327,7 +340,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     async (number: string) => {
       if (!phone.getSnapshot().matches('ready')) return toast("The phone isn't ready yet");
       if (dialerBusy(dialer.getSnapshot())) return toast('Pause dialing first');
-      void navigate({ to: '/clients/$phone', params: { phone: number } });
+      if (onScreenRef.current?.phone !== number) void navigate({ to: '/clients/$phone', params: { phone: number } });
       const started = await api<StartCallResult>('/calls', { method: 'POST', body: { source: 'softphone', phone: number } }).catch((e: Error) => {
         toast(e.message);
         return null;
@@ -341,14 +354,14 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     [phone, dialer, ctm, toast, openDrawer, navigate],
   );
 
-  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, hangUp, openDrawer, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
+  const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, hangUp, openDrawer, onScreen, setOnScreen, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };
 
   return (
     <PhoneContext.Provider value={kit}>
       {children}
       <div
         aria-hidden={!drawer.open}
-        className={`fixed top-0 right-0 z-40 flex h-full w-[380px] flex-col bg-white transition-transform ${drawer.open ? 'shadow-2xl' : 'translate-x-full'}`}
+        className={`fixed top-0 right-0 z-40 flex h-full w-[380px] flex-col bg-card transition-transform ${drawer.open ? 'shadow-2xl' : 'translate-x-full'}`}
       >
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <b>CTM phone</b>
@@ -356,12 +369,21 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
           <button className="btn h-7 px-2" aria-label="Hide CTM phone" onClick={() => setDrawer({ open: false, why: '' })}>✕</button>
         </div>
         {/* CTM adds its own <ctm-device-embed> beside the phone. The check's button is in there, so it goes on top until the phone starts. */}
-        <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto *:block *:shrink-0 ${checking ? '[&>ctm-device-embed]:order-first' : ''}`}>
+        <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto bg-white text-black scheme-light *:block *:shrink-0 ${checking ? '[&>ctm-device-embed]:order-first' : ''}`}>
           <ctm-phone-embed ref={element} access="/api/ctm/phone-access" refresh="/api/ctm/phone-access" />
         </div>
       </div>
     </PhoneContext.Provider>
   );
+}
+
+/** Tells the softphone whose page this is. */
+export function useOnScreen(name: string, phone: string) {
+  const { setOnScreen } = usePhone();
+  useEffect(() => {
+    setOnScreen(phone ? { name, phone } : null);
+    return () => setOnScreen(null);
+  }, [setOnScreen, name, phone]);
 }
 
 export const usePhoneState = <T,>(pick: (s: SnapshotFrom<typeof phoneMachine>) => T) => useSelector(usePhone().phone, pick);

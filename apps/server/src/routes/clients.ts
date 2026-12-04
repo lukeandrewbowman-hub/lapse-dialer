@@ -134,9 +134,9 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
         .where(or(eq(calls.clientId, client.id), eq(party, phone))).orderBy(desc(calls.startedAt)).limit(30),
       db.select().from(outcomeLog).where(eq(outcomeLog.clientId, client.id)).orderBy(desc(outcomeLog.at)),
     ]);
-    const datesOf = (callId: string) => {
+    const paymentOf = (callId: string) => {
       const log = results.find((r) => r.callId === callId);
-      return { payments: log ? paymentsOf(log) : [], nextDraft: log?.nextDraft ?? null };
+      return { payments: log ? paymentsOf(log) : [], nextDraft: log?.nextDraft ?? null, policies: log?.policies ?? [] };
     };
     return {
       phone, dnc,
@@ -146,7 +146,7 @@ export function clientRoutes(app: FastifyInstance, db: Db, requireUser: Guard, t
         lastPayment: p.lastPayment, paymentStatus: p.paymentStatus, campaign,
       })),
       notes: notes.map(({ n, by }) => hideNumbers({ id: n.id, body: n.body, by, at: n.createdAt.toISOString(), masked: false })),
-      calls: history.map(({ c, by, outcome }) => ({ id: c.id, at: c.startedAt.toISOString(), userId: c.userId, by, outcomeId: c.outcomeId, talkSeconds: c.talkSeconds, outcome, direction: c.direction, ...datesOf(c.id) })),
+      calls: history.map(({ c, by, outcome }) => ({ id: c.id, at: c.startedAt.toISOString(), userId: c.userId, by, outcomeId: c.outcomeId, talkSeconds: c.talkSeconds, outcome, direction: c.direction, ...paymentOf(c.id) })),
     };
   });
 

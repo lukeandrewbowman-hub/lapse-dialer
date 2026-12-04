@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { commission, formatCents, formatPhone, STATES, toCents, type Deal, type Sale } from '@npd/shared';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
+import { celebrate } from '../lib/celebrate';
 import { dayOf } from '../lib/format';
 import { productsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
@@ -49,7 +50,9 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
     onSuccess: (_, body) => {
       void client.invalidateQueries({ queryKey: ['deals'] });
       void client.invalidateQueries({ queryKey: ['pay'] });
-      toast(!body.policies.length ? 'Deal deleted' : deal ? 'Deal changed' : 'Deal logged');
+      void client.invalidateQueries({ queryKey: ['dashboard'] });
+      if (!deal) celebrate();
+      toast(!body.policies.length ? 'Deal deleted' : deal ? 'Deal changed' : `Deal written! ${sum('agentCents')} commission`);
       close();
     },
     onError: (e) => toast(e.message),
@@ -101,7 +104,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
           if (remove && !confirm(`Delete ${deal!.client}'s deal?`)) return e.preventDefault();
           submit(e, remove);
         }}
-        className="flex max-h-[95vh] w-[720px] max-w-[95vw] flex-col gap-3.5 overflow-auto rounded-2xl bg-white p-5 shadow-pop">
+        className="flex max-h-[95vh] w-[720px] max-w-[95vw] flex-col gap-3.5 overflow-auto rounded-2xl bg-card p-5 shadow-pop">
         <div className="text-[16px] font-semibold">{deal ? 'Edit deal' : 'Log a deal'}</div>
         <div className="grid grid-cols-[1.4fr_1fr_90px] gap-2.5">
           <Field label="Client"><input className="field" name="client" required maxLength={100} autoFocus autoComplete="off" defaultValue={deal?.client} /></Field>
@@ -129,7 +132,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
                   {products.filter((x) => x.active || x.id === p.productId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
                 <input className="field max-w-32 text-right font-mono" aria-label="Monthly premium" placeholder="$ a month" inputMode="decimal" required autoComplete="off" value={p.premium} onChange={(e) => change(i, { premium: e.target.value })} />
-                {policies.length > 1 && <button type="button" className="size-8 cursor-pointer rounded-lg text-ink-2 hover:bg-white" aria-label="Remove policy" onClick={() => setPolicies(policies.filter((_, n) => n !== i))}>✕</button>}
+                {policies.length > 1 && <button type="button" className="size-8 cursor-pointer rounded-lg text-ink-2 hover:bg-card" aria-label="Remove policy" onClick={() => setPolicies(policies.filter((_, n) => n !== i))}>✕</button>}
               </div>
               <div className="mt-1.5 mb-3 grid grid-cols-3 gap-2">
                 {date(i, 'draft', 'First draft', p.draft || soldOn)}

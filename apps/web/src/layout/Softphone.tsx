@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
@@ -36,11 +35,11 @@ function StatusMenu() {
         className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-canvas px-3 text-[12px] font-semibold capitalize" data-testid="phone-status"
         onClick={() => (list.length && ctm?.has('setStatus') ? setOpen(!open) : openDrawer('Change your status at the top of this panel'))}
       >
-        <i className={`size-[7px] rounded-full ${!started ? 'bg-ink-3' : away ? 'bg-[#c97a12]' : 'bg-good'}`} />
+        <i className={`size-[7px] rounded-full ${!started ? 'bg-ink-3' : away ? 'bg-warn' : 'bg-good'}`} />
         {started ? status || 'Ready' : 'Not ready'}
       </button>
       {open && (
-        <div className="absolute top-8 right-0 z-20 flex min-w-[170px] flex-col rounded-[10px] bg-white p-1 shadow-pop">
+        <div className="absolute top-8 right-0 z-20 flex min-w-[170px] flex-col rounded-[10px] bg-card p-1 shadow-pop">
           {list.map((s) => (
             <button key={s} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left capitalize hover:bg-canvas"
               onClick={() => {
@@ -48,7 +47,7 @@ function StatusMenu() {
                 toast(`Status: ${s}`);
                 setOpen(false);
               }}>
-              <i className={`size-[7px] rounded-full ${isAway(s) ? 'bg-[#c97a12]' : 'bg-good'}`} />{s}
+              <i className={`size-[7px] rounded-full ${isAway(s) ? 'bg-warn' : 'bg-good'}`} />{s}
             </button>
           ))}
         </div>
@@ -90,11 +89,11 @@ function Today() {
 }
 
 function DialPad() {
-  const { callNumber, ctm, dialer, openDrawer } = usePhone();
+  const { callNumber, ctm, dialer, openDrawer, onScreen } = usePhone();
   const ready = usePhoneState((s) => s.matches('ready'));
   const [value, setValue] = useState('');
   /** With nothing typed, Call rings the client on screen. */
-  const shown = normalizePhone(useParams({ strict: false }).phone ?? '');
+  const shown = value ? null : onScreen;
   const [panel, setPanel] = useState<'' | 'keypad' | 'parked'>('');
   const parked = useQuery({ queryKey: ['parked'], queryFn: () => ctm!.parked(), enabled: !!ctm && ready, refetchInterval: 30_000, retry: false });
   const toast = useToast();
@@ -112,18 +111,18 @@ function DialPad() {
     <button className={`btn h-11 shadow-none ${panel === name ? 'bg-navy text-white hover:bg-navy-hi' : 'bg-canvas hover:bg-tint'}`} aria-expanded={panel === name} onClick={() => toggle(name)}><Icon name={name === 'keypad' ? 'keypad' : 'park'} className="size-4" />{label}</button>
   );
   const go = () => {
-    const number = value ? normalizePhone(value) : shown;
+    const number = value ? normalizePhone(value) : shown?.phone;
     if (!number) return toast('Enter a 10-digit number');
     void callNumber(number).then(() => setValue(''));
   };
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2 rounded-xl border border-line px-3 focus-within:border-accent">
-        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none" inputMode="tel" placeholder={shown ? formatPhone(shown) : 'Enter a number'} aria-label="Number to call"
+        <input className="h-11 min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none placeholder:text-ink-3 data-filled:placeholder:text-ink" data-filled={shown ? '' : undefined} inputMode="tel" placeholder={shown ? formatPhone(shown.phone) : 'Enter a number'} aria-label="Number to call"
           value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }} />
         {value && <button className="cursor-pointer px-1 text-ink-3" aria-label="Delete" onClick={() => setValue(value.slice(0, -1))}>⌫</button>}
       </div>
-      <button className="btn-primary h-12 rounded-xl text-[15px]" onClick={go}><Icon name="phone" />Call</button>
+      <button className="btn-good h-12 min-w-0 rounded-xl text-[15px]" onClick={go}><Icon name="phone" /><span className="truncate">Call{shown && ` ${shown.name.split(' ')[0] || formatPhone(shown.phone)}`}</span></button>
       <div className="grid grid-cols-2 gap-2">
         {tab('keypad', 'Keypad')}
         {tab('parked', parked.data?.length ? `Parked (${parked.data.length})` : 'Parked')}
@@ -131,7 +130,7 @@ function DialPad() {
       {panel === 'keypad' && (
         <div className="grid grid-cols-3 gap-2">
           {PAD.map(([digit, letters]) => (
-            <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-white shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setValue(value + digit)}>
+            <button key={digit} className="flex h-12 cursor-pointer flex-col items-center justify-center rounded-[10px] bg-card shadow-[0_0_0_1px_var(--color-line)] hover:bg-canvas" onClick={() => setValue(value + digit)}>
               <b className="text-[16px] font-medium">{digit}</b><small className="text-[9px] tracking-wider text-ink-3">{letters}</small>
             </button>
           ))}
@@ -285,7 +284,7 @@ function OnCall() {
           <div className="max-h-40 overflow-auto rounded-[10px] shadow-[0_0_0_1px_var(--color-line)]" aria-label="Teammates">
             {team.map((a) => (
               <button key={a.id} className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-canvas" onClick={() => moveTo(a)}>
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-navy">{initials(a.name)}</span>
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-accent">{initials(a.name)}</span>
                 <span className="truncate font-medium">{a.name}</span>
               </button>
             ))}
@@ -293,16 +292,17 @@ function OnCall() {
         )}
         </>
       )}
-      <div className="sticky bottom-0 -mb-5 grid place-items-center bg-white pt-1 pb-4"><Round big turned icon="phone" label="Hang up" look={RED} onClick={() => run(hangUp(), 'Hang up here')} /></div>
+      <div className="sticky bottom-0 -mb-5 grid place-items-center bg-card pt-1 pb-4"><Round big turned icon="phone" label="Hang up" look={RED} onClick={() => run(hangUp(), 'Hang up here')} /></div>
     </div>
   );
 }
 
 export function Softphone() {
+  const { openDrawer } = usePhone();
   const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   return (
     <section className="card max-h-full shrink-0 overflow-y-auto" aria-label="Phone">
-      <div className="px-5 pt-4"><Title icon="phone" text="Phone"><StatusMenu /></Title></div>
+      <div className="px-5 pt-4"><Title icon="phone" text="Phone"><button className="h-7 cursor-pointer rounded-full bg-canvas px-3 text-[12px] font-semibold hover:bg-tint" onClick={() => openDrawer()}>CTM phone</button><StatusMenu /></Title></div>
       {idle ? <><Today /><DialPad /></> : <OnCall />}
     </section>
   );
