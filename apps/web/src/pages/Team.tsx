@@ -54,11 +54,11 @@ const isSave = (w: Win) => !isDeal(w);
 const money = (wins: Win[]) => wins.reduce((n, w) => n + w.cents, 0);
 
 /** The day's deals and saves, with what they are worth. */
-function Scoreboard({ data, wins, title }: { data: Dashboard; wins: Win[]; title: string }) {
-  const kinds = [{ id: 'deal', name: 'Deals written' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
+function Scoreboard({ data, wins }: { data: Dashboard; wins: Win[] }) {
+  const kinds = [{ id: 'deal', name: 'Deals written' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name).split(' ').at(-1)! }))];
   const box = (key: string, name: string, value: string | number, small: string) => (
-    <div key={key} data-testid="score" className="min-w-0 border-l border-line px-3 first:border-0">
-      <div className="truncate text-ink-2" title={name}>{name}</div>
+    <div key={key} data-testid="score" className="min-w-0 border-l border-line px-2.5 first:border-0">
+      <div className="truncate text-[12px] text-ink-2 first-letter:uppercase" title={name}>{name}</div>
       <b className="block font-mono text-[19px] leading-8 font-semibold">{value}</b>
       <div className="truncate text-[12px] text-ink-3">{small || '\u00a0'}</div>
     </div>
@@ -67,12 +67,12 @@ function Scoreboard({ data, wins, title }: { data: Dashboard; wins: Win[]; title
     <section aria-label="Scoreboard" className="card grid shrink-0 auto-cols-fr grid-flow-col py-3 text-[13px]">
       {([['Commission', isDeal], ['Commission saved', isSave]] as const).map(([name, counts]) => {
         const own = wins.filter(counts);
-        return box(name, `${name}, ${title}`, formatCents(money(own)), `${formatCents(money(own.filter((w) => w.postdated)))} postdated`);
+        return box(name, name, formatCents(money(own)), `${formatCents(money(own.filter((w) => w.postdated)))} postdated`);
       })}
       {kinds.map((k) => {
         const own = wins.filter((w) => w.kind === k.id);
         const dated = own.filter((w) => w.postdated).length;
-        return box(k.id, k.name, own.length, [money(own) && formatCents(money(own)), dated && `${dated} postdated`].filter(Boolean).join(' · '));
+        return box(k.id, k.name, own.length, dated ? `${dated} postdated` : '');
       })}
     </section>
   );
@@ -87,7 +87,7 @@ export function TeamPage() {
   const isToday = day === data.today;
   const wins = data.wins.filter((w) => w.day === day);
   const kinds = [{ id: 'deal', name: 'Deals' }, ...data.kinds.map((k) => ({ id: k.id, name: pluralOf(k.name) }))];
-  const columns = { gridTemplateColumns: `minmax(0,1.1fr) minmax(0,.9fr) repeat(${kinds.length + 4}, minmax(0,.62fr)) repeat(2, minmax(0,.9fr))` };
+  const columns = { gridTemplateColumns: `minmax(0,1.9fr) repeat(${kinds.length + 4}, minmax(0,.8fr)) repeat(2, minmax(0,1.05fr))` };
   const of = (userId: string) => sum(data.results.filter((r) => r.day === day && r.userId === userId));
   const agents = data.agents.map((a) => ({ ...a, t: of(a.id), wins: wins.filter((w) => w.userId === a.id) }))
     .sort((a, b) => b.wins.length - a.wins.length || b.t.dials - a.t.dials || a.name.localeCompare(b.name));
@@ -97,25 +97,25 @@ export function TeamPage() {
   const look = 'grid shrink-0 items-center gap-1.5 px-4';
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <Scoreboard data={data} wins={wins} title={isToday ? 'today' : dayName(day)} />
+      <Scoreboard data={data} wins={wins} />
       <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className={`${look} table-head`} style={columns}>
-          <span>Agent</span><span>{isToday ? 'Right now' : ''}</span>
+          <span>{isToday ? 'Today' : dayName(day)}</span>
           {['Dials', 'Answered', 'Talk min', 'Callbacks', ...kinds.map((k) => k.name.split(' ').at(-1)!), 'Commission', 'Saved'].map((h) => <span key={h} className="truncate text-right text-[11.5px] capitalize" title={h}>{h}</span>)}
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {agents.map((a) => (
-            <div key={a.id} data-testid="agent-row" className={`${look} h-11 border-b border-line`} style={columns}>
-              <b className="truncate font-semibold">{a.name}</b>
-              <span className="flex min-w-0 items-center gap-2 truncate text-ink-2">
-                {isToday && a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span></>}
-                {isToday && !a.onCall && <span className="truncate text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
-              </span>
+            <div key={a.id} data-testid="agent-row" className={`${look} h-14 border-b border-line`} style={columns}>
+              <span className="min-w-0"><b className="block truncate font-semibold">{a.name}</b>
+              {isToday && <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-2">
+                {a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span></>}
+                {!a.onCall && <span className="truncate text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
+              </span>}</span>
               {numbers(a.t, a.wins, a.callbacks)}
             </div>
           ))}
         </div>
-        <div className={`${look} h-11 bg-pane font-semibold`} style={columns}><span>Team</span><span />{numbers(sum(data.results.filter((r) => r.day === day)), wins, agents.reduce((n, a) => n + a.callbacks, 0))}</div>
+        <div className={`${look} h-11 bg-pane font-semibold`} style={columns}><span>Team</span>{numbers(sum(data.results.filter((r) => r.day === day)), wins, agents.reduce((n, a) => n + a.callbacks, 0))}</div>
       </div>
       <Days data={data} day={day} onPick={(d) => setPicked(d === data.today ? null : d)} />
     </div>

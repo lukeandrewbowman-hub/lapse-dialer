@@ -92,7 +92,7 @@ and record an outcome.
   `PhoneProvider` sets the chosen status again up to 3 times, then tries another away status. Not yet confirmed on the real phone.
 - CTM also reports Offline by itself while dialing (its profile refresh, a missed call, a second session, the station check). Only a status the agent picked
   (`kept` in `PhoneProvider`) pauses the dialer; three dials in a row that never connect while offline pause it too.
-- Parking (untested on a real call): POST `/calls/{id}/hold/{agent's sid}` parks, `/calls?call_status=hold` lists parked calls,
+- Parked calls (untested on a real call): `/calls?call_status=hold` lists parked calls,
   `answer(id)` picks one up. Hold is different: it keeps the caller on the agent's own call.
 - `transfer` and `add` need `object` (`agent` or `receiving_number`), not just the documented `what`.
 - **Unconfirmed on a real call:** caller ID via `dialFrom = trackingNumberId` and transfer to an agent
