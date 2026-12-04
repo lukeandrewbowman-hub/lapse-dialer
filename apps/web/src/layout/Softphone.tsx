@@ -193,7 +193,7 @@ const RED = 'bg-bad text-white group-hover:bg-[#b02c2c]';
 const PRESSED = 'bg-navy text-white';
 
 function OnCall() {
-  const { phone, ctm, openDrawer } = usePhone();
+  const { phone, ctm, hangUp, openDrawer } = usePhone();
   const toast = useToast();
   const state = usePhoneState((s) => s.value);
   const c = usePhoneState((s) => s.context);
@@ -293,7 +293,7 @@ function OnCall() {
         )}
         </>
       )}
-      <div className="sticky bottom-0 -mb-5 grid place-items-center bg-white pt-1 pb-4"><Round big turned icon="phone" label="Hang up" look={RED} onClick={() => run(ctm?.hangup(), 'Hang up here')} /></div>
+      <div className="sticky bottom-0 -mb-5 grid place-items-center bg-white pt-1 pb-4"><Round big turned icon="phone" label="Hang up" look={RED} onClick={() => run(hangUp(), 'Hang up here')} /></div>
     </div>
   );
 }

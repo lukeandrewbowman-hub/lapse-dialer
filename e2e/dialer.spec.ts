@@ -179,6 +179,7 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page).toHaveURL(/\/clients\/5552017777$/); // and their file opens
   await emit(page, 'ctm:start');
   await emit(page, 'ctm:end-activity');
+  await emit(page, 'ctm:live-activity'); // late news of the same call
   await expect(page.getByLabel('Number to call')).toBeVisible();
   await expect(page.getByText('(555) 201-7777').first()).toBeVisible(); // in Recent activity
   await page.getByRole('button', { name: 'Set outcome' }).click();
