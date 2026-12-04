@@ -196,7 +196,7 @@ describe('talk time from CTM', () => {
     await end(ann, c.callId, 2); // the page thought it barely connected
     const [row] = await t.database.db.select().from(calls).where(eq(calls.id, c.callId));
     const fake: Ctm = {
-      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+      phoneAccess: async () => ({}), changeHold: async () => {}, directory: async () => ({ numbers: [], agents: [] }),
       findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }), recording: async () => null,
     };
     expect(await syncTalkTime(t.database.db, fake, row!.id)).toBe(true);
@@ -223,7 +223,7 @@ describe('voicemail', () => {
     const ended = await call('PATCH', `/api/calls/${callId}`, { cookie: ann.cookie, body: { talkSeconds: 24, voicemail: true } });
     expect(ended.json()).toMatchObject({ answered: false, lastTry: false });
     const fake: Ctm = {
-      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+      phoneAccess: async () => ({}), changeHold: async () => {}, directory: async () => ({ numbers: [], agents: [] }),
       findTalkTime: async () => ({ ctmCallId: 'ctm-vm', talkSeconds: 24 }), recording: async () => null,
     };
     await syncTalkTime(t.database.db, fake, callId);
@@ -234,7 +234,7 @@ describe('voicemail', () => {
 
 describe('outcomes from recordings', () => {
   const ctm = (id: string, recording: Blob | null = new Blob(['x'])): Ctm => ({
-    phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+    phoneAccess: async () => ({}), changeHold: async () => {}, directory: async () => ({ numbers: [], agents: [] }),
     findTalkTime: async () => ({ ctmCallId: id, talkSeconds: 40 }), recording: async () => recording,
   });
   const hears = (name: string) => ({ outcome: async (_: Blob, choices: string[]) => choices.indexOf(name) + 1 });

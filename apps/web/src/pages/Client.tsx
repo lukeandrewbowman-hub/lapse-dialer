@@ -49,7 +49,7 @@ export function ClientPage() {
   const ready = usePhoneState((s) => s.matches('ready'));
   const known = (tld?.state === 'found' && tld.client.name) || file?.client?.name || '';
   const name = known || formatPhone(phone);
-  useOnScreen(known, phone);
+  useOnScreen(known, file?.dnc ? '' : phone);
   useTitle(campaign ? `Back to ${campaign.name}` : 'Back to home', campaign?.id ?? '');
   if (!phone) return <p className="text-ink-2">That isn't a 10-digit phone number.</p>;
   return (

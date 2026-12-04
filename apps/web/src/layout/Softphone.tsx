@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { formatPhone, normalizePhone } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
 import { Title } from '../components/Title';
+import { AETNA, vendorOf } from '../lib/contacts';
 import { initials, mmss } from '../lib/format';
 import { clientQuery, directoryQuery, statsQuery, tldQuery } from '../lib/queries';
 import { isAway, type ParkedCall } from '../phone/ctm';
@@ -159,23 +160,24 @@ function DialPad() {
 /** Who calls which of our numbers: clients call the 877 one, lead vendors call the others. */
 const lineName = (dialed: string) => (dialed.startsWith('877') ? 'Customer service' : 'Lead vendor');
 
-function Line() {
+function Line({ vendor }: { vendor: boolean }) {
   const { ctm } = usePhone();
   const { direction, ringId } = usePhoneState((s) => s.context);
-  const { data } = useQuery({ queryKey: ['line', ringId], queryFn: () => ctm!.dialedNumber(ringId!), enabled: !!ctm && direction === 'in' && !!ringId, staleTime: Infinity });
-  if (direction !== 'in' || !data) return null;
-  return <span className="text-[13px] text-ink-2" data-testid="line">{lineName(data)}</span>;
+  const { data } = useQuery({ queryKey: ['line', ringId], queryFn: () => ctm!.dialedNumber(ringId!), enabled: !vendor && !!ctm && direction === 'in' && !!ringId, staleTime: Infinity });
+  const text = vendor ? 'Lead vendor (contact)' : direction === 'in' && data && lineName(data);
+  return text && <span className="mt-1.5 rounded-full bg-tint px-2.5 py-0.5 text-[12px] font-semibold text-accent" data-testid="line">{text}</span>;
 }
 
 /** Who is on the phone, the same while ringing and talking. */
-const Caller = ({ name, number, pulse, children }: { name: string; number: string; pulse: boolean; children: ReactNode }) => (
+const Caller = ({ name, number, place, pulse, children }: { name: string; number: string; place?: string; pulse: boolean; children: ReactNode }) => (
   <div className="flex flex-col items-center text-center">
     <div className="relative my-4 grid size-24 place-items-center rounded-full bg-navy text-[30px] font-semibold text-white ring-8 ring-tint">
       {pulse && <i className="absolute inset-0 animate-ping rounded-full bg-navy/15 [animation-duration:1.8s]" />}{initials(name)}
     </div>
     <b className="mt-1 max-w-full truncate text-[20px] leading-7 font-semibold tracking-[-0.015em]">{name}</b>
     {number && <span className="text-ink-2">{number}</span>}
-    <Line />
+    {place && <span className="text-[12.5px] text-ink-3">{place}</span>}
+    <Line vendor={!!place} />
     {children}
   </div>
 );
@@ -198,44 +200,43 @@ function OnCall() {
   const c = usePhoneState((s) => s.context);
   const target = useDialerState((s) => (s.matches('calling') || s.matches('movingOn') ? s.context.target : null));
   const seconds = useSeconds(c.connectedAt);
-  const [panel, setPanel] = useState<'' | 'transfer' | 'add'>('');
+  const [panel, setPanel] = useState<'' | 'transfer' | 'add' | 'keypad'>('');
   const [number, setNumber] = useState('');
   const [resuming, setResuming] = useState(false);
   const [parking, setParking] = useState(false);
   const live = state === 'live';
   const file = useQuery(clientQuery(target ? '' : c.number)).data;
   const tld = useQuery(tldQuery(target ? '' : c.number)).data;
-  const known = (tld?.state === 'found' && tld.client.name) || file?.client?.name;
+  const vendor = target ? undefined : vendorOf(c.number);
+  const known = vendor?.name || (tld?.state === 'found' && tld.client.name) || file?.client?.name;
   const agents = useQuery(directoryQuery).data?.agents ?? [];
   const name = target?.name ?? (known || (c.number ? formatPhone(c.number) : 'Unknown caller'));
   const shown = target ? formatPhone(target.phone) : known ? formatPhone(c.number) : '';
-  const run = (ok: boolean | undefined, why: string) => ok || openDrawer(why);
+  const run = (ok: boolean | undefined, why: string) => ok || void openDrawer(why);
+  const failed = (what: string) => toast(`${what} didn't work: ${ctm?.problem || 'phone not ready'}. Try again.`);
   async function hold() {
     if (!c.held) return void (ctm?.hold() && phone.send({ type: 'TOGGLE_HOLD' }));
     setResuming(true);
     const ok = await ctm?.resume();
     setResuming(false);
     if (ok) phone.send({ type: 'TOGGLE_HOLD' });
-    else {
-      toast(`Resume failed: ${ctm?.problem || 'phone not ready'}`);
-      openDrawer('Still on hold: press Take off Hold here');
-    }
+    else failed('Resume');
   }
   async function park() {
     setParking(true);
     const ok = await ctm?.park();
     setParking(false);
     if (ok) toast('Call parked');
-    else {
-      toast(`Park failed: ${ctm?.problem || 'phone not ready'}`);
-      openDrawer('Not parked: press Park here');
-    }
+    else failed('Park');
   }
-
+  const type = () => {
+    setPanel('keypad');
+    if (!ctm?.typeKeys()) toast('Press Keypad again, then type');
+  };
   if (state === 'ringing') {
     return (
       <div className="px-4 pb-6">
-        <Caller name={name} number={shown} pulse><span className="mt-1.5 font-medium text-accent">Incoming call…</span></Caller>
+        <Caller name={name} number={shown} place={vendor?.place} pulse><span className="mt-1.5 font-medium text-accent">Incoming call…</span></Caller>
         <div className="mt-6 flex justify-center gap-16">
           <Round big turned icon="phone" label="Decline" look={RED} onClick={() => phone.send({ type: 'DECLINE' })} />
           <Round big icon="phone" label="Answer" look="bg-good text-white group-hover:bg-[#0f7041]" onClick={() => void (ctm?.answer(c.ringId) ? phone.send({ type: 'ANSWER' }) : openDrawer('Press Answer here'))} />
@@ -244,22 +245,23 @@ function OnCall() {
     );
   }
   const typed = number.trim().toLowerCase();
-  const team = agents.filter((a) => !typed || a.name.toLowerCase().includes(typed) || a.email.toLowerCase().includes(typed));
-  const moveTo = (agent: { id: string; name: string }) => {
-    if (run(panel === 'add' ? ctm?.addAgent(agent.id) : ctm?.transferToAgent(agent.id), 'Transfer here')) toast(`${panel === 'add' ? 'Adding' : 'Transferring to'} ${agent.name}`);
+  const team = panel === 'transfer' ? agents.filter((a) => !typed || a.name.toLowerCase().includes(typed) || a.email.toLowerCase().includes(typed)) : [];
+  const done = (text: string) => {
+    toast(text);
     setPanel('');
     setNumber('');
   };
+  const moveTo = (agent: { id: string; name: string }) => run(ctm?.transferToAgent(agent.id), 'Transfer here') && done(`Transferring to ${agent.name}`);
+  const add = (n: string, name = formatPhone(n)) => run(ctm?.add(n), 'Add them here') && done(`Adding ${name}`);
   const move = () => {
     const n = normalizePhone(number);
-    if (!n) return toast('Pick a teammate or enter a 10-digit number');
-    if (run(panel === 'add' ? ctm?.add(n) : ctm?.transfer(n), 'Transfer here')) toast(`${panel === 'add' ? 'Adding' : 'Transferring to'} ${formatPhone(n)}`);
-    setPanel('');
-    setNumber('');
+    if (!n) return toast(panel === 'add' ? 'Enter a 10-digit number' : 'Pick a teammate or enter a 10-digit number');
+    if (panel === 'add') add(n);
+    else if (run(ctm?.transfer(n), 'Transfer here')) done(`Transferring to ${formatPhone(n)}`);
   };
   return (
     <div className="flex flex-col gap-4 px-4 pb-5">
-      <Caller name={name} number={shown} pulse={!live}>
+      <Caller name={name} number={shown} place={vendor?.place} pulse={!live}>
         <span className="mt-1.5 flex flex-col" data-testid="call-state">
           {live && <b className="font-mono text-[18px] font-semibold text-accent">{mmss(seconds)}</b>}
           <span className="text-[12.5px] text-ink-3">{live ? (c.held ? 'On hold' : 'Connected') : state === 'answering' ? 'Answering…' : 'Calling…'}</span>
@@ -267,16 +269,18 @@ function OnCall() {
       </Caller>
       <div className="grid grid-cols-3 gap-y-4">
         <Round icon="mic" label={c.muted ? 'Unmute' : 'Mute'} look={c.muted ? PRESSED : undefined} disabled={!live} onClick={() => ctm?.mute() && phone.send({ type: 'TOGGLE_MUTE' })} />
-        <Round icon="keypad" label="Keypad" onClick={() => openDrawer('Use the keypad here to press menu options')} />
+        <Round icon="keypad" label="Keypad" look={panel === 'keypad' ? PRESSED : undefined} disabled={!live} onClick={type} />
         <Round icon={c.held ? 'play' : 'pause'} label={c.held ? 'Resume' : 'Hold'} look={c.held ? PRESSED : undefined} disabled={!live || resuming} onClick={hold} />
         <Round icon="plus" label="Add call" look={panel === 'add' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'add' ? '' : 'add')} />
         <Round icon="transfer" label="Transfer" look={panel === 'transfer' ? PRESSED : undefined} disabled={!live} onClick={() => setPanel(panel === 'transfer' ? '' : 'transfer')} />
         <Round icon="park" label="Park" disabled={!live || parking} onClick={park} />
       </div>
-      {panel && (
+      {panel === 'keypad' && <p className="rounded-xl bg-tint px-3 py-2.5 text-center font-medium">Type the numbers on your keyboard.<span className="block text-[12px] font-normal text-ink-2">Clicked somewhere else? Press Keypad again.</span></p>}
+      {panel === 'add' && <button className="btn h-11 justify-between px-4" onClick={() => add(AETNA, 'Aetna')}><span>Add Aetna</span><span className="font-mono text-ink-2">{formatPhone(AETNA)}</span></button>}
+      {(panel === 'add' || panel === 'transfer') && (
         <>
         <div className="flex gap-2">
-          <input className="field" autoFocus placeholder="Teammate or phone number" aria-label={panel === 'add' ? 'Number to add' : 'Number to transfer to'}
+          <input className="field" autoFocus placeholder={panel === 'add' ? 'Phone number' : 'Teammate or phone number'} aria-label={panel === 'add' ? 'Number to add' : 'Number to transfer to'}
             value={number} onChange={(e) => setNumber(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') move(); }} />
           <button className="btn" onClick={move}>{panel === 'add' ? 'Add' : 'Transfer'}</button>
         </div>
@@ -302,7 +306,7 @@ export function Softphone() {
   const idle = usePhoneState((s) => !(s.matches('ringing') || s.matches('answering') || s.matches('dialing') || s.matches('live')));
   return (
     <section className="card max-h-full shrink-0 overflow-y-auto" aria-label="Phone">
-      <div className="px-5 pt-4"><Title icon="phone" text="Phone"><button className="h-7 cursor-pointer rounded-full bg-canvas px-3 text-[12px] font-semibold hover:bg-tint" onClick={() => openDrawer()}>CTM phone</button><StatusMenu /></Title></div>
+      <div className="px-5 pt-4"><Title icon="phone" text="Phone"><button className="h-7 cursor-pointer rounded-full bg-canvas px-3 text-[12px] font-semibold whitespace-nowrap hover:bg-tint" onClick={() => openDrawer()}>CTM phone</button><StatusMenu /></Title></div>
       {idle ? <><Today /><DialPad /></> : <OnCall />}
     </section>
   );

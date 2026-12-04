@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { formatPhone, type Activity as Call } from '@npd/shared';
 import { Icon, type IconName } from '../components/Icon';
 import { Title } from '../components/Title';
+import { vendorOf } from '../lib/contacts';
 import { ago, mmss } from '../lib/format';
 import { activityQuery, outcomesQuery } from '../lib/queries';
 
@@ -29,7 +30,7 @@ export function Activity() {
             <Link key={a.id} to="/clients/$phone" params={{ phone: a.phone }} disabled={!a.phone} title={formatPhone(a.phone)} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-canvas">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-canvas"><Icon name={icon} /></span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2"><b className="flex-1 truncate font-semibold">{a.name ?? formatPhone(a.phone)}</b><small className="text-[12px] whitespace-nowrap text-ink-3">{ago(a.at)}</small></span>
+                <span className="flex items-baseline gap-2"><b className="flex-1 truncate font-semibold">{vendorOf(a.phone)?.name ?? a.name ?? formatPhone(a.phone)}</b><small className="text-[12px] whitespace-nowrap text-ink-3">{ago(a.at)}</small></span>
                 <span className={`mt-0.5 block truncate ${color}`}>{text}{!!a.talkSeconds && <span className="text-ink-3"> · {mmss(a.talkSeconds)}</span>}</span>
               </span>
             </Link>

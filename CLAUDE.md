@@ -57,8 +57,9 @@ and record an outcome.
 
 - He wants results, not narration. Short replies, plain words.
 - He prefers dense, multi-column layouts that fit the screen evenly. No wasted space.
-- Design: the dark navy sidebar / pale canvas / white-card look (light theme only), softphone and
-  Recent activity on the right. Keep it. Colors, buttons and shadows are set once in `apps/web/src/styles.css`; icons are in `components/Icon.tsx`.
+- Design: the dark navy sidebar / pale canvas / white-card look, softphone and Recent activity on the right. Keep it. There is a dark mode (`lib/theme.ts`), so use the colors
+  in `apps/web/src/styles.css` (`bg-card`, never `bg-white`); icons are in `components/Icon.tsx`. No big colored banners or medals: he found them unprofessional (Dec 4).
+  Lists are one even line per client, with few columns and no empty cells.
 - He removed the AI notes summarizer: don't bring it back. Don't show TLD lead numbers. Quoted policies stay behind a click.
 - Keep redeploys to a minimum and tell him plainly when one is needed and why.
 
@@ -82,9 +83,10 @@ and record an outcome.
 - **Station check:** CTM adds a second element, `<ctm-device-embed>`, next to the phone. Every 8 hours per browser it waits
   for someone to press "Check Station to Get Started" inside it; until then the phone says "Loading" forever. Keep that
   button visible (`ctm:stationCheck` announces it).
-- `hold()` only puts people on hold. To resume, POST `/calls/{id}/holdwait/{sid}` for each held participant, with the
-  agent's own sign-in (`CtmPhone.resume`): header `Authentication: ID <token> <sessionId>`. It also needs the
-  body `{hold: "off"}`. It failed on real calls twice (Dec 3, 2026); the latest fix still needs a real call.
+- `hold()` only puts people on hold. To resume or park, `changeHold` (`packages/shared/src/ctm.ts`) asks CTM's calls API, first as the agent (`Authentication: ID <token> <sessionId>`,
+  then the token alone), then from our server with the team's keys. Resume needs the body `{hold: "off"}`. It failed on real calls three times; the server route (Dec 4) still needs a
+  real call. When it fails, the reason is in the message on screen and, as "CTM hold", in Render's log. Never open CTM's panel for it: Luke dislikes that.
+- Keypad presses during a call: CTM's phone only takes them from the keyboard while its frame has the focus (`typeKeys`). Untested on a real call.
 - Incoming calls: `answer(id)` only takes CTM's numeric `call_id` (inside `parameters.Params`), not the CallSid. When a
   teammate answers or the caller gives up, CTM only sends `ctm:resize`, so that clears the ringing popup (60 s limit as backup). CTM drops non-direct calls unless the agent's status is `online`.
 - Offline flipping back to Online: either the team's "Limit Agent Statuses" setting, or another CTM session on the same login (old dialer, CTM website).
@@ -130,17 +132,19 @@ and record an outcome.
   (CTM's `audio` field). Transcripts aren't stored.
 - Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
   in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
-- Tracking page (Luke, Dec 3): final outcomes per agent across all campaigns, from `outcome_log`, written by `decide`. Which outcomes count is `outcomes.tracked` (Settings > Outcomes).
-  Outcomes with `needs_payment_date` (Payment fixed, Renewal, Marketplace transfer) ask for pay today or postdate, one or more payments and a new draft date. Each has a tab where
-  someone answers whether it went through, then the same for the new draft on its day (`PATCH /api/payments/:id`). There is no separate "Payment scheduled" (Luke, Dec 4).
+- Each tracked outcome (`outcomes.tracked`, Settings > Outcomes) has its own page in the sidebar (`Results.tsx`: Payment fixes, Renewals, Marketplace transfers), with By agent and Add. Results come from `outcome_log`, written by `decide`.
+  A fix says which policies and how many months (`outcome_log.policies`); the commission saved uses the client's state and is frozen when saved (`priced`). "Next week" puts a question off (`later_on`).
+  Outcomes with `needs_payment_date` ask for pay today or postdate, one or more payments and a new draft date. Someone answers on the page whether it went through, then the same
+  for the new draft on its day (`PATCH /api/payments/:id`). There is no separate "Payment scheduled" (Luke, Dec 4).
 - A callback can be for a teammate (`callbackFor`): it goes on their calendar and reminders, the note says who took the call, and only their dialer calls it.
 - Outcomes and callbacks can be edited later (`editOutcome`, `editCallback`): the result keeps its agent and day. Agents edit their own outcomes, managers anyone's.
-- Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Weekly pay (made for Cameron, the owner), Commissions and Rates. One line per client on the page (`salesOf`), with a column per product; "Option 1: X" is an option of X.
+- Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Agent commission (for Cameron, the owner; no base pay). Statements, Commissions and Rates pages were removed (Dec 4): don't bring them back. One line per client (`salesOf`); "Option 1: X" is an option of X.
   Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
   Aetna's rates by state came from a statement (migration 0011); Wyoming heart attack & stroke, Delaware options 1 and 2, and dental in MI and WV are unconfirmed. Private plans have no rate yet.
-- Aetna pays twice a week (`statementOf`): Thursday's statement has Sunday-Wednesday payments, Monday's has Thursday-Saturday. 45 days after a policy's paid-to date it takes back
-  premium x rate x (9 - months paid): `atRisk`, checked to the cent against statements (Dec 4). Policies in campaigns, fixed payments and deals feed `/api/statements`. Saves have a back
+- Aetna pays twice a week: Thursday's statement has Sunday-Wednesday payments, Monday's has Thursday-Saturday. 45 days after a policy's paid-to date it takes back
+  premium x rate x (9 - months paid): `atRisk`, checked to the cent against statements (Dec 4). Saves have a back
   payment and, separately, a new regular draft date (`outcome_log.next_draft`). Unconfirmed: that Aetna pays the commission again when a payment is fixed after the take-back.
+- Lead vendors' numbers and Aetna's are in `lib/contacts.ts`. Calls to the 877 number are customer service, to any other number lead vendors. Teammates can be transferred to, not added to a call.
 - `BackToWork` (header) leads back to the dialer's campaign or the client on the phone, from any other page.
 - CTM can announce a call after it failed, and says nothing when told to hang up a call it doesn't have. So `phoneMachine` ignores new-call events for 2 seconds after
   a call ends, and frees itself 4 seconds after a hang-up. Always hang up through `hangUp` (`PhoneProvider`), never `ctm.hangup()`.

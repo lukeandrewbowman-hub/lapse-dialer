@@ -33,7 +33,7 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
 
   // A callback opens its campaign with that client chosen.
   await page.getByRole('link', { name: /^Callbacks/ }).click();
-  await expect(page.getByRole('heading', { name: /Due now/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Past due/ })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Callbacks');
   await page.screenshot({ path: 'test-results/callbacks.png' });
   // One can be scheduled for anybody, without calling first.
@@ -89,15 +89,15 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(sheet).toHaveCount(0);
 
   // At the end of the week, someone says what went through.
-  await page.getByRole('link', { name: 'Tracking' }).click();
+  await page.getByRole('link', { name: 'Payment fixes' }).click();
   const payment = page.getByTestId('payment-row').filter({ hasText: 'Teamtest3' });
   await expect(payment).toContainText('2 payments');
   await page.screenshot({ path: 'test-results/payments.png' });
   await payment.getByRole('button', { name: 'Yes' }).click();
   await expect(payment).toContainText('Went through');
   await page.getByRole('tab', { name: 'By agent' }).click();
-  await page.getByRole('button', { name: 'Bea Boss, Payment fixed: 2' }).click();
-  await expect(page.getByTestId('tracked-client')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Bea Boss: 2' }).click();
+  await expect(page.getByTestId('payment-row')).toHaveCount(2);
   await page.screenshot({ path: 'test-results/tracking.png' });
 
   // A result saved by mistake can be put right.
@@ -106,7 +106,8 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await expect(fix.getByRole('button', { name: /Payment fixed/ })).toHaveAttribute('aria-pressed', 'true');
   await fix.getByRole('button', { name: /Renewal/ }).click();
   await fix.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('button', { name: 'Bea Boss, Renewal: 1' })).toBeVisible();
+  await page.getByRole('link', { name: 'Renewals' }).click();
+  await expect(page.getByTestId('payment-row').filter({ hasText: 'Zoe Later' })).toBeVisible();
   // Deals, and the pay that follows from them.
   await page.getByRole('link', { name: 'Deals' }).click();
   await page.getByRole('button', { name: 'Log a deal' }).click();
@@ -123,23 +124,11 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await deal.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('deal-row')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/deals.png' });
-  await page.getByRole('tab', { name: 'Weekly pay' }).click();
+  await page.getByRole('tab', { name: 'Agent commission' }).click();
   await page.getByRole('button', { name: '2 policies' }).click();
   await page.getByTestId('pay-deal').filter({ hasText: /^Cancer/ }).getByRole('button', { name: 'Yes' }).click();
-  await page.getByLabel('Weekly base pay for Bea Boss').fill('400');
-  await page.getByLabel('Weekly base pay for Bea Boss').press('Enter');
-  await expect(page.getByTestId('pay-row').filter({ hasText: 'Bea Boss' })).toContainText('$450.00');
+  await expect(page.getByTestId('pay-row').filter({ hasText: 'Bea Boss' })).toContainText('$50.00');
   await page.screenshot({ path: 'test-results/pay.png' });
-  await page.getByRole('tab', { name: 'Statements' }).click();
-  await expect(page.getByTestId('statement-row')).toHaveCount(8);
-  await expect(page.getByTestId('statement-line')).toHaveCount(2);
-  await page.screenshot({ path: 'test-results/statements.png' });
-  await page.getByRole('tab', { name: 'Commissions' }).click();
-  await expect(page.getByTestId('commission-row')).toHaveCount(14);
-  await page.screenshot({ path: 'test-results/commissions.png' });
-  await page.getByRole('tab', { name: 'Rates' }).click();
-  await expect(page.getByTestId('product-row')).toHaveCount(7);
-  await page.screenshot({ path: 'test-results/rates.png' });
 
   await page.getByRole('link', { name: 'Do Not Call' }).click();
   await page.getByLabel('Phone numbers').fill('(555) 777-0011\n555.777.0012');
