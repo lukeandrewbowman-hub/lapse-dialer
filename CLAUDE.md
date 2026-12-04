@@ -130,7 +130,8 @@ and record an outcome.
   recording to Deepgram, and Haiku picks the outcome. Unclear ones show "Needs outcome" in the queue. Pressing Answered during the call still asks. Untested on real recordings
   (CTM's `audio` field). Transcripts aren't stored.
 - Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
-  in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
+  and sends everything since the first words every 1.5 s; Deepgram turns it into text and `createJudge` (sure wording, else Haiku) tells who picked up: nobody (any greeting or recording), call screening, or a person.
+  Nobody: hangs up, except on the last try, when the agent can leave a message. Screening (Apple, Google) is never hung up on: the agent has to talk through it. Nothing heard is stored.
 - Each tracked outcome (`outcomes.tracked`, Settings > Outcomes) has its own page in the sidebar (`Results.tsx`: Payment fixes, Renewals, Marketplace transfers), with By agent and Add. Results come from `outcome_log`, written by `decide`.
   A fix says which policies and how many months (`outcome_log.policies`); the commission saved uses the client's state and is frozen when saved (`priced`). "Next week" puts a question off (`later_on`).
   Outcomes with `needs_payment_date` ask for pay today or postdate, one or more payments and a new draft date. Someone answers on the page whether it went through, then the same

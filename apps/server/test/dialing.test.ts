@@ -212,7 +212,7 @@ describe('voicemail', () => {
     const hear = (cookie: string) => t.server.app.inject({
       method: 'POST', url: '/api/voicemail', payload: Buffer.from('leave a message'), headers: { origin: env.APP_URL, 'content-type': 'audio/webm', cookie },
     });
-    expect((await hear(ann.cookie)).json()).toEqual({ said: 'audio/webm leave a message' });
+    expect((await hear(ann.cookie)).json()).toEqual({ said: 'audio/webm leave a message', who: 'nobody' });
     expect((await hear('')).statusCode).toBe(401);
     expect((await call('GET', '/api/voicemail', { cookie: ann.cookie })).json()).toEqual({ on: true });
   });
