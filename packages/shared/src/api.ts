@@ -5,6 +5,7 @@ import { OUTCOME_COLORS, OUTCOME_KINDS, type OutcomeColor, type OutcomeKind } fr
 import { isTimeZone } from './rules';
 import { IMPORT_FIELD_KEYS, type ImportField } from './import';
 import { normalizePhone } from './phone';
+import { STATES } from './places';
 
 const name = z.string().trim().min(1).max(100);
 const id = z.uuid();
@@ -57,6 +58,23 @@ export const endCallSchema = z.object({
   /** The dialer heard a voicemail greeting and hung up. */
   voicemail: z.boolean().optional(),
 });
+/** A policy a payment was for. `id` is its row in a carrier's file, when it is in one. */
+const chosenPolicy = z.object({
+  id: id.optional(),
+  name: z.string().trim().min(1).max(100),
+  premiumCents: z.number().int().min(0).max(100_000_00),
+  months: z.number().int().min(1).max(12),
+  carrier: z.string().max(100).optional(),
+  /** When it was sold, to know how much of the commission is already earned. */
+  sold: z.iso.date().optional(),
+});
+export type ChosenPolicy = z.output<typeof chosenPolicy>;
+/** With the commission that was saved, worked out when the outcome was. Null when we don't know the rate. */
+export interface PaidPolicy extends ChosenPolicy {
+  savedCents: number | null;
+  takenBackOn: string | null;
+}
+
 export const outcomeSchema = z.object({
   outcomeId: id,
   notes: z.string().trim().max(5000).default(''),
@@ -65,6 +83,11 @@ export const outcomeSchema = z.object({
   callbackFor: id.optional(),
   payments: z.array(z.iso.date()).max(12).default([]),
   nextDraft: z.iso.date().optional(),
+  policies: z.array(chosenPolicy).max(20).default([]),
+  /** Where the client lives, which sets the commission. Kept on their file. */
+  state: z.string().refine((s) => STATES.includes(s), 'Pick a state').optional(),
+  /** On top of another result that day, not instead of it. */
+  extra: z.boolean().optional(),
 });
 
 /** For anyone, in a list or not. The name is kept when they are new to us. */
@@ -138,8 +161,8 @@ export const addDncSchema = z.object({
 export const dashboardQuery = z.object({ timeZone });
 export const trackerQuery = z.object({ since: z.iso.datetime({ offset: true }), until: z.iso.datetime({ offset: true }).optional() });
 
-/** Whether the payments went through, or the new regular draft after them. Null takes an answer back. */
-export const paymentSchema = z.object({ paid: z.boolean().nullable(), draft: z.boolean().default(false) });
+/** Whether the payments went through, or the new regular draft after them. Null takes an answer back. `later` asks again on that day. */
+export const paymentSchema = z.object({ paid: z.boolean().nullable(), draft: z.boolean().default(false), later: z.iso.date().optional() });
 
 export interface TrackedResult {
   id: string;
@@ -156,6 +179,10 @@ export interface TrackedResult {
   /** The regular draft from then on, which is often on another day than the back payment. */
   nextDraft: string | null;
   nextPaid: boolean | null;
+  /** Put off until this day. */
+  later: string | null;
+  /** What the payments were for. Empty when nobody said. */
+  policies: PaidPolicy[];
   /** Commission the carrier would have taken back, and when. Null unless the outcome saves a policy we know. */
   savedCents: number | null;
   takenBackOn: string | null;
@@ -181,6 +208,10 @@ export interface Dashboard {
     callbacks: number;
   }[];
   results: { userId: string; day: string; dials: number; answered: number; talkSeconds: number; saved: number }[];
+  /** Tracked outcomes, in order. */
+  kinds: { id: string; name: string }[];
+  /** Each deal and tracked outcome of the last two weeks. `kind` is the outcome, or 'deal'. */
+  wins: { userId: string; day: string; kind: string; cents: number; postdated: boolean }[];
 }
 
 export interface Callback {
@@ -364,7 +395,7 @@ export interface ClientFile {
   dnc: boolean;
   policies: { id: string; code: string | null; kind: string | null; premiumCents: number | null; lapseDate: string | null; paidTo: string | null; lastPayment: string | null; paymentStatus: string | null; campaign: string }[];
   notes: Note[];
-  calls: { id: string; at: string; userId: string | null; by: string | null; outcomeId: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in'; payments: string[]; nextDraft: string | null }[];
+  calls: { id: string; at: string; userId: string | null; by: string | null; outcomeId: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in'; payments: string[]; nextDraft: string | null; policies: PaidPolicy[] }[];
 }
 
 export interface Stats {

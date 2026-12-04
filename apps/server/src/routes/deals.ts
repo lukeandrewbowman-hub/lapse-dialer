@@ -1,14 +1,10 @@
-import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import {
-  addDays, basePaySchema, commission, dealRange, dealResultSchema, dueWeek, payWeekQuery, productSchema, saleSchema, STATEMENT_CARRIER, statementOf, statementRange,
-  type Deal, type DealPage, type PayWeek, type Product, type StatementLine, type User,
-} from '@npd/shared';
+import { addDays, commission, dealRange, dealResultSchema, dueWeek, payWeekQuery, saleSchema, type Deal, type DealPage, type PayWeek, type Product, type User } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, basePay, campaigns, clients, deals, outcomeLog, outcomes, products, users } from '../db/schema';
+import { auditLog, clients, deals, outcomeLog, outcomes, products, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
-import { paymentsOf, policiesAtRisk } from '../services/savings';
 
 const params = z.object({ id: z.uuid() });
 
@@ -65,29 +61,6 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     return productList();
   });
 
-  app.post('/api/products', async (req, reply) => {
-    const user = await requireUser(req, 'admin');
-    const { name } = productSchema.required({ name: true }).parse(req.body);
-    const [row] = await db.insert(products).values({ name, sortOrder: await db.$count(products) }).onConflictDoNothing().returning();
-    if (!row) throw new HttpError(409, 'There is already a product with that name.');
-    await audit(user.id, 'product.create', { name });
-    reply.status(201);
-    return { id: row.id };
-  });
-
-  app.patch('/api/products/:id', async (req) => {
-    const user = await requireUser(req, 'admin');
-    const { id } = params.parse(req.params);
-    const change = productSchema.parse(req.body);
-    const old = await productOf(id);
-    if (change.name && (await db.select().from(products).where(eq(products.name, change.name))).some((p) => p.id !== id)) {
-      throw new HttpError(409, 'There is already a product with that name.');
-    }
-    if (Object.keys(change).length) await db.update(products).set(change).where(eq(products.id, id));
-    await audit(user.id, 'product.update', { name: old.name, ...(change.name && { to: change.name }) });
-    return { ok: true };
-  });
-
   app.get('/api/deals', async (req): Promise<DealPage> => {
     const user = await requireUser(req);
     const { since, until } = dealRange.parse(req.query);
@@ -134,62 +107,17 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     return { ok: true };
   });
 
-  /** What the carrier's next statements should say: new deals, commission it takes back, and commission that returns. */
-  app.get('/api/statements', async (req): Promise<StatementLine[]> => {
-    await requireUser(req, 'admin');
-    const { since, until, timeZone } = statementRange.parse(req.query);
-    const from = addDays(since, -4);
-    const recent = new Date(Date.parse(since) - 120 * 864e5);
-    const [listed, policies, fixes] = await Promise.all([
-      listDeals(or(sql`coalesce(${deals.postdate}, ${deals.soldOn}) between ${from}::date and ${until}::date`, gte(deals.chargedBackOn, from))),
-      policiesAtRisk(db, gte(campaigns.createdAt, recent)),
-      db.select({ log: outcomeLog }).from(outcomeLog).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
-        .where(and(gte(outcomeLog.at, recent), eq(outcomes.movesTo, 'converted'))).orderBy(asc(outcomeLog.at)),
-    ]);
-    const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
-    const lines: StatementLine[] = [];
-    const add = (line: Omit<StatementLine, 'statement'>) => {
-      const statement = statementOf(line.date);
-      if (statement >= since && statement <= until) lines.push({ statement, ...line });
-    };
-    const charged = new Set<string | null>();
-    for (const d of listed) {
-      if (d.monthly || d.carrier !== STATEMENT_CARRIER) continue;
-      const { client, phone } = d;
-      const waiting = d.underwriting && d.status === 'pending';
-      if (d.status !== 'failed') add({ kind: 'deal', date: d.postdate ?? d.soldOn, client, phone, detail: waiting ? `${d.product}, in underwriting` : d.product, cents: waiting ? null : (d.receivedCents ?? d.businessCents) });
-      if (!d.chargebackCents || !d.chargedBackOn) continue;
-      add({ kind: 'back', date: d.chargedBackOn, client, phone, detail: d.product, cents: -d.chargebackCents });
-      charged.add(phone);
-    }
-    const seen = new Set<string>();
-    for (const p of policies) {
-      if (!p.on || seen.has(p.key) || charged.has(p.phone) || /already paid/i.test(p.outcome ?? '')) continue;
-      seen.add(p.key);
-      const fix = fixes.find(({ log }) => log.clientId === p.clientId && log.at >= p.since && log.paid !== false && log.nextPaid !== false)?.log;
-      // Several payments only bring a policy up to date with the last one.
-      const paidOn = fix && (paymentsOf(fix).at(-1) ?? dayOf(fix.at));
-      if (paidOn && paidOn <= p.on) continue;
-      const line = { client: p.client, phone: p.phone, detail: p.campaign };
-      add({ ...line, kind: 'back', date: p.on, cents: -p.cents });
-      if (paidOn) add({ ...line, kind: 'saved', date: paidOn, cents: p.cents });
-    }
-    return lines.sort((a, b) => a.statement.localeCompare(b.statement) || a.kind.localeCompare(b.kind) || a.client.localeCompare(b.client));
-  });
-
   app.get('/api/pay', async (req): Promise<PayWeek> => {
     await requireUser(req, 'admin');
     const { week } = payWeekQuery.parse(req.query);
-    const [listed, people, pay] = await Promise.all([
+    const [listed, people] = await Promise.all([
       listDeals(or(eq(deals.status, 'pending'), eq(deals.payWeek, week))),
       db.select({ id: users.id, name: users.name, active: users.active }).from(users).orderBy(asc(users.name)),
-      db.selectDistinctOn([basePay.userId]).from(basePay).where(lte(basePay.startsOn, week)).orderBy(basePay.userId, desc(basePay.startsOn)),
     ]);
     const due = listed.filter((d) => d.status !== 'pending' || dueWeek(d) <= week);
-    const base = new Map(pay.map((p) => [p.userId, p.weeklyCents]));
     return {
       deals: due,
-      agents: people.filter((p) => p.active || due.some((d) => d.userId === p.id)).map(({ id, name }) => ({ id, name, baseCents: base.get(id) ?? 0 })),
+      agents: people.filter((p) => p.active || due.some((d) => d.userId === p.id)).map(({ id, name }) => ({ id, name })),
     };
   });
 
@@ -205,17 +133,6 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       businessCents: result === 'paid' ? estimate.businessCents : null,
       agentCents: result === 'paid' ? (estimate.agentCents ?? 0) : null,
     }).where(eq(deals.id, deal.id));
-    return { ok: true };
-  });
-
-  /** From this week on, so past weeks keep what they were. */
-  app.patch('/api/pay/base', async (req) => {
-    const user = await requireUser(req, 'admin');
-    const { userId, week, weeklyCents } = basePaySchema.parse(req.body);
-    const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
-    if (!person) throw new HttpError(404, 'No such user.');
-    await db.insert(basePay).values({ userId, startsOn: week, weeklyCents }).onConflictDoUpdate({ target: [basePay.userId, basePay.startsOn], set: { weeklyCents } });
-    await audit(user.id, 'pay.base', { name: person.name, weeklyCents, week });
     return { ok: true };
   });
 }

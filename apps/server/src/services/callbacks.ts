@@ -43,8 +43,27 @@ export async function editCallback(db: Db, userId: string, entryId: string, { ca
     const owner = entry.callbackBy ?? last?.userId ?? userId;
     const callbackBy = other && other !== owner ? (await callbackFor(tx, userId, other, notes)).callbackBy : owner;
     await keepFree(tx, callbackBy, at, entry.clientId);
-    const copies = entry.outcomeAt && entry.callbackAt ? and(eq(entries.status, 'callback'), eq(entries.outcomeAt, entry.outcomeAt), eq(entries.callbackAt, entry.callbackAt)) : undefined;
-    await tx.update(entries).set({ callbackAt: at, callbackBy, callbackNote: notes || null }).where(or(eq(entries.id, entryId), copies));
+    await tx.update(entries).set({ callbackAt: at, callbackBy, callbackNote: notes || null }).where(everyCopy(entry));
+    return { ok: true };
+  });
+}
+
+/** The same callback in every campaign that lists it. */
+const everyCopy = (e: typeof entries.$inferSelect) =>
+  or(eq(entries.id, e.id), e.outcomeAt && e.callbackAt ? and(eq(entries.status, 'callback'), eq(entries.outcomeAt, e.outcomeAt), eq(entries.callbackAt, e.callbackAt)) : undefined);
+
+/** The client goes back among those to call, or off the list when it only had the callback. */
+export async function deleteCallback(db: Db, userId: string, entryId: string) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ entry: entries, phone: clients.phone }).from(entries).innerJoin(clients, eq(clients.id, entries.clientId))
+      .where(and(eq(entries.id, entryId), eq(entries.status, 'callback'))).for('update', { of: entries });
+    if (!row) throw new HttpError(404, 'That callback is no longer waiting.');
+    const freed = await tx.update(entries).set({ status: 'new', tries: 0, callbackAt: null, callbackBy: null, callbackNote: null, outcomeId: null, outcomeAt: null })
+      .where(everyCopy(row.entry)).returning({ id: entries.id });
+    await tx.delete(entries).where(and(
+      inArray(entries.id, freed.map((e) => e.id)), inArray(entries.campaignId, tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.name, CALLBACK_LIST))),
+    ));
+    await tx.insert(auditLog).values({ userId, action: 'callback.delete', targetType: 'phone', targetId: row.phone, detail: { at: row.entry.callbackAt } });
     return { ok: true };
   });
 }

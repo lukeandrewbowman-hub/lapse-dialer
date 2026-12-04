@@ -50,7 +50,7 @@ function Form({ client, editing, onSaved, close }: { client?: Who; editing?: Cal
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]">
       <form role="dialog" aria-label={editing ? 'Edit callback' : 'Schedule callback'} onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !(e.target instanceof HTMLOptionElement) && close()}
-        className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-pop">
+        className="flex w-[600px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-card p-5 shadow-pop">
         <div className="text-[16px] font-semibold">{editing ? 'Edit callback' : 'Schedule callback'}</div>
         {client ? <div className="text-ink-2">{[client.name, formatPhone(client.phone)].filter(Boolean).join(' · ')}</div> : (
           <div className="grid grid-cols-2 gap-2">
@@ -81,6 +81,23 @@ export function EditCallback({ callback, className = 'btn h-8' }: { callback: Ca
       <button className={className} aria-label={`Edit callback with ${callback.name}`} onClick={() => setOpen(true)}>Edit</button>
       {open && <Form client={callback} editing={callback} close={() => setOpen(false)} />}
     </>
+  );
+}
+
+export function DeleteCallback({ callback: c }: { callback: Callback }) {
+  const toast = useToast();
+  const { refresh } = usePhone();
+  const remove = useMutation({
+    mutationFn: () => api(`/callbacks/${c.entryId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      refresh();
+      toast('Callback deleted');
+    },
+    onError: (e) => toast(e.message),
+  });
+  return (
+    <button className="btn h-8 px-2.5 text-bad" aria-label={`Delete callback with ${c.name}`} title="Delete" disabled={remove.isPending}
+      onClick={() => confirm(`Delete the callback with ${c.name}?`) && remove.mutate()}><Icon name="trash" className="size-4" /></button>
   );
 }
 

@@ -64,6 +64,7 @@ describe('dashboard and callbacks', () => {
 
     const board = await get<Dashboard>(`/api/dashboard?timeZone=${encodeURIComponent(noon)}`, ann);
     expect(board.results).toEqual([{ userId: ann.id, day: board.today, dials: 4, answered: 2, talkSeconds: 133, saved: 1 }]);
+    expect(board.wins).toEqual([{ userId: ann.id, day: board.today, kind: outcomeId('Payment fixed'), cents: 0, postdated: false }]);
     expect(board.agents.find((a) => a.id === ann.id)).toMatchObject({ onCall: { name: 'Pat Paid', direction: 'out' }, callbacks: 1 });
     expect(board.agents.find((a) => a.id === admin.id)).toMatchObject({ onCall: null, lastCallAt: null, callbacks: 0 });
 
@@ -100,8 +101,11 @@ describe('tracking', () => {
     const due = (await found())!;
     expect(due).toMatchObject({ payments: [day(2), day(9)], paid: null, nextDraft: day(-1), userId: ann.id, old: true });
     const check = (body: object) => call('PATCH', `/api/payments/${due.id}`, { cookie: admin.cookie, body });
+    // Next week's statement: still to answer, but not yet.
+    await check({ paid: null, later: day(7) });
+    expect(await found()).toMatchObject({ paid: null, later: day(7) });
     expect((await check({ paid: true })).statusCode).toBe(200);
-    expect(await found()).toMatchObject({ paid: true, nextPaid: null });
+    expect(await found()).toMatchObject({ paid: true, nextPaid: null, later: null });
     await check({ paid: true, draft: true });
     expect(await found()).toBeUndefined();
     await check({ paid: null });
@@ -127,6 +131,30 @@ describe('correcting an outcome', () => {
     expect((await edit(file.calls.find((c) => c.outcome === 'Payment fixed')!.id, 'Renewal')).statusCode).toBe(200);
     expect((await rows()).filter((r) => r.client === 'Pat Paid')).toMatchObject([{ outcomeId: outcomeId('Renewal'), userId: ann.id }]);
     expect((await edit((await rows()).find((r) => r.client === 'Max Market')!.id, 'Renewal')).statusCode).toBe(403);
+  });
+});
+
+describe('taking things back', () => {
+  const remove = (path: string, who = ann) => call('DELETE', path, { cookie: who.cookie });
+  it('deletes a result, and the client can be called again', async () => {
+    const id = await add('Mia Mistake', '5553010050');
+    await talk(ann, id, 'Payment fixed', 60);
+    const rows = async () => (await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`)).rows;
+    const mine = (await rows()).find((r) => r.client === 'Mia Mistake')!;
+    expect((await remove(`/api/results/${(await rows()).find((r) => r.client === 'Max Market')!.id}`)).statusCode).toBe(403);
+    expect((await remove(`/api/results/${mine.id}`)).statusCode).toBe(200);
+    expect((await rows()).some((r) => r.id === mine.id)).toBe(false);
+    expect((await get<QueueEntry[]>(`/api/campaigns/${campaignId}/entries`)).find((e) => e.id === id)).toMatchObject({ status: 'new', outcome: null });
+  });
+  it('deletes a callback, and adds a second result on the same day', async () => {
+    const callbackAt = new Date(Date.now() + 30 * 3_600_000).toISOString();
+    const { entryId } = (await call('POST', '/api/callbacks', { cookie: ann.cookie, body: { name: 'Una Undone', phone: '5553010051', callbackAt } })).json();
+    expect((await remove(`/api/callbacks/${entryId}`)).statusCode).toBe(200);
+    expect((await get<Callback[]>('/api/callbacks')).some((c) => c.name === 'Una Undone')).toBe(false);
+    expect((await remove(`/api/callbacks/${entryId}`)).statusCode).toBe(404);
+    for (const name of ['Payment fixed', 'Marketplace transfer']) await call('POST', '/api/clients/5553010051/outcome', { cookie: ann.cookie, body: { outcomeId: outcomeId(name), extra: true } });
+    const board = await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
+    expect(board.rows.filter((r) => r.phone === '5553010051')).toHaveLength(2);
   });
 });
 

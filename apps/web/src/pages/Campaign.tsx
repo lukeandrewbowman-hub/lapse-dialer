@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { ScheduleCallback } from '../components/ScheduleCallback';
 import { Title } from '../components/Title';
 import { useTitle } from '../layout/AppLayout';
-import { dialerBusy, useDialerState, usePhone, usePhoneState } from '../layout/PhoneProvider';
+import { dialerBusy, useDialerState, useOnScreen, usePhone, usePhoneState } from '../layout/PhoneProvider';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { daysUntil, initials, mmss, timeOrDate } from '../lib/format';
@@ -23,8 +23,8 @@ function group(e: QueueEntry, maxTries: number): Exclude<Filter, 'all'> {
   return 'done';
 }
 
-const PLAIN = 'border-line bg-white text-ink-2';
-const CALLING = 'border-[#9cbbe6] bg-[#eef4fd] text-navy';
+const PLAIN = 'border-line bg-card text-ink-2';
+const CALLING = 'border-transparent bg-soft-blue text-accent';
 type Outcomes = Map<string, Outcome>;
 
 /** A client's label, its color, and the color of their row. */
@@ -103,7 +103,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
   }, [current, selected]);
   const chips: [Filter, string][] = [['all', 'All'], ['todo', 'To call'], ['ans', 'Answered'], ['done', 'Done']];
   return (
-    <aside className="card flex min-h-0 flex-col overflow-hidden bg-white">
+    <aside className="card flex min-h-0 flex-col overflow-hidden">
       <div className="border-b border-line px-4 pt-4 pb-2">
         <Title text="Call queue"><button className="cursor-pointer font-medium text-accent hover:underline" onClick={() => setAdding(!adding)}>+ Add client</button></Title>
         {adding && <AddClient campaignId={campaignId} onDone={() => setAdding(false)} />}
@@ -115,7 +115,7 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
         </div>
         <div className="mt-2.5 flex rounded-[10px] bg-canvas p-[3px]">
           {chips.map(([key, text]) => (
-            <button key={key} onClick={() => setFilter(key)} className={`h-7 flex-auto cursor-pointer rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap ${filter === key ? 'bg-white shadow-sm' : 'text-ink-2'}`}>
+            <button key={key} onClick={() => setFilter(key)} className={`h-7 flex-auto cursor-pointer rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap ${filter === key ? 'bg-card shadow-sm' : 'text-ink-2'}`}>
               {text}<span className="ml-0.5 font-mono text-[10.5px] text-ink-3">{counts[key]}</span>
             </button>
           ))}
@@ -130,14 +130,14 @@ function Queue({ campaignId, maxTries, sort, setSort, selected, onSelect, curren
           return (
             <div key={e.id} role="option" tabIndex={0} aria-selected={e.id === selected} data-current={e.id === current} data-testid="queue-row"
               onClick={() => onSelect(e.id)} onKeyDown={(k) => k.key === 'Enter' && onSelect(e.id)}
-              className={`mb-0.5 cursor-pointer rounded-[10px] px-3 py-2.5 ${row || (e.id === current || e.id === selected ? 'bg-pane' : 'hover:bg-pane')} ${e.id === current ? 'shadow-[0_0_0_1.5px_var(--color-accent)]' : e.id === selected ? 'shadow-[0_0_0_1.5px_#9fb3cc]' : ''} ${muted ? 'opacity-60' : ''}`}>
+              className={`mb-0.5 cursor-pointer rounded-[10px] px-3 py-2.5 ${row || (e.id === current || e.id === selected ? 'bg-pane' : 'hover:bg-pane')} ${e.id === current ? 'shadow-[0_0_0_1.5px_var(--color-accent)]' : e.id === selected ? 'shadow-[0_0_0_1.5px_var(--color-ink-3)]' : ''} ${muted ? 'opacity-60' : ''}`}>
               <div className="flex items-center gap-2">
-                <span className="flex-1 truncate font-medium">{e.name}</span>
+                <span className={`flex-1 truncate font-medium ${e.dnc ? 'text-bad' : ''}`}>{e.name}</span>
                 {text !== 'New' && <span className={`rounded-full border px-2 py-px text-[11px] font-semibold whitespace-nowrap ${tone}`}>{text}</span>}
               </div>
               <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-3">
                 <span className="flex-1 truncate">{e.kinds.map((k) => productLabel(k, names)).join(', ') || formatPhone(e.phone)}
-                  {e.today >= 2 && <span className="text-[#c97a12]"> · {e.today}× today</span>}</span>
+                  {e.today >= 2 && <span className="text-warn"> · {e.today}× today</span>}</span>
                 <Urgency lapseDate={e.lapseDate} paidTo={e.paidTo} />
               </div>
             </div>
@@ -211,6 +211,8 @@ export function CampaignPage() {
     return e ? { name: e.name, phone: e.phone, timezone: e.timezone } : null;
   }, [mine, ctx.target, busy, entries, selected]);
 
+  useOnScreen(focus?.name ?? '', focus?.phone ?? '');
+
   const can = {
     start: mine && phoneReady && !!entries?.length && (state.matches('idle') || state.matches('finished')),
     resume: mine && phoneReady && state.matches('paused'),
@@ -258,15 +260,15 @@ export function CampaignPage() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (campaigns && !campaign) return <p className="text-ink-2">That campaign no longer exists. <Link to="/" className="text-navy underline">Home</Link></p>;
+  if (campaigns && !campaign) return <p className="text-ink-2">That campaign no longer exists. <Link to="/" className="text-accent underline">Home</Link></p>;
 
   const asleep = !!focus?.timezone && !!hours && !withinCallingHours(focus.timezone, new Date(), hours);
   const picked = can.resume && selected && selected !== ctx.target?.entryId;
   const [pill, pillTone] = !mine ? ['Ready', '']
-    : calling ? (phoneLive ? ['Live call', 'text-good shadow-[0_0_0_1px_#5bbd85] bg-[#f1faf4]'] : ['Dialing', 'text-accent shadow-[0_0_0_1px_#9cbbe6] bg-[#eef4fd]'])
+    : calling ? (phoneLive ? ['Live call', 'text-good bg-soft-green'] : ['Dialing', 'text-accent bg-soft-blue'])
     : state.matches('wrapUp') || state.matches('saving') || state.matches('ending') ? ['Wrap-up', '']
     : state.matches('redialing') ? ['No answer', '']
-    : state.matches('paused') ? ['Paused', 'text-bad shadow-[0_0_0_1px_#ec9a9a] bg-[#fdf3f3]']
+    : state.matches('paused') ? ['Paused', 'text-bad bg-soft-red']
     : state.matches('finished') ? ['List complete', '']
     : state.matches('idle') ? ['Ready', ''] : ['Working…', ''];
   const message = !mine
@@ -308,7 +310,7 @@ export function CampaignPage() {
           </div>
           {(started || message) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3">
-              {started && <span className={`rounded-full bg-white px-2.5 py-0.5 text-[12px] font-semibold text-ink-2 shadow-[0_0_0_1px_var(--color-line)] ${pillTone}`} data-testid="dialer-state">{pill}</span>}
+              {started && <span className={`rounded-full bg-card px-2.5 py-0.5 text-[12px] font-semibold text-ink-2 shadow-[0_0_0_1px_var(--color-line)] ${pillTone}`} data-testid="dialer-state">{pill}</span>}
               {calling && phoneLive && <span className="font-mono">{mmss(elapsed)}</span>}
               {busy && ctx.target && <span className="text-ink-2">Try {ctx.target.tryNo} of {ctx.maxTries}</span>}
               <span data-testid="dialer-message">{message}</span>

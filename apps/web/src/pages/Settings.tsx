@@ -59,17 +59,17 @@ function OutcomesTab() {
     const form = event.currentTarget;
     save.mutate({ path: '/outcomes', method: 'POST', body: Object.fromEntries(new FormData(form)) }, { onSuccess: () => form.reset() });
   }
-  const arrow = 'grid size-8 cursor-pointer place-items-center rounded-lg text-navy hover:bg-tint disabled:cursor-default disabled:opacity-25';
+  const arrow = 'grid size-8 cursor-pointer place-items-center rounded-lg text-accent hover:bg-tint disabled:cursor-default disabled:opacity-25';
   const select = (props: object) => <select className="field" {...props}>{kinds.map(([key, k]) => <option key={key} value={key}>{k.label}</option>)}</select>;
   return (
     <>
-      <form onSubmit={add} className="card mb-3.5 grid grid-cols-[1.2fr_1fr_auto] gap-3 bg-white p-4">
+      <form onSubmit={add} className="card mb-3.5 grid grid-cols-[1.2fr_1fr_auto] gap-3 p-4">
         <input className="field" name="name" placeholder="New outcome" aria-label="New outcome" maxLength={40} required />
         {select({ name: 'kind', 'aria-label': 'What it means' })}
         <button className="btn-primary">Add</button>
       </form>
-      <div className="card overflow-hidden bg-white">
-        <div className={`${columns} table-head`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span title="Counted on the Tracking page">Track</span><span /></div>
+      <div className="card overflow-hidden">
+        <div className={`${columns} table-head`}><span>Order</span><span>Name</span><span>What it means</span><span>Color</span><span title="Has its own page in the menu">Track</span><span /></div>
         {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
         {list.data?.map((o, i) => (
           <div key={o.id} data-testid="outcome-row" className={`${columns} h-12 border-b border-line last:border-0 ${o.active ? '' : 'opacity-60'}`}>
@@ -132,7 +132,7 @@ function RulesTab() {
     </select>
   );
   return (
-    <form onSubmit={submit} className="card bg-white p-5">
+    <form onSubmit={submit} className="card p-5">
       <div className="grid grid-cols-2 gap-x-6 gap-y-5">
         <div className="col-span-2 rounded-[10px] bg-canvas p-4">
           <b className="font-semibold">Calling hours</b>
@@ -182,6 +182,8 @@ function describe({ action, target, detail }: AuditRow): string {
     case 'product.update': return d.to ? `Renamed product ${d.name} to ${d.to}` : `Changed the commission for ${d.name}`;
     case 'deal.delete': return `Deleted ${d.client}'s deal (${formatCents(Number(d.premiumCents))} a month)`;
     case 'pay.base': return `Base pay for ${d.name}: ${formatCents(Number(d.weeklyCents))} a week from ${d.week}`;
+    case 'callback.delete': return `Deleted the callback with ${phone(target)}`;
+    case 'result.delete': return `Deleted ${d.name} for ${phone(target)}`;
     case 'dnc.add': return d.count ? `Added ${d.count} numbers to the Do Not Call list` : `Added ${phone(target)} to the Do Not Call list`;
     case 'dnc.remove': return `Took ${phone(target)} off the Do Not Call list`;
     case 'setting.update': return `${RULE_NAMES[target ?? ''] ?? target}: ${shown(d.from)} to ${shown(d.to)}`;
@@ -211,7 +213,7 @@ function LogTab() {
     staleTime: 0,
   });
   return (
-    <div className="card overflow-hidden bg-white">
+    <div className="card overflow-hidden">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <select className="field max-w-[220px]" aria-label="Changes by" value={userId} onChange={(e) => { setUserId(e.target.value); setSkip(0); }}>
           <option value="">Everyone</option>

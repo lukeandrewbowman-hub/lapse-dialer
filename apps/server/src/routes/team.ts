@@ -1,12 +1,16 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDncSchema, callbackEditSchema, callbackSchema, dashboardQuery, normalizePhone, outcomeSchema, paymentSchema, trackerQuery, type Callback, type Dashboard, type DncPage, type Tracker } from '@npd/shared';
+import {
+  addDncSchema, callbackEditSchema, callbackSchema, commission, dashboardQuery, normalizePhone, outcomeSchema, paymentSchema, salesOf, trackerQuery,
+  type Callback, type Dashboard, type DncPage, type Tracker,
+} from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, calls, campaignEntries as entries, campaigns, clients, doNotCall, outcomeLog, outcomes, users } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clients, deals, doNotCall, outcomeLog, outcomes, products, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
-import { editCallback, scheduleCallback } from '../services/callbacks';
-import { editOutcome } from '../services/calls';
+import { deleteCallback, editCallback, scheduleCallback } from '../services/callbacks';
+import { deleteOutcome, editOutcome } from '../services/calls';
 import { fullName } from '../services/queue';
 import { paymentsOf, savingsOf } from '../services/savings';
 import { loadSettings } from '../services/settings';
@@ -23,29 +27,46 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     const { timeZone } = dashboardQuery.parse(req.query);
     const rules = await loadSettings(db);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const [people, results, latest, due] = await Promise.all([
+    const start = sql`(${today}::date - ${DAYS - 1}::int)`;
+    const localDay = (at: PgColumn) => sql<string>`to_char(${at} at time zone ${timeZone}, 'YYYY-MM-DD')`;
+    const [people, results, latest, due, kinds, sold, wins] = await Promise.all([
       db.select({ id: users.id, name: users.name }).from(users).where(eq(users.active, true)).orderBy(asc(users.name)),
       db.select({
         userId: users.id,
-        day: sql<string>`to_char(${calls.startedAt} at time zone ${timeZone}, 'YYYY-MM-DD')`,
+        day: localDay(calls.startedAt),
         dials: sql<number>`count(*)::int`,
         answered: sql<number>`(count(*) filter (where ${calls.talkSeconds} >= ${rules.answeredTalkSeconds} or ${outcomes.countsAsAnswered}))::int`,
         talkSeconds: sql<number>`coalesce(sum(${calls.talkSeconds}), 0)::int`,
         saved: sql<number>`(count(*) filter (where ${outcomes.movesTo} = 'converted'))::int`,
       })
         .from(calls).innerJoin(users, eq(users.id, calls.userId)).leftJoin(outcomes, eq(outcomes.id, calls.outcomeId))
-        .where(and(eq(calls.direction, 'out'), gte(calls.startedAt, sql`(${today}::date - ${DAYS - 1}::int)::timestamp at time zone ${timeZone}`)))
+        .where(and(eq(calls.direction, 'out'), gte(calls.startedAt, sql`${start}::timestamp at time zone ${timeZone}`)))
         .groupBy(users.id, sql`2`),
       db.selectDistinctOn([calls.userId], { call: calls, firstName: clients.firstName, lastName: clients.lastName })
         .from(calls).leftJoin(clients, eq(clients.id, calls.clientId))
         .where(gt(calls.startedAt, new Date(Date.now() - DAYS * 864e5)))
         .orderBy(calls.userId, desc(calls.startedAt)),
       callbacks(),
+      db.select({ id: outcomes.id, name: outcomes.name }).from(outcomes).where(eq(outcomes.tracked, true)).orderBy(asc(outcomes.sortOrder)),
+      db.select({ d: deals, p: products }).from(deals).innerJoin(products, eq(products.id, deals.productId)).where(and(gte(deals.soldOn, start), ne(deals.status, 'failed'))),
+      db.select({ log: outcomeLog, day: localDay(outcomeLog.at), movesTo: outcomes.movesTo }).from(outcomeLog).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
+        .where(and(eq(outcomes.tracked, true), gte(outcomeLog.at, sql`${start}::timestamp at time zone ${timeZone}`))),
     ]);
+    const savings = await savingsOf(db, wins.map((w) => w.log));
+    const written = sold.map(({ d, p }) => ({ ...d, cents: d.businessCents ?? commission(p, d.premiumCents, d.state).businessCents ?? 0 }));
     const last = new Map(latest.map((r) => [r.call.userId, r]));
     return {
       today,
       results,
+      kinds,
+      wins: [
+        ...salesOf(written).map((sale) => ({
+          userId: sale[0]!.userId, day: sale[0]!.soldOn, kind: 'deal', cents: sale.reduce((n, d) => n + d.cents, 0), postdated: sale.some((d) => d.postdate && d.postdate > d.soldOn),
+        })),
+        ...wins.filter(({ log }) => log.paid !== false && log.nextPaid !== false).map(({ log, day, movesTo }) => ({
+          userId: log.userId, day, kind: log.outcomeId, cents: (movesTo === 'converted' && savings(log).savedCents) || 0, postdated: (paymentsOf(log)[0] ?? '') > day,
+        })),
+      ],
       agents: people.map((p) => {
         const r = last.get(p.id);
         const live = r && !r.call.endedAt && Date.now() - r.call.startedAt.getTime() < LONGEST_CALL;
@@ -83,7 +104,7 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       agents: people.filter((p) => p.active || rows.some((r) => r.log.userId === p.id)).map(({ id, name }) => ({ id, name })),
       rows: rows.map((r) => ({
         id: r.log.id, at: r.log.at.toISOString(), userId: r.log.userId, outcomeId: r.log.outcomeId, client: fullName(r), phone: r.phone, campaign: r.campaign,
-        payments: paymentsOf(r.log), paid: r.log.paid, nextDraft: r.log.nextDraft, nextPaid: r.log.nextPaid, old: r.old,
+        payments: paymentsOf(r.log), paid: r.log.paid, nextDraft: r.log.nextDraft, nextPaid: r.log.nextPaid, later: r.log.laterOn, policies: r.log.policies, old: r.old,
         ...(r.movesTo === 'converted' ? savings(r.log) : { savedCents: null, takenBackOn: null }),
       })),
     };
@@ -92,8 +113,9 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   app.patch('/api/payments/:id', async (req) => {
     await requireUser(req);
     const { id } = params.parse(req.params);
-    const { paid, draft } = paymentSchema.parse(req.body);
-    const set = draft ? { nextPaid: paid } : { paid, paidAt: paid === null ? null : new Date() };
+    const { paid, draft, later } = paymentSchema.parse(req.body);
+    const answer = draft ? { nextPaid: paid } : { paid, paidAt: paid === null ? null : new Date() };
+    const set = later ? { laterOn: later } : { ...answer, laterOn: null };
     const [row] = await db.update(outcomeLog).set(set).where(eq(outcomeLog.id, id)).returning({ id: outcomeLog.id });
     if (!row) throw new HttpError(404, 'That payment is no longer listed.');
     return { ok: true };
@@ -144,7 +166,16 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     return editCallback(db, user.id, params.parse(req.params).id, callbackEditSchema.parse(req.body));
   });
 
-  /** Corrects an outcome already saved, on the Tracking page or on a call. */
+  app.delete('/api/callbacks/:id', async (req) => {
+    const user = await requireUser(req);
+    return deleteCallback(db, user.id, params.parse(req.params).id);
+  });
+
+  app.delete('/api/results/:id', async (req) => {
+    const user = await requireUser(req);
+    return deleteOutcome(db, user, params.parse(req.params).id);
+  });
+  /** Corrects an outcome already saved, on its own page or on a call. */
   app.patch('/api/results/:id', async (req) => {
     const user = await requireUser(req);
     return editOutcome(db, user, params.parse(req.params).id, outcomeSchema.parse(req.body));

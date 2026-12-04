@@ -40,7 +40,7 @@ export function UsersTab() {
 
   return (
     <div>
-      <form onSubmit={submit} className="card mb-4 grid grid-cols-[1fr_1.3fr_140px_auto] gap-3 bg-white p-4">
+      <form onSubmit={submit} className="card mb-4 grid grid-cols-[1fr_1.3fr_140px_auto] gap-3 p-4">
         <input className="field" name="name" placeholder="Full name" aria-label="Full name" required />
         <input className="field" name="email" type="email" placeholder="Email" aria-label="Email" required />
         <select className="field capitalize" name="role" aria-label="Role" defaultValue="agent">
@@ -50,14 +50,14 @@ export function UsersTab() {
       </form>
       {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
       {link && (
-        <div className="card mb-4 flex items-center gap-3 bg-white p-4">
+        <div className="card mb-4 flex items-center gap-3 p-4">
           <span className="whitespace-nowrap">Send {link.name} this one-time link:</span>
           <input className="field font-mono text-xs" aria-label="Password link" readOnly value={link.url} onFocus={(e) => e.target.select()} />
           <button className="btn" onClick={() => navigator.clipboard.writeText(link.url)}>Copy</button>
           <button className="btn" onClick={() => setLink(null)}>Done</button>
         </div>
       )}
-      <div className="card overflow-hidden bg-white">
+      <div className="card overflow-hidden">
         <div className={`${columns} table-head`}>
           <span>Name</span><span>Email</span><span>Role</span><span>CTM user ID</span><span>Status</span><span />
         </div>

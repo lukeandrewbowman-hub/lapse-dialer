@@ -55,7 +55,7 @@ export function CallbackCalendar() {
             {agenda.map((c) => (
               <Link key={c.entryId} to="/campaigns/$id" params={{ id: c.campaignId }} search={{ client: c.entryId }} data-testid="agenda-row"
                 className="grid grid-cols-[76px_minmax(0,1fr)_auto] items-center gap-2 border-b border-line py-2.5 last:border-0 hover:text-accent">
-                <b className={`font-semibold ${new Date(c.at) <= now ? 'text-[#b36a08]' : ''}`}>{new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b>
+                <b className={`font-semibold ${new Date(c.at) <= now ? 'text-bad' : new Date(c.at).getTime() - now.getTime() < 3_600_000 ? 'text-warn' : ''}`}>{new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b>
                 <span className="truncate font-medium" title={c.notes ?? undefined}>{c.name}</span>
                 <span className="text-ink-2">{formatPhone(c.phone)}</span>
               </Link>

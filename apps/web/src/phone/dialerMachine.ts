@@ -3,7 +3,7 @@
  * Server calls are actors supplied by the page (and by tests), so this file has no network code.
  */
 import { assign, fromPromise, setup } from 'xstate';
-import type { EndCallResult, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
+import type { ChosenPolicy, EndCallResult, NextResult, OutcomeResult, StartCallResult, Target } from '@npd/shared';
 
 export interface Pick {
   startEntryId?: string;
@@ -17,6 +17,8 @@ export interface SavedOutcome {
   callbackFor?: string;
   payments?: string[];
   nextDraft?: string;
+  policies?: ChosenPolicy[];
+  state?: string;
 }
 
 export interface DialerContext {

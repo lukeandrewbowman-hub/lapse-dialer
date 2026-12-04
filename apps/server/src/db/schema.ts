@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, date, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import { ENTRY_STATUSES, ROLES, type DealStatus, type OutcomeColor } from '@npd/shared';
+import { ENTRY_STATUSES, ROLES, type DealStatus, type OutcomeColor, type PaidPolicy } from '@npd/shared';
 
 const id = () => uuid().primaryKey().defaultRandom();
 const at = () => timestamp({ withTimezone: true });
@@ -204,6 +204,10 @@ export const outcomeLog = pgTable('outcome_log', {
   /** The regular draft after the back payment, and whether it went through. */
   nextDraft: date(),
   nextPaid: boolean(),
+  /** What the payments were for, with the commission saved. */
+  policies: jsonb().$type<PaidPolicy[]>().notNull().default([]),
+  /** Don't ask whether it went through until this day. */
+  laterOn: date(),
 }, (t) => [index().on(t.at)]);
 
 /** What agents sell, and what it pays. */
@@ -249,7 +253,7 @@ export const deals = pgTable('deals', {
   createdAt: createdAt(),
 }, (t) => [index().on(t.soldOn), index().on(t.payWeek)]);
 
-/** An agent's weekly base pay, from a Monday until the next row. */
+/** No longer used: base pay isn't kept here. */
 export const basePay = pgTable('base_pay', {
   id: id(),
   userId: ownedByUser(),

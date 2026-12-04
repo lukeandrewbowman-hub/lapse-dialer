@@ -7,12 +7,12 @@ export interface OutcomeDefault {
   countsAsAnswered: boolean;
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
-  /** The agent says when the payments are, and someone answers on the Tracking page whether they went through. */
+  /** The agent says when the payments are, and someone answers on the outcome's page whether they went through. */
   needsPaymentDate: boolean;
   /** Saved by itself when the agent doesn't answer the question. Exactly one outcome has this. */
   autoSave: boolean;
   color: OutcomeColor | null;
-  /** Counted for each agent on the Tracking page. */
+  /** Has its own page in the menu, with everyone's results. */
   tracked: boolean;
 }
 

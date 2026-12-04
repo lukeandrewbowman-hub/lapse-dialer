@@ -2,7 +2,8 @@
  * The only file that touches CTM's <ctm-phone-embed>. It turns CTM's events into typed ones and checks
  * that each method exists before calling it, because only some of them are in CTM's public docs.
  */
-import { normalizePhone } from '@npd/shared';
+import { changeHold, normalizePhone, type CallAction } from '@npd/shared';
+import { api } from '../lib/api';
 
 const CTM_API = 'https://app.calltrackingmetrics.com/api/v1';
 export const CTM_SCRIPT = 'https://app.calltrackingmetrics.com/ctm-phone-embed-1.0.js';
@@ -102,6 +103,7 @@ export class CtmPhone {
       const handler = (e: Event) => {
         const detail = (e as CustomEvent).detail;
         if (name === 'ctm:end-activity' || name === 'ctm:failed') this.activityId = '';
+        else if (name === 'ctm:incomingCall') this.activityId ||= ringIdOf(detail) ?? '';
         else if (name === 'ctm:start' || name === 'ctm:live-activity') this.activityId = String(detail?.activity?.id ?? detail?.call?.id ?? this.activityId);
         if (import.meta.env.DEV) console.debug('[ctm]', name, detail); // field names vary; logged while testing
         const event = toEvent(detail);
@@ -148,42 +150,28 @@ export class CtmPhone {
   hangup = () => this.run('hangup');
   mute = () => this.run('mute');
   hold = () => this.run('hold');
-  /**
-   * Takes everyone off hold. CTM's `hold()` only ever puts people on hold, so this makes the same requests as the
-   * "Take off Hold" buttons in CTM's own panel, as the signed-in agent. False when someone may still be on hold.
-   */
-  async resume(): Promise<boolean> {
+  /** Asks CTM as the signed-in agent. If CTM turns that down, our server asks with the team's own keys. */
+  private async change(action: CallAction): Promise<boolean> {
     this.problem = '';
-    try {
-      const people = await this.participants();
-      const others = people.filter((p) => !p.moderator);
-      const held = others.filter((p) => p.held);
-      // CTM can be slow to mark someone as held; "off" is harmless for anyone who isn't.
-      const results = await Promise.all((held.length ? held : others).map((p) => this.request<{ success?: boolean }>(`/${this.activityId}/holdwait/${p.sid}`, { hold: 'off' })));
-      if (people.length > 0 && results.every((r) => r.success !== false)) return true;
-      this.problem = people.length ? 'CTM refused' : 'CTM listed nobody on the call';
-      return false;
-    } catch (error) {
-      console.error('[ctm] resume', error);
-      this.problem = (error as Error).message;
-      return false;
-    }
+    if (!this.activityId) this.problem = 'CTM has not said which call this is';
+    else
+      try {
+        await changeHold((path, body) => this.request(path, body), this.activityId, action);
+      } catch (error) {
+        console.error('[ctm]', action, error);
+        await api(`/ctm/calls/${this.activityId}/${action}`, { method: 'POST', body: {} }).catch((e: Error) => (this.problem = `${(error as Error).message}; ${e.message}`));
+      }
+    return !this.problem;
   }
-  /** Parks the call, as CTM's own Park button does: the caller waits on hold, any teammate can pick up, and this agent is free. */
-  async park(): Promise<boolean> {
-    this.problem = '';
-    try {
-      const me = (await this.participants()).find((p) => p.moderator);
-      if (me && (await this.request<{ success?: boolean }>(`/${this.activityId}/hold/${me.sid}`, {})).success === true) return true;
-      this.problem = me ? 'CTM refused' : 'CTM did not list your line';
-      return false;
-    } catch (error) {
-      console.error('[ctm] park', error);
-      this.problem = (error as Error).message;
-      return false;
-    }
-  }
-  /** Calls waiting to be picked up with `answer(id)`. CTM's status for a parked call is "hold". */
+  resume = () => this.change('resume');
+  park = () => this.change('park');
+  /** CTM's phone only takes keypad presses typed on the keyboard while it has the focus. */
+  typeKeys(): boolean {
+    const frame = this.el.querySelector('iframe');
+    frame?.focus({ preventScroll: true });
+    frame?.contentWindow?.focus();
+    return !!frame && document.activeElement === frame;
+  }  /** Calls waiting to be picked up with `answer(id)`. CTM's status for a parked call is "hold". */
   async parked(): Promise<ParkedCall[]> {
     const { calls = [] } = await this.request<{ calls?: { id: number; name?: string; caller_number?: string }[] }>('?call_status=hold&per_page=50&exclude_facets=1');
     return calls.map((c) => ({ id: String(c.id), name: c.name ?? '', number: normalizePhone(c.caller_number ?? '') ?? '' }));
@@ -192,25 +180,24 @@ export class CtmPhone {
   async dialedNumber(callId: string): Promise<string> {
     return normalizePhone((await this.request<{ tracking_number?: string }>(`/${callId}.json`)).tracking_number) ?? '';
   }
-  private async participants() {
-    if (!this.activityId) throw new Error('CTM has not said which call this is');
-    return (await this.request<{ participants?: { sid: string; held?: boolean; moderator?: boolean }[] }>(`/${this.activityId}/participants.json?v2=1`)).participants ?? [];
-  }
-  /** CTM's calls API as the signed-in agent. Like CTM's own phone, it signs with the token and the session id together. */
+  /** CTM's calls API as the signed-in agent. */
   private async request<T>(path: string, body?: object): Promise<T> {
     const { user, accessToken } = this.el as { user?: { account?: string | number }; accessToken?: { token?: string; sessionId?: string } };
     if (!user?.account || !accessToken?.token) throw new Error("CTM's phone is not signed in");
-    const Authentication = `ID ${[accessToken.token, accessToken.sessionId].filter(Boolean).join(' ')}`;
-    const response = await fetch(`${CTM_API}/accounts/${user.account}/calls${path}`, {
-      method: body ? 'POST' : 'GET',
-      headers: { Authentication, Accept: 'application/json', 'X-CTM-Client': 'web', ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) throw new Error(`CTM answered ${response.status}`);
+    // CTM's own phone signs with the token and the session id together, or with the token alone.
+    let response: Response | undefined;
+    for (const key of new Set([[accessToken.token, accessToken.sessionId].filter(Boolean).join(' '), accessToken.token])) {
+      response = await fetch(`${CTM_API}/accounts/${user.account}/calls${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authentication: `ID ${key}`, Accept: 'application/json', 'X-CTM-Client': 'web', ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.status !== 400 && response.status !== 401) break;
+    }
+    if (!response?.ok) throw new Error(`CTM answered ${response?.status}`);
     return response.json() as Promise<T>;
-  }
-  answer = (ringId: string | null) => !!ringId && this.run('answer', ringId);
+  }  answer = (ringId: string | null) => !!ringId && this.run('answer', ringId);
   transfer = (number: string) => this.run('transfer', { ...to('receiving_number'), dial: `+1${number}` });
   /** Unconfirmed on the live account. */
   transferToAgent = (id: string) => this.run('transfer', { ...to('agent'), dial: ctmId(id) });

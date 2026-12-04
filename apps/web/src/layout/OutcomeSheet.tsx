@@ -1,10 +1,12 @@
 /** Asks for an outcome after a dialer call, or sets one from the list without a call. With no answer it saves itself after 30 seconds unless touched. */
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { formatPhone, type CallState, type OutcomeResult } from '@npd/shared';
+import { formatPhone, type CallState, type ChosenPolicy, type OutcomeResult } from '@npd/shared';
 import { CallbackTime, useCallbackTime } from '../components/CallbackTime';
+import { PaidPolicies, usePaidPolicies } from '../components/PaidPolicies';
 import { askForAlerts } from '../lib/alerts';
 import { api } from '../lib/api';
+import { celebrate } from '../lib/celebrate';
 import { dayOf, mmss } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
 import { outcomesQuery, rulesQuery } from '../lib/queries';
@@ -36,6 +38,9 @@ export function OutcomeSheet() {
   /** The day of each payment. The first is today's unless it's postdated. */
   const [payments, setPayments] = useState<string[]>([]);
   const [nextDraft, setNextDraft] = useState('');
+  /** Null until someone changes what we assume. */
+  const [policies, setPolicies] = useState<ChosenPolicy[] | null>(null);
+  const [state, setState] = useState('');
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
@@ -45,10 +50,12 @@ export function OutcomeSheet() {
   // A fresh sheet for each call.
   useEffect(() => {
     if (!open || !callId) return;
-    setPick(listed?.edit?.outcomeId ?? (answered || listed ? '' : (noAnswer?.id ?? '')));
+    setPick(listed?.edit?.outcomeId ?? listed?.pick ?? (answered || listed ? '' : (noAnswer?.id ?? '')));
     setNotes('');
     setPayments(listed?.edit?.payments.length ? listed.edit.payments : [dayOf(new Date())]);
     setNextDraft(listed?.edit?.nextDraft ?? '');
+    setPolicies(listed?.edit?.payments.length || listed?.edit?.policies.length ? listed.edit.policies : null);
+    setState('');
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
     time.setAgent('');
@@ -74,12 +81,15 @@ export function OutcomeSheet() {
   }, [afterCall, callId, touched, markedAnswered, noAnswer?.id]);
 
   const chosen = outcomes.find((o) => o.id === pick);
+  const saves = chosen?.movesTo === 'converted' && chosen.needsPaymentDate;
+  const about = usePaidPolicies(target?.phone ?? '', open);
+  const paidFor = policies ?? about.usual;
   const today = dayOf(new Date());
   const setPayment = (i: number, date: string) => setPayments(payments.map((d, n) => (n === i ? date : d)));
   const counting = afterCall && !saving && !touched && !!noAnswer && pick === noAnswer.id;
 
   const cancel = () => (listed ? setOutcomeFor(null) : dialer.send({ type: 'CANCEL_OUTCOME' }));
-  async function saveListed({ entryId, name, phone, edit, onSaved }: Listed, body: object) {
+  async function saveListed({ entryId, name, phone, edit, pick: added, onSaved }: Listed, body: object) {
     setListSaving(true);
     try {
       if (edit) {
@@ -89,13 +99,14 @@ export function OutcomeSheet() {
         toast('Outcome changed');
         return setListSaving(false);
       }
-      const { action } = await api<OutcomeResult>(entryId ? `/entries/${entryId}/outcome` : `/clients/${phone}/outcome`, { method: 'POST', body: { ...body, name } });
+      const { action } = await api<OutcomeResult>(entryId ? `/entries/${entryId}/outcome` : `/clients/${phone}/outcome`, { method: 'POST', body: { ...body, name: name || about.name, ...(added && { extra: true }) } });
       const id = entryId ?? (dialed.target?.phone === phone ? dialed.target.entryId : '');
       dialer.send({ type: 'OUTCOME_SET', entryId: id, action });
       onSaved?.(action);
       setOutcomeFor(null);
       refresh();
-      toast('Outcome saved');
+      if (chosen?.needsPaymentDate) celebrate();
+      toast(chosen?.needsPaymentDate ? `${chosen.name}! Great work` : 'Outcome saved');
     } catch (e) {
       toast((e as Error).message);
     }
@@ -111,9 +122,13 @@ export function OutcomeSheet() {
       callbackAt = time.at.toISOString();
     }
     if (chosen.needsPaymentDate && payments.includes('')) return toast('Pick the date of each payment');
-    const outcome = { outcomeId: chosen.id, notes, callbackAt, ...(callbackAt && { callbackFor: time.agent }), ...(chosen.needsPaymentDate && { payments, nextDraft: nextDraft || undefined }) };
+    if (saves && paidFor.some((p) => !p.premiumCents)) return toast('Enter what each policy costs a month');
+    const outcome = { outcomeId: chosen.id, notes, callbackAt, ...(callbackAt && { callbackFor: time.agent }), ...(chosen.needsPaymentDate && { payments, nextDraft: nextDraft || undefined }), ...(saves && { policies: paidFor, state: state || about.state || undefined }) };
     if (listed) void saveListed(listed, outcome);
-    else dialer.send({ type: 'SAVE', outcome });
+    else {
+      dialer.send({ type: 'SAVE', outcome });
+      if (chosen.needsPaymentDate) celebrate();
+    }
   }
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -141,7 +156,7 @@ export function OutcomeSheet() {
   };
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-navy-2/45 backdrop-blur-[3px]" onPointerDown={touch}>
-      <div role="dialog" aria-label={title} className="w-[600px] max-w-[95vw] rounded-2xl bg-white shadow-pop"
+      <div role="dialog" aria-label={title} className="flex max-h-[95vh] w-[640px] max-w-[95vw] flex-col rounded-2xl bg-card shadow-pop"
         onKeyDown={(e) => {
           if (e.target instanceof HTMLOptionElement) return; // choosing from a menu
           if (e.key === 'Escape') return cancel();
@@ -154,20 +169,21 @@ export function OutcomeSheet() {
         }}>
         <div className="border-b border-line px-5 py-4">
           <div className="text-[16px] font-semibold">{title}</div>
-          <div className="mt-0.5 font-mono text-ink-2">{[target.name, formatPhone(target.phone), !listed && mmss(talk)].filter(Boolean).join(' · ')}</div>
+          <div className="mt-0.5 font-mono text-ink-2">{[target.name || about.name, formatPhone(target.phone), about.state, !listed && mmss(talk)].filter(Boolean).join(' · ')}</div>
         </div>
-        <div className="flex flex-col gap-3 px-5 py-4">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 py-4">
           <div className="grid grid-cols-3 gap-2">
             {outcomes.map((o, i) => (
               <button key={o.id} aria-pressed={o.id === pick} onClick={() => setOutcome(o.id)}
                 className={`flex h-10 cursor-pointer items-center justify-between rounded-[9px] px-3 text-left font-medium ${o.id === pick
-                  ? `shadow-[inset_0_0_0_2px_rgb(22_32_51/0.35)] ${o.color ? TONES[o.color].strong : 'bg-[#dbe8f8]'}`
+                  ? `shadow-[inset_0_0_0_2px_rgb(22_32_51/0.35)] ${o.color ? TONES[o.color].strong : 'bg-soft-blue'}`
                   : `shadow-[inset_0_0_0_1px_var(--color-line)] ${o.color ? TONES[o.color].soft : 'hover:bg-canvas'}`}`}>
                 {o.name}{i < 9 && <kbd className="font-mono text-[11px] opacity-60">{i + 1}</kbd>}
               </button>
             ))}
           </div>
           {chosen?.needsCallbackTime && <CallbackTime time={time} zone={target.timezone} />}
+          {saves && <PaidPolicies known={about.known} value={paidFor} onChange={(list) => { touch(); setPolicies(list); }} state={state || about.state} setState={setState} />}
           {chosen?.needsPaymentDate && (
             <div className="grid grid-cols-2 gap-x-3 gap-y-2 font-medium">
               <div className="flex flex-col gap-2">Payment
@@ -187,7 +203,7 @@ export function OutcomeSheet() {
               <label className="flex flex-col gap-2 self-start">New draft date, if it changes<input type="date" className="field" value={nextDraft} onChange={(e) => { touch(); setNextDraft(e.target.value); }} /></label>
             </div>
           )}
-          <textarea ref={notesRef} className="field h-24 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
+          <textarea ref={notesRef} className="field h-20 shrink-0 resize-none py-2" placeholder="What happened, next steps, payment details…" aria-label="Notes"
             value={notes} onChange={(e) => { touch(); setNotes(e.target.value); }} />
           {notice && !listed && <p className="text-bad">{notice}</p>}
         </div>

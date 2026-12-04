@@ -5,10 +5,11 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await newAdmin(page, baseURL!, 'lead@example.com', 'Lee Lead');
 
   // A campaign with three clients.
-  await page.getByRole('link', { name: 'Manage campaigns' }).click();
+  await page.getByRole('link', { name: 'Campaigns', exact: true }).click();
+  await page.getByRole('button', { name: 'New campaign' }).click();
   await page.getByLabel('Campaign name').fill('Aetna December');
   await page.getByRole('button', { name: 'Create' }).click();
-  await page.getByRole('link', { name: 'Open' }).click();
+  await page.getByRole('link', { name: 'Aetna December', exact: true }).click();
   for (const [name, phone, lapse] of [['Rosa Diaz', '5552010001', '2026-12-20'], ['Ken Ito', '5552010002', '2026-12-08'], ['Ana Lopez', '5552010003', '']]) {
     await page.getByRole('button', { name: '+ Add client' }).click();
     await page.getByLabel('Client name').fill(name!);
@@ -21,20 +22,20 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await expect(page.getByTestId('queue-row').first()).toContainText('Ken Ito'); // most urgent first
   await expect(page.getByTestId('phone-status')).toContainText('online');
 
-  // The sidebar opens a campaign from any page, also the one that was open last.
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Campaign' }).selectOption({ label: 'Aetna December' });
+  await page.getByRole('link', { name: 'Campaigns', exact: true }).click();
+  await page.getByRole('link', { name: 'Aetna December', exact: true }).click();
   await expect(page.getByTestId('queue-row')).toHaveCount(3);
 
   // When CTM puts an agent who is away back online, they are set away again.
-  await page.getByRole('button', { name: 'online', exact: true }).click();
-  await page.getByRole('button', { name: 'Away', exact: true }).click();
-  await emit(page, 'ctm:status', { status: 'away' });
+  await page.getByTestId('phone-status').click();
+  await page.getByRole('menuitem', { name: 'offline' }).click();
+  await emit(page, 'ctm:status', { status: 'offline' });
   await emit(page, 'ctm:status', { status: 'online' });
-  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'Away').length).toBe(2);
-  await expect(page.getByTestId('phone-status')).toContainText('away');
-  await page.getByRole('button', { name: 'away', exact: true }).click();
-  await page.getByRole('button', { name: 'Online', exact: true }).click();
+  await expect.poll(async () => (await ctmCalls(page)).filter((c) => c[0] === 'setStatus' && c[1] === 'offline').length).toBe(2);
+  await expect(page.getByTestId('phone-status')).toContainText('offline');
+  await page.getByTestId('phone-status').click();
+  await page.getByRole('menuitem', { name: 'online' }).click();
   await emit(page, 'ctm:status', { status: 'online' });
   await expect(page.getByTestId('phone-status')).toContainText('online');
 
@@ -86,9 +87,8 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await page.getByRole('button', { name: 'Hold', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('On hold');
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
-  await expect(page.getByText('Still on hold: press Take off Hold here')).toBeInViewport(); // never claims they're back when they aren't
+  await expect(page.getByText(/Resume didn't work/)).toBeVisible(); // never claims they're back when they aren't
   await expect(page.getByTestId('call-state')).toContainText('On hold');
-  await page.getByRole('button', { name: 'Hide CTM phone' }).click();
   works = true;
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByTestId('call-state')).toContainText('Connected');
@@ -144,6 +144,12 @@ test('the dial loop, an inbound call and a call from the dial pad', async ({ pag
   await emit(page, 'ctm:resize'); // a teammate answered
   await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeHidden();
   await emit(page, 'ctm:incomingCall', ring);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await expect(page.getByLabel('Number to call')).toBeVisible();
+  // Lead vendors show by name.
+  await emit(page, 'ctm:incomingCall', { parameters: { From: '+16692793623', Params: 'call_id=4418' } });
+  await expect(page.getByRole('region', { name: 'Phone' })).toContainText('Potential Risk(669) 279-3623Campbell, California, USLead vendor');
+  await page.screenshot({ path: 'test-results/vendor.png' });
   await page.getByRole('button', { name: 'Decline' }).click();
   await expect(page.getByLabel('Number to call')).toBeVisible();
   await emit(page, 'ctm:incomingCall', ring);

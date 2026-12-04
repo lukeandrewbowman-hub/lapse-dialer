@@ -9,7 +9,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
     <div className="grid min-h-screen place-items-center bg-navy-2 p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-center gap-3 text-[18px] font-semibold tracking-[-0.01em] text-white"><Mark className="size-10" />North Point</div>
-        <div className="rounded-2xl bg-white p-7 shadow-pop">
+        <div className="rounded-2xl bg-card p-7 shadow-pop">
           <h1 className="mb-5 text-[20px] font-semibold tracking-[-0.015em]">{title}</h1>
           {children}
         </div>

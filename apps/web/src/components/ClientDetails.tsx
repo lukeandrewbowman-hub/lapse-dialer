@@ -8,7 +8,7 @@ import { dateTime, mmss, shortDate, timeOrDate } from '../lib/format';
 import { callbacksQuery, clientQuery, productNamesQuery, tldQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { Icon, type IconName } from './Icon';
-import { EditCallback } from './ScheduleCallback';
+import { DeleteCallback, EditCallback } from './ScheduleCallback';
 import { Title } from './Title';
 
 /** A labeled detail. It keeps its place when empty, so everything is always in the same spot. */
@@ -123,7 +123,7 @@ function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; lo
         </Event>
       ))}
       {tab === 'Callbacks' && some(callbacks).map((c) => (
-        <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')} side={<EditCallback callback={c} className={more} />}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
+        <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')} side={<span className="flex items-center gap-3"><EditCallback callback={c} className={more} /><DeleteCallback callback={c} /></span>}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
       ))}
     </section>
   );

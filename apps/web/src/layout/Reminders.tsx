@@ -21,7 +21,7 @@ export function Reminders() {
       return { ...c, minutes, key: `${c.entryId} ${c.at} ${minutes > 0 ? 'soon' : 'due'}` };
     })
     .filter((c) => c.minutes <= 10 && c.minutes > -60 && !closed.includes(c.key));
-  const title = (minutes: number) => (minutes > 0 ? `Callback in ${minutes} min` : 'Callback due now');
+  const title = (minutes: number) => (minutes > 0 ? `Callback in ${minutes} min` : (minutes > -5 ? 'Callback due now' : 'Callback past due'));
 
   const announced = useRef(new Set<string>());
   useEffect(() => {
@@ -37,8 +37,8 @@ export function Reminders() {
       {shown.slice(0, 3).map((c) => {
         const close = () => setClosed((keys) => [...keys, c.key]);
         return (
-          <div key={c.key} role="alert" className="rounded-2xl bg-white p-4 shadow-pop">
-            <div className={`flex items-center gap-2 font-semibold ${c.minutes > 0 ? '' : 'text-[#b36a08]'}`}><Icon name="clock" className="size-4" />{title(c.minutes)}</div>
+          <div key={c.key} role="alert" className="rounded-2xl bg-card p-4 shadow-pop">
+            <div className={`flex items-center gap-2 font-semibold ${c.minutes > 0 ? 'text-warn' : 'text-bad'}`}><Icon name="clock" className="size-4" />{title(c.minutes)}</div>
             <div className="mt-1 truncate">{c.name} <span className="text-ink-2">{formatPhone(c.phone)}</span></div>
             {c.notes && <p className="line-clamp-2 text-ink-2">{c.notes}</p>}
             <div className="mt-3 flex gap-2">

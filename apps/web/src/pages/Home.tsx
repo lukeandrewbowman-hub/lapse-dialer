@@ -9,7 +9,7 @@ import { useNow } from '../lib/now';
 import { callbacksQuery, campaignsQuery, foldersQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
-const campaignCard = 'card flex flex-col gap-1 bg-white px-5 py-4 transition hover:-translate-y-0.5 hover:shadow-[0_0_0_1.5px_var(--color-accent),0_14px_30px_-14px_rgb(14_38_76/0.35)]';
+const campaignCard = 'card flex flex-col gap-1 px-5 py-4 transition hover:-translate-y-0.5 hover:shadow-[0_0_0_1.5px_var(--color-accent),0_14px_30px_-14px_rgb(14_38_76/0.35)]';
 
 export function Home() {
   const me = useSuspenseQuery(meQuery).data!;
@@ -25,14 +25,14 @@ export function Home() {
   const place = (folderId: string | null) => folders.findIndex((f) => f.id === folderId) + 1 || folders.length + 1;
   const campaigns = [...(all ?? [])].sort((a, b) => place(a.folderId) - place(b.folderId));
   const tile = (icon: IconName, value: string | number, label: string) => (
-    <div className="card flex items-center gap-4 bg-white px-5 py-4">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-tint text-navy max-[1500px]:hidden"><Icon name={icon} className="size-5" /></span>
+    <div className="card flex items-center gap-4 px-5 py-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-tint text-accent max-[1500px]:hidden"><Icon name={icon} className="size-5" /></span>
       <span className="min-w-0"><b className="block font-mono text-[26px] leading-8 font-semibold tracking-[-0.025em]">{value}</b><span className="text-ink-2">{label}</span></span>
     </div>
   );
   return (
     <div className="h-full overflow-auto pb-2">
-      <Lookup />
+      <Lookup className="mb-3.5" />
       <div className="grid grid-cols-4 gap-3.5">
         {tile('list', (all ?? []).reduce((sum, c) => sum + c.toCall, 0).toLocaleString(), 'Leads to call')}
         {tile('clock', today.filter((c) => c.userId === me.id).length, 'Your callbacks today')}
@@ -41,7 +41,7 @@ export function Home() {
       <div className="mt-3.5"><CallbackCalendar /></div>
       <div className="mt-5 mb-3 flex items-center gap-2">
         <h2 className="flex-1 text-[16px] font-semibold tracking-[-0.01em]">Campaigns</h2>
-        {hasRole(me.role, 'manager') && <><Link to="/import" className="btn h-8">Import a file</Link><Link to="/campaigns/manage" className="btn h-8">Manage</Link></>}
+        <Link to="/campaigns" className="btn h-8">All campaigns</Link>
       </div>
       {all && !all.length && <p className="text-ink-2">No campaigns yet.{hasRole(me.role, 'manager') ? ' Import a carrier file to start.' : ''}</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3.5">

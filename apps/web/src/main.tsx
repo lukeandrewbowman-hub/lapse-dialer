@@ -2,20 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRootRouteWithContext, createRoute, createRouter, redirect, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { hasRole, type Role } from '@npd/shared';
 import { AppLayout } from './layout/AppLayout';
 import { meQuery } from './lib/session';
+import './lib/theme';
 import { CallbacksPage } from './pages/Callbacks';
 import { CampaignPage } from './pages/Campaign';
+import { CampaignsPage } from './pages/Campaigns';
 import { ClientPage } from './pages/Client';
 import { DealsPage } from './pages/Deals';
 import { DoNotCallPage } from './pages/DoNotCall';
 import { Home } from './pages/Home';
-import { ImportPage } from './pages/Import';
-import { ManageCampaigns } from './pages/ManageCampaigns';
+import { ResultsPage } from './pages/Results';
 import { SettingsPage } from './pages/Settings';
 import { TeamPage } from './pages/Team';
-import { TrackingPage } from './pages/Tracking';
 import { Login } from './routes/login';
 import { Reset } from './routes/reset';
 import './styles.css';
@@ -34,22 +33,18 @@ const app = createRoute({
     return { me };
   },
 });
-const needs = (role: Role) => ({ context }: { context: { me: { role: Role } } }) => {
-  if (!hasRole(context.me.role, role)) throw redirect({ to: '/' });
-};
 
 const routeTree = root.addChildren([
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: '/', component: Home }),
-    createRoute({ getParentRoute: () => app, path: '/campaigns/manage', component: ManageCampaigns, beforeLoad: needs('manager') }),
+    createRoute({ getParentRoute: () => app, path: '/campaigns', component: CampaignsPage }),
     createRoute({ getParentRoute: () => app, path: '/campaigns/$id', component: CampaignPage, validateSearch: (s: Record<string, unknown>): { client?: string } => (typeof s.client === 'string' ? { client: s.client } : {}) }),
     createRoute({ getParentRoute: () => app, path: '/clients/$phone', component: ClientPage }),
     createRoute({ getParentRoute: () => app, path: '/dashboard', component: TeamPage }),
-    createRoute({ getParentRoute: () => app, path: '/tracking', component: TrackingPage }),
+    createRoute({ getParentRoute: () => app, path: '/results/$id', component: ResultsPage }),
     createRoute({ getParentRoute: () => app, path: '/deals', component: DealsPage }),
     createRoute({ getParentRoute: () => app, path: '/callbacks', component: CallbacksPage }),
     createRoute({ getParentRoute: () => app, path: '/do-not-call', component: DoNotCallPage }),
-    createRoute({ getParentRoute: () => app, path: '/import', component: ImportPage, beforeLoad: needs('manager') }),
     createRoute({ getParentRoute: () => app, path: '/settings', component: SettingsPage }),
   ]),
   createRoute({ getParentRoute: () => root, path: '/login', component: Login }),

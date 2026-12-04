@@ -24,7 +24,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await page.route('**/api/ctm/directory', (r) => r.fulfill({ json: { numbers: [{ id: '77', number: '+18885550100', name: 'Main' }], agents: [{ id: '12', name: 'Sam Seller', email: 'sam@example.com' }] } }));
   await newAdmin(page, baseURL!, 'imp@example.com', 'Ivy Import');
 
-  await page.getByRole('link', { name: 'Import a file' }).first().click();
+  await page.getByRole('link', { name: 'Campaigns', exact: true }).click();
   await page.route('**/api/import/phones', (r) => {
     expect(r.request().postDataJSON().people).toMatchObject([{ name: 'No Phone', state: 'TX' }]);
     return r.fulfill({ json: { off: false, phones: [null] } });
@@ -59,6 +59,11 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await expect.poll(() => ctmCalls(page)).toContainEqual(['call', '+15553010002']);
   expect(await ctmCalls(page)).toContainEqual(['dialFrom', 77]);
   await emit(page, 'ctm:start');
+  // Aetna and other numbers can join a call; teammates can't.
+  await page.getByRole('button', { name: 'Add call' }).click();
+  await expect(page.getByRole('button', { name: 'Sam Seller' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Add Aetna/ }).click();
+  await expect.poll(() => ctmCalls(page)).toContainEqual(['add', { object: 'receiving_number', what: 'receiving_number', dial: '+18662726630' }]);
   await page.getByRole('button', { name: 'Transfer', exact: true }).click();
   await page.screenshot({ path: 'test-results/transfer.png' });
   await page.getByRole('button', { name: 'Sam Seller' }).click();

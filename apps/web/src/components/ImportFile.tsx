@@ -5,11 +5,10 @@ import {
   byUrgency, cleanRows, guessCarrier, IMPORT_FIELD_KEYS, matchColumns,
   type FindPhonesBody, type FindPhonesResult, type ImportBody, type ImportResult, type ImportRow, type Mapping, type MatchBody, type MatchResult, type Table,
 } from '@npd/shared';
-import { Icon } from '../components/Icon';
-import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { readSpreadsheet } from '../lib/spreadsheet';
+import { Icon } from './Icon';
 
 const today = () => {
   const d = new Date();
@@ -73,8 +72,8 @@ async function importFile(file: File, say: (step: string) => void) {
   return { ...(await api<ImportResult>('/import', { method: 'POST', body })), off, missing };
 }
 
-export function ImportPage() {
-  useTitle('Import a file');
+/** Drop a carrier's file here and its campaign is made. */
+export function ImportFile() {
   const toast = useToast();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -100,7 +99,7 @@ export function ImportPage() {
   if (run.data?.missing.length) {
     const { campaignId, clients, missing, off } = run.data;
     return (
-      <div className="card flex max-h-full flex-col gap-3 bg-white p-5">
+      <div className="card col-span-full flex max-h-80 flex-col gap-3 p-5">
         <div className="flex items-center gap-3">
           <b className="text-[15px]" data-testid="import-summary">{clients.toLocaleString()} imported, {missing.length.toLocaleString()} left out</b>
           <button className="btn ml-auto" onClick={() => run.reset()}>Import another</button>
@@ -120,12 +119,12 @@ export function ImportPage() {
   };
   return (
     <label onDragOver={(e) => e.preventDefault()} onDrop={drop}
-      className="card flex h-full cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-[#c5d3e4] bg-white text-center hover:border-navy">
+      className="card flex cursor-pointer items-center gap-4 border-2 border-dashed border-accent/40 px-5 py-4 hover:border-accent">
       <input type="file" className="sr-only" aria-label="Carrier file" accept=".csv,.xlsx,.xls,.xlsm,.txt" disabled={run.isPending}
         onChange={(e) => { open(e.target.files?.[0]); e.target.value = ''; }} />
-      <span className="mb-2 grid size-16 place-items-center rounded-full bg-canvas"><Icon name="upload" className="size-7" /></span>
-      <b className="text-[17px] font-semibold">{run.isPending ? step : 'Drop a file here, or click to choose'}</b>
-      <span className="text-ink-2">{run.isPending ? 'Keep this page open' : 'Lapse lists and commission statements. The campaign is made for you, and missing phone numbers come from TLD.'}</span>
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-soft-blue text-accent"><Icon name="upload" className="size-6" /></span>
+      <span><b className="block text-[15px] font-semibold">{run.isPending ? step : 'Import a file: drop it here, or click to choose'}</b>
+        <span className="text-ink-2">{run.isPending ? 'Keep this page open' : 'Lapse lists and commission statements. The campaign is made for you.'}</span></span>
     </label>
   );
 }

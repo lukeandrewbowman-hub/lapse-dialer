@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState, type FormEvent } from 'react';
 import { formatPhone, hasRole, normalizePhone, type DncPage } from '@npd/shared';
+import { Icon } from '../components/Icon';
 import { useTitle } from '../layout/AppLayout';
 import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
@@ -43,12 +44,12 @@ export function DoNotCallPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3.5">
-      <form onSubmit={submit} className="card grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-start gap-3 bg-white p-4">
+      <form onSubmit={submit} className="card grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] items-start gap-3 p-4">
         <textarea className="field h-9 resize-none py-2 focus:h-28" name="numbers" placeholder="Phone number, or paste many (one per line)" aria-label="Phone numbers" required />
         <input className="field" name="reason" placeholder="Reason (optional)" aria-label="Reason" maxLength={200} />
-        <button className="btn-primary" disabled={add.isPending}>Add to list</button>
+        <button className="btn-bad" disabled={add.isPending}>Add to list</button>
       </form>
-      <div className="card flex min-h-0 flex-col overflow-hidden bg-white">
+      <div className="card flex min-h-0 flex-col overflow-hidden">
         <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
           <input className="field max-w-[320px]" placeholder="Search name or number" aria-label="Search the list" value={search} onChange={(e) => setSearch(e.target.value)} />
           <span className="text-ink-2">{list.data ? `${list.data.total.toLocaleString()} number${list.data.total === 1 ? '' : 's'} nobody can call` : ''}</span>
@@ -59,8 +60,8 @@ export function DoNotCallPage() {
           {list.error && <p className="p-4 text-bad">{list.error.message}</p>}
           {list.data && !list.data.rows.length && <p className="p-4 text-ink-3">{q ? 'No numbers match.' : 'The list is empty.'}</p>}
           {list.data?.rows.map((r) => (
-            <div key={r.phone} data-testid="dnc-row" className={`${columns} h-11 border-b border-line last:border-0`}>
-              <span className="font-mono">{formatPhone(r.phone)}</span><span className="truncate font-medium">{r.name}</span>
+            <div key={r.phone} data-testid="dnc-row" className={`${columns} h-11 border-b border-line bg-soft-red last:border-0`}>
+              <b className="font-mono font-bold text-bad">{formatPhone(r.phone)}</b><b className="flex min-w-0 items-center gap-2 font-bold text-bad"><Icon name="block" className="size-4" /><span className="truncate">{r.name ?? 'Do not call'}</span></b>
               <span className="truncate text-ink-2" title={r.reason ?? undefined}>{r.reason}</span><span className="truncate text-ink-2">{r.by}</span><span className="text-ink-2">{shortDay(r.at)}</span>
               {admin ? <button className="btn h-8 px-2.5" onClick={() => confirm(`Take ${formatPhone(r.phone)} off the Do Not Call list? Agents will be able to call it again.`) && remove.mutate(r.phone)}>Remove</button> : <span />}
             </div>
