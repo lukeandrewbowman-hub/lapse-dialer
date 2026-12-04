@@ -28,6 +28,12 @@ export function ago(iso: string) {
   return timeOrDate(iso);
 }
 
+/** yyyy-mm-dd where the agent is. */
+export const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** "Dec 4", from yyyy-mm-dd. */
+export const monthDay = (date: string) => new Date(`${date}T00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
 /** Whole days from today to a yyyy-mm-dd date; negative once it has passed. */
 export function daysUntil(date: string) {
   const [y, m, d] = date.split('-').map(Number);

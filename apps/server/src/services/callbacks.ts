@@ -1,8 +1,8 @@
-import { and, desc, eq, gt, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { CALLBACK_LIST, CALLBACK_MINUTES, type callbackSchema } from '@npd/shared';
+import { CALLBACK_LIST, CALLBACK_MINUTES, type callbackEditSchema, type callbackSchema } from '@npd/shared';
 import type { Db } from '../db';
-import { auditLog, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
+import { auditLog, calls, campaignEntries as entries, campaigns, clientNotes, clients, doNotCall, outcomes } from '../db/schema';
 import { HttpError } from '../http';
 import { firstAndLast } from './people';
 import { fullName, release, withClaimLock, type Tx } from './queue';
@@ -20,7 +20,24 @@ export async function keepFree(tx: Tx, userId: string, at: Date, clientId: strin
       gt(entries.callbackAt, new Date(at.getTime() - CALLBACK_MINUTES * 60_000)), lt(entries.callbackAt, new Date(at.getTime() + CALLBACK_MINUTES * 60_000)),
     ));
   const other = near.find((c) => c.id !== clientId && !(name && firstAndLast(fullName(c)) === name));
-  if (other) throw new HttpError(409, `You already have a callback with ${fullName(other)} around then. Pick another time.`);
+  if (other) throw new HttpError(409, `There is already a callback with ${fullName(other)} around then. Pick another time.`);
+}
+
+/** Moves a callback that is still waiting. It stays with the agent who agreed it, in every campaign that lists it. */
+export async function editCallback(db: Db, userId: string, entryId: string, { callbackAt, notes }: z.output<typeof callbackEditSchema>) {
+  const at = new Date(callbackAt);
+  if (at.getTime() < Date.now() - 60_000) throw new HttpError(400, 'Pick a callback time in the future.');
+  return db.transaction(async (tx) => {
+    const [entry] = await tx.select().from(entries).where(and(eq(entries.id, entryId), eq(entries.status, 'callback'))).for('update');
+    if (!entry) throw new HttpError(404, 'That callback is no longer waiting.');
+    // Before we kept who agreed a callback, it was the last caller.
+    const [last] = entry.callbackBy ? [] : await tx.select({ userId: calls.userId }).from(calls).where(eq(calls.entryId, entryId)).orderBy(desc(calls.startedAt)).limit(1);
+    const callbackBy = entry.callbackBy ?? last?.userId ?? userId;
+    await keepFree(tx, callbackBy, at, entry.clientId);
+    const copies = entry.outcomeAt && entry.callbackAt ? and(eq(entries.status, 'callback'), eq(entries.outcomeAt, entry.outcomeAt), eq(entries.callbackAt, entry.callbackAt)) : undefined;
+    await tx.update(entries).set({ callbackAt: at, callbackBy, callbackNote: notes || null }).where(or(eq(entries.id, entryId), copies));
+    return { ok: true };
+  });
 }
 
 async function ownList(tx: Tx, userId: string, maxTries: number) {

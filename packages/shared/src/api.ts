@@ -77,6 +77,8 @@ export const callbackSchema = z.object({
   notes: z.string().trim().max(5000).default(''),
 });
 
+export const callbackEditSchema = callbackSchema.pick({ callbackAt: true, notes: true });
+
 const short = z.string().trim().max(300).nullable();
 const date = z.iso.date().nullable();
 const importRow = z.object({
@@ -353,7 +355,7 @@ export interface ClientFile {
   dnc: boolean;
   policies: { id: string; code: string | null; kind: string | null; premiumCents: number | null; lapseDate: string | null; paidTo: string | null; lastPayment: string | null; paymentStatus: string | null; campaign: string }[];
   notes: Note[];
-  calls: { id: string; at: string; by: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in' }[];
+  calls: { id: string; at: string; userId: string | null; by: string | null; outcomeId: string | null; talkSeconds: number | null; outcome: string | null; direction: 'out' | 'in' }[];
 }
 
 export interface Stats {

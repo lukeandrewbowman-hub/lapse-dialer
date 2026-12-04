@@ -21,7 +21,12 @@ type PhoneActor = ActorRefFrom<typeof phoneMachine>;
 type DialerActor = ActorRefFrom<typeof dialerMachine>;
 
 /** Without `entryId`, the outcome goes wherever the client is listed. */
-export type Listed = Pick<Target, 'name' | 'phone' | 'timezone'> & { entryId?: string; onSaved?(action: OutcomeResult['action']): void };
+export type Listed = Pick<Target, 'name' | 'phone' | 'timezone'> & {
+  entryId?: string;
+  /** Corrects an outcome already saved, on this tracked result or call. */
+  edit?: { id: string; outcomeId: string | null; paymentDate?: string | null };
+  onSaved?(action: OutcomeResult['action']): void;
+};
 
 interface PhoneKit {
   phone: PhoneActor;

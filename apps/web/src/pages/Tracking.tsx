@@ -1,7 +1,7 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { formatPhone, type Tracker } from '@npd/shared';
+import { formatPhone, hasRole, type Tracker } from '@npd/shared';
 import { Title } from '../components/Title';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone } from '../layout/PhoneProvider';
@@ -9,22 +9,8 @@ import { useToast } from '../layout/toast';
 import { api } from '../lib/api';
 import { dateTime, daysUntil, shortDay } from '../lib/format';
 import { TONES } from '../lib/outcomeColors';
-
-const PERIODS = { today: 'Today', week: 'This week', month: 'This month', last: 'Last month', year: 'This year' };
-type Period = keyof typeof PERIODS;
-
-function range(period: Period): { since: string; until?: string } {
-  const d = new Date();
-  const [y, m, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
-  const since = {
-    today: new Date(y, m, day),
-    week: new Date(y, m, day - ((d.getDay() + 6) % 7)), // weeks start on Monday
-    month: new Date(y, m, 1),
-    last: new Date(y, m - 1, 1),
-    year: new Date(y, 0, 1),
-  }[period];
-  return { since: since.toISOString(), ...(period === 'last' && { until: new Date(y, m, 1).toISOString() }) };
-}
+import { PERIODS, range, type Period } from '../lib/periods';
+import { meQuery } from '../lib/session';
 
 const list = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,.9fr)_minmax(0,1.1fr)_minmax(0,1.3fr)] items-center gap-3 px-4';
 
@@ -77,6 +63,8 @@ export function TrackingPage() {
   const [outcome, setOutcome] = useState('');
   const [checking, setChecking] = useState(true);
   const check = useCheckPayment();
+  const me = useSuspenseQuery(meQuery).data!;
+  const { setOutcomeFor } = usePhone();
   const query = useQuery({
     queryKey: ['tracker', period],
     queryFn: () => api<Tracker>(`/tracker?${new URLSearchParams(range(period))}`),
@@ -148,6 +136,8 @@ export function TrackingPage() {
                 <span className="truncate">{nameOf(r.userId)}</span>
                 <span className="truncate text-ink-2">{r.campaign ?? 'No campaign'}</span>
                 <span className="flex min-w-0 gap-2 text-ink-2"><span className="truncate">{r.paid === false ? "Didn't go through" : r.paid ? shortDay(r.at) : dateTime(r.at)}</span>
+                  {r.paid === null && (r.userId === me.id || hasRole(me.role, 'manager')) && <button className="ml-auto cursor-pointer text-accent hover:underline" aria-label={`Edit outcome for ${r.client}`}
+                    onClick={() => setOutcomeFor({ name: r.client, phone: r.phone, timezone: null, edit: { id: r.id, outcomeId: r.outcomeId, paymentDate: r.paymentDate } })}>Edit</button>}
                   {r.paid !== null && <button className="ml-auto cursor-pointer text-accent hover:underline" onClick={() => check.mutate({ id: r.id, paid: null })}>Undo</button>}
                 </span>
               </div>

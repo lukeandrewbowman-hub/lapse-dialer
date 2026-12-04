@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { formatPhone, timeIn, type Callback } from '@npd/shared';
-import { ScheduleCallback } from '../components/ScheduleCallback';
+import { EditCallback, ScheduleCallback } from '../components/ScheduleCallback';
 import { useTitle } from '../layout/AppLayout';
 import { usePhone } from '../layout/PhoneProvider';
 import { ago } from '../lib/format';
@@ -54,6 +54,7 @@ export function CallbacksPage() {
               <div className="min-w-0"><div className="truncate">{c.campaign}</div><div className="truncate text-[12px] text-ink-3">{c.by}</div></div>
               <span className="line-clamp-2 text-ink-2" title={c.notes ?? undefined}>{c.notes}</span>
               <div className="flex gap-2">
+                <EditCallback callback={c} />
                 <button className="btn h-8" onClick={() => setOutcomeFor({ entryId: c.entryId, name: c.name, phone: c.phone, timezone: c.timezone })}>Set outcome</button>
                 <Link to="/campaigns/$id" params={{ id: c.campaignId }} search={{ client: c.entryId }} className="btn h-8">Open</Link>
               </div>

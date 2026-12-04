@@ -18,7 +18,7 @@ const seed = `
       and n <= 12 + (d * 7 + length(u.name) * 3) % 28;`;
 
 test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await page.goto('/');
   await newAdmin(page, baseURL!, 'boss@example.com', 'Bea Boss');
   execFileSync('node', ['--input-type=module', '-e', `import pg from 'pg'; const c = new pg.Client({ connectionString: process.env.DB }); await c.connect(); await c.query(process.env.SEED); await c.end();`],
@@ -45,6 +45,13 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.screenshot({ path: 'test-results/schedule-callback.png' });
   await form.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Bea Boss');
+  // It can be changed afterwards.
+  await page.getByRole('button', { name: 'Edit callback with Zoe Later' }).click();
+  const change = page.getByRole('dialog', { name: 'Edit callback' });
+  await expect(change.getByLabel('Callback time')).toHaveValue('540');
+  await change.getByLabel('Notes').fill('Ask for the new card');
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('callback-row').filter({ hasText: 'Zoe Later' })).toContainText('Ask for the new card');
   // That time is now taken for this agent, so the next one is offered instead.
   await page.getByRole('button', { name: 'Schedule callback' }).click();
   await form.getByRole('button', { name: 'Tomorrow 9 AM' }).click();
@@ -89,6 +96,40 @@ test('team board, callbacks, Do Not Call and settings', async ({ page, baseURL }
   await page.getByRole('button', { name: 'Bea Boss, Payment fixed: 1' }).click();
   await expect(page.getByTestId('tracked-client')).toContainText('Zoe Later');
   await page.screenshot({ path: 'test-results/tracking.png' });
+
+  // A result saved by mistake can be put right.
+  await page.getByRole('button', { name: 'Edit outcome for Zoe Later' }).click();
+  const fix = page.getByRole('dialog', { name: 'Edit outcome' });
+  await expect(fix.getByRole('button', { name: /Payment fixed/ })).toHaveAttribute('aria-pressed', 'true');
+  await fix.getByRole('button', { name: /Renewal/ }).click();
+  await fix.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Bea Boss, Renewal: 1' })).toBeVisible();
+
+  // Deals, and the pay that follows from them.
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await page.getByRole('button', { name: 'Log a deal' }).click();
+  const deal = page.getByRole('dialog', { name: 'Log a deal' });
+  await deal.getByLabel('Client').fill('Dina Dealer');
+  await deal.getByLabel('State').selectOption('TX');
+  await deal.getByLabel('Product').selectOption({ label: 'Cancer' });
+  await deal.getByLabel('Monthly premium').fill('50');
+  await expect(deal.getByTestId('estimate')).toHaveText('Business $481.50 · Agent $50.00');
+  await deal.getByRole('button', { name: '+ Add another policy' }).click();
+  await deal.getByLabel('Product').nth(1).selectOption({ label: 'Option 3: dental, vision, hearing' });
+  await deal.getByLabel('Monthly premium').nth(1).fill('$40');
+  await page.screenshot({ path: 'test-results/deal.png' });
+  await deal.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('deal-row')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/deals.png' });
+  await page.getByRole('tab', { name: 'Weekly pay' }).click();
+  await page.getByTestId('pay-deal').filter({ hasText: 'Cancer' }).getByRole('button', { name: 'Yes' }).click();
+  await page.getByLabel('Weekly base pay for Bea Boss').fill('400');
+  await page.getByLabel('Weekly base pay for Bea Boss').press('Enter');
+  await expect(page.getByTestId('pay-row').filter({ hasText: 'Bea Boss' })).toContainText('$450.00');
+  await page.screenshot({ path: 'test-results/pay.png' });
+  await page.getByRole('tab', { name: 'Commission rates' }).click();
+  await expect(page.getByTestId('product-row')).toHaveCount(7);
+  await page.screenshot({ path: 'test-results/rates.png' });
 
   await page.getByRole('link', { name: 'Do Not Call' }).click();
   await page.getByLabel('Phone numbers').fill('(555) 777-0011\n555.777.0012');

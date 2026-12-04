@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CALLBACK_MINUTES, hourLabel, timeIn, withinCallingHours } from '@npd/shared';
+import { CALLBACK_MINUTES, hourLabel, timeIn, withinCallingHours, type Callback } from '@npd/shared';
+import { dayOf } from '../lib/format';
 import { callbacksQuery, rulesQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 
@@ -9,8 +10,6 @@ const TIMES = Array.from({ length: 26 }, (_, i) => 8 * 60 + i * 30).map((m) => (
   label: new Date(2000, 0, 1, 0, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
 }));
 const roundUp = (d: Date) => Math.min(20 * 60 + 30, Math.max(8 * 60, Math.ceil((d.getHours() * 60 + d.getMinutes()) / 30) * 30));
-/** yyyy-mm-dd where the agent is. */
-const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const inAnHour = () => new Date(Date.now() + 3_600_000);
 
 const timeOn = (day: string, minute: number) => {
@@ -22,10 +21,11 @@ const timeOn = (day: string, minute: number) => {
 /**
  * A callback's date and time, starting an hour from now. `at` is null while the date is incomplete.
  * `phone` is the client's: their own earlier callback is being replaced, so it doesn't take up a time.
+ * When editing one, `from` is that callback: it keeps its time and its agent.
  */
-export function useCallbackTime(phone?: string) {
+export function useCallbackTime(phone?: string, from?: Callback) {
   const me = useSuspenseQuery(meQuery).data;
-  const mine = (useQuery(callbacksQuery).data ?? []).filter((c) => c.userId === me?.id && c.phone !== phone);
+  const mine = (useQuery(callbacksQuery).data ?? []).filter((c) => c.userId === (from?.userId ?? me?.id) && c.phone !== phone);
   /** The callback this agent already has around that time. */
   const taken = (at: Date) => mine.find((c) => Math.abs(new Date(c.at).getTime() - at.getTime()) < CALLBACK_MINUTES * 60_000);
   const takenRef = useRef(taken);
@@ -38,8 +38,12 @@ export function useCallbackTime(phone?: string) {
     setMinute(free?.value ?? m);
   }, []);
   const reset = useCallback(() => set(inAnHour()), [set]);
-  useEffect(reset, [reset]);
-  const at = day ? timeOn(day, minute) : null;
+  useEffect(() => {
+    const old = from && new Date(from.at);
+    if (!old || old < new Date()) return reset();
+    setDay(dayOf(old));
+    setMinute(roundUp(old));
+  }, [from?.at, reset]);  const at = day ? timeOn(day, minute) : null;
   return { day, minute, at, taken, setDay, setMinute, set, reset };
 }
 
@@ -59,7 +63,7 @@ export function CallbackTime({ time, zone }: { time: ReturnType<typeof useCallba
       </select>
       <button type="button" className="btn" onClick={time.reset}>In 1 hour</button>
       <button type="button" className="btn" onClick={() => time.set(new Date(Date.now() + 864e5), 9 * 60)}>Tomorrow 9 AM</button>
-      {clash && <p className="col-span-4 text-bad">You already have a callback with {clash.name} at {new Date(clash.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Pick another time.</p>}
+      {clash && <p className="col-span-4 text-bad">There is already a callback with {clash.name} at {new Date(clash.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Pick another time.</p>}
       {zone && at && (
         <p className={`col-span-4 ${resting ? 'text-bad' : 'text-ink-2'}`}>
           {timeIn(zone, at)} for the client.{resting && hours ? ` Calls are allowed ${hourLabel(hours.start)}–${hourLabel(hours.end)} their time.` : ''}
