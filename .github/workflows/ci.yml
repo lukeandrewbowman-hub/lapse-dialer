@@ -31,3 +31,15 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
         timeout-minutes: 8
       - run: pnpm e2e
+  # Render never deployed by itself after the tests passed, so this tells it to. Only merges to main, and only if the tests above passed.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if [ -z "$HOOK" ]; then echo "::error::The RENDER_DEPLOY_HOOK secret is missing"; exit 1; fi
+          curl -fsS -o /dev/null -X POST "$HOOK&ref=$GITHUB_SHA"
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
