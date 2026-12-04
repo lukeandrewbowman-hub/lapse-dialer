@@ -131,7 +131,9 @@ and record an outcome.
 - Voicemail detection (Luke, Dec 3; untested on a real call): CTM's audio is in its own frame, so `phone/ear.ts` records the tab's sound (the agent shares the tab)
   in 3-second clips, Deepgram turns them into text and `isVoicemail` looks for wording only a machine uses. Hangs up before the last try only. Nothing heard is stored.
 - Tracking page (Luke, Dec 3): final outcomes per agent across all campaigns, from `outcome_log`, written by `decide`. Which outcomes count is `outcomes.tracked` (Settings > Outcomes).
-  An outcome with `needs_payment_date` asks for the day; Tracking lists those payments until someone marks each one successful or failed (`PATCH /api/payments/:id`).
+  Outcomes with `needs_payment_date` (Payment fixed, Renewal, Marketplace transfer) ask for pay today or postdate, one or more payments and a new draft date. Each has a tab where
+  someone answers whether it went through, then the same for the new draft on its day (`PATCH /api/payments/:id`). There is no separate "Payment scheduled" (Luke, Dec 4).
+- A callback can be for a teammate (`callbackFor`): it goes on their calendar and reminders, the note says who took the call, and only their dialer calls it.
 - Outcomes and callbacks can be edited later (`editOutcome`, `editCallback`): the result keeps its agent and day. Agents edit their own outcomes, managers anyone's.
 - Deals (Luke, Dec 4): one row per policy in `deals`. Agents see their own; admins see everyone's, plus Weekly pay (made for Cameron, the owner), Commissions and Rates. One line per client on the page (`salesOf`), with a column per product; "Option 1: X" is an option of X.
   Business = premium x months x %, by state; agent = % of one month. Marketplace: $25 a month to the business while the policy lasts, $20 once to the agent. Amounts are frozen once a deal goes through. Pay weeks start on Monday. Chargebacks aren't taken off agents' pay.
@@ -148,6 +150,7 @@ and record an outcome.
 
 ## Testing approach
 
+- On Luke's computer, run checks with `& "$env:LOCALAPPDATA\npd-test\t.ps1" typecheck lint test`: it copies the project out of OneDrive and starts its own database.
 - Mock the CTM phone: a fake `<ctm-phone-embed>` element that records calls to `call`/`transfer`/`answer` etc.
   and lets tests dispatch `ctm:*` events. Playwright screenshots catch layout problems.
 - Test the event sequences above, especially calls that didn't come from the dialer.

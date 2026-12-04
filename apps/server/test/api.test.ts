@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OUTCOMES } from '@npd/shared';
 import { outcomes } from '../src/db/schema';
@@ -25,13 +25,16 @@ describe('logins and roles', () => {
 
   it('gives a team already dialing the new outcomes and colors', async () => {
     const { db } = t.database;
-    await db.execute(sql`delete from outcomes where name in ('Already paid', 'Payment scheduled', 'Cancelled policy', 'Switched carriers', 'Not in service', 'Deceased')`);
+    await db.execute(sql`delete from outcomes where name in ('Already paid', 'Cancelled policy', 'Switched carriers', 'Not in service', 'Deceased')`);
     await db.execute(sql`update outcomes set color = null`);
     const steps = readFileSync(new URL('../src/db/migrations/0005_callbacks_and_outcomes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
     for (const step of steps.slice(4)) await db.execute(sql.raw(step));
     const later = readFileSync(new URL('../src/db/migrations/0008_outcome_log.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
     for (const step of later.filter((s) => /SELECT|UPDATE "outcomes"/.test(s))) await db.execute(sql.raw(step));
-    const rows = await db.select().from(outcomes).orderBy(outcomes.sortOrder);
+    const fixed = readFileSync(new URL('../src/db/migrations/0013_payment_fixed.sql', import.meta.url), 'utf8').split('--> statement-breakpoint');
+    for (const step of fixed.slice(1)) await db.execute(sql.raw(step));
+    const rows = await db.select().from(outcomes).where(eq(outcomes.active, true)).orderBy(outcomes.sortOrder);
+    await db.delete(outcomes).where(eq(outcomes.active, false));
     expect(rows).toMatchObject([...DEFAULT_OUTCOMES]);
   });
 

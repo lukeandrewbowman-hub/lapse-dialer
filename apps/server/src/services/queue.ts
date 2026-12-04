@@ -52,6 +52,8 @@ export async function listQueue(db: Db | Tx, campaignId: string, sort: Sort, use
   return rows.map((r) => ({ ...r, claimedBy: held.get(r.client.id) ?? null }));
 }
 
+/** The last moment a date can hold. */
+const NEVER = new Date(8.64e15);
 const toItem = (r: Awaited<ReturnType<typeof listQueue>>[number]): QueueItem => ({
   id: r.entry.id, status: r.entry.status, tries: r.entry.tries, callbackAt: r.entry.callbackAt, dnc: r.dnc, claimedBy: r.claimedBy,
 });
@@ -114,9 +116,12 @@ export async function takeFromQueue(
     const maxTries = await triesFor(tx, userId, campaign.maxTries);
     const now = new Date();
     const rows = await listQueue(tx, campaignId, sort, userId, now);
+    // A callback waits for the agent it is for, as long as they work here.
+    const team = new Set((await tx.select({ id: users.id }).from(users).where(and(eq(users.active, true), ne(users.id, userId)))).map((u) => u.id));
     const items = rows.map((r) => {
       const zone = r.client.timezone ?? timeZone;
-      return { ...toItem(r), resting: !!zone && !withinCallingHours(zone, now, rules.callingHours) };
+      const theirs = r.entry.status === 'callback' && !!r.entry.callbackBy && team.has(r.entry.callbackBy);
+      return { ...toItem(r), ...(theirs && { callbackAt: NEVER }), resting: !!zone && !withinCallingHours(zone, now, rules.callingHours) };
     });
     const picked: QueuePick = 'beforeEntryId' in how
       ? pickPrevious(items, how.beforeEntryId)

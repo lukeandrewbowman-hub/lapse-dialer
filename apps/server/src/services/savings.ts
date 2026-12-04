@@ -1,7 +1,7 @@
 import { desc, eq, inArray, type SQL } from 'drizzle-orm';
 import { atRisk, STATEMENT_CARRIER } from '@npd/shared';
 import type { Db } from '../db';
-import { campaignEntries as entries, campaigns, clients, entryPolicies, outcomes, products } from '../db/schema';
+import { campaignEntries as entries, campaigns, clients, entryPolicies, type outcomeLog, outcomes, products } from '../db/schema';
 import { fullName } from './queue';
 
 /** Policies in campaigns with the commission we lose if they end, newest campaign first. */
@@ -26,6 +26,9 @@ export async function policiesAtRisk(db: Db, where: SQL | undefined) {
     return { ...risk, key, clientId: client.id, client: fullName(client), phone: client.phone, campaignId: campaign.id, campaign: campaign.name, since: campaign.createdAt, outcome };
   });
 }
+
+/** The days an outcome's payments are for, soonest first. */
+export const paymentsOf = (log: typeof outcomeLog.$inferSelect) => [...(log.paymentDate ? [log.paymentDate] : []), ...log.morePayments].sort();
 
 interface Result {
   clientId: string;

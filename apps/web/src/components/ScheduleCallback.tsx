@@ -30,8 +30,8 @@ function Form({ client, editing, onSaved, close }: { client?: Who; editing?: Cal
   }).data;
   const save = useMutation({
     mutationFn: (callbackAt: string) => (editing
-      ? api(`/callbacks/${editing.entryId}`, { method: 'PATCH', body: { callbackAt, notes } })
-      : api('/callbacks', { method: 'POST', body: { entryId: client?.entryId, name: q, phone, callbackAt, notes } })),
+      ? api(`/callbacks/${editing.entryId}`, { method: 'PATCH', body: { callbackAt, callbackFor: time.agent, notes } })
+      : api('/callbacks', { method: 'POST', body: { entryId: client?.entryId, name: q, phone, callbackAt, callbackFor: time.agent, notes } })),
     onSuccess: () => {
       refresh();
       onSaved?.();

@@ -135,7 +135,7 @@ describe('the dial loop', () => {
     const soon = new Date(Date.now() + 1000).toISOString();
     expect((await save(ann, c.callId, 'Callback scheduled', { callbackAt: soon })).json().action).toBe('next');
     await new Promise((r) => setTimeout(r, 1100));
-    expect(await next(bob, {})).toMatchObject({ kind: 'client', target: { name: 'Late Lapse', callback: true, tryNo: 1 } });
+    expect(await next(ann, {})).toMatchObject({ kind: 'client', target: { name: 'Late Lapse', callback: true, tryNo: 1 } });
   });
 
   it('moves a saved client to converted, and a do-not-call number off every list', async () => {

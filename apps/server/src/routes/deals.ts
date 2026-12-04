@@ -8,7 +8,7 @@ import {
 import type { Db } from '../db';
 import { auditLog, basePay, campaigns, clients, deals, outcomeLog, outcomes, products, users } from '../db/schema';
 import { HttpError, type Guard } from '../http';
-import { policiesAtRisk } from '../services/savings';
+import { paymentsOf, policiesAtRisk } from '../services/savings';
 
 const params = z.object({ id: z.uuid() });
 
@@ -30,7 +30,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
     return rows.map(({ d, p, agent }) => {
       const estimate = commission(p, d.premiumCents, d.state);
       const r = latest.get(d.phone ?? '');
-      const since = r && r.log.at.toISOString().slice(0, 10) > d.soldOn ? (r.log.paid === null ? r.name : r.log.paid ? 'Payment successful' : 'Payment failed') : null;
+      const since = r && r.log.at.toISOString().slice(0, 10) > d.soldOn ? (r.log.paid === null ? r.name : `${r.name}, ${r.log.paid ? 'went through' : "didn't go through"}`) : null;
       return {
         id: d.id, userId: d.userId, agent, client: d.client, phone: d.phone, state: d.state, productId: d.productId, product: p.name, carrier: p.carrier, monthly: p.monthly, endedOn: d.endedOn, premiumCents: d.premiumCents,
         soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, startsOn: d.startsOn, paidTo: d.paidTo, notes: d.notes, status: d.status, payWeek: d.payWeek,
@@ -144,7 +144,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       listDeals(or(sql`coalesce(${deals.postdate}, ${deals.soldOn}) between ${from}::date and ${until}::date`, gte(deals.chargedBackOn, from))),
       policiesAtRisk(db, gte(campaigns.createdAt, recent)),
       db.select({ log: outcomeLog }).from(outcomeLog).innerJoin(outcomes, eq(outcomes.id, outcomeLog.outcomeId))
-        .where(and(gte(outcomeLog.at, recent), or(eq(outcomes.needsPaymentDate, true), eq(outcomes.movesTo, 'converted')))).orderBy(asc(outcomeLog.at)),
+        .where(and(gte(outcomeLog.at, recent), eq(outcomes.movesTo, 'converted'))).orderBy(asc(outcomeLog.at)),
     ]);
     const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
     const lines: StatementLine[] = [];
@@ -167,7 +167,8 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       if (!p.on || seen.has(p.key) || charged.has(p.phone) || /already paid/i.test(p.outcome ?? '')) continue;
       seen.add(p.key);
       const fix = fixes.find(({ log }) => log.clientId === p.clientId && log.at >= p.since && log.paid !== false && log.nextPaid !== false)?.log;
-      const paidOn = fix && (fix.paymentDate ?? dayOf(fix.at));
+      // Several payments only bring a policy up to date with the last one.
+      const paidOn = fix && (paymentsOf(fix).at(-1) ?? dayOf(fix.at));
       if (paidOn && paidOn <= p.on) continue;
       const line = { client: p.client, phone: p.phone, detail: p.campaign };
       add({ ...line, kind: 'back', date: p.on, cents: -p.cents });

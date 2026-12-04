@@ -14,7 +14,8 @@ export interface SavedOutcome {
   outcomeId: string;
   notes: string;
   callbackAt?: string;
-  paymentDate?: string;
+  callbackFor?: string;
+  payments?: string[];
   nextDraft?: string;
 }
 

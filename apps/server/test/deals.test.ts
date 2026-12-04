@@ -140,18 +140,12 @@ it('expects deals, take-backs and fixed payments on the right statements', async
   expect(await lines()).toEqual(expect.arrayContaining([sold, back]));
 
   const outcomes = await get<{ id: string; name: string }[]>('/api/outcomes');
-  const fix = (paymentDate: string) => send('POST', `/api/clients/${phone}/outcome`, { outcomeId: outcomes.find((o) => o.name === 'Payment scheduled')!.id, paymentDate, nextDraft: addDays(today, 30) });
-  await fix(addDays(lapse, 10));
+  const fix = (...payments: string[]) => send('POST', `/api/clients/${phone}/outcome`, { outcomeId: outcomes.find((o) => o.name === 'Payment fixed')!.id, payments, nextDraft: addDays(today, 30) });
+  await fix(addDays(today, 2), addDays(lapse, 10));
   expect(await lines()).toEqual(expect.arrayContaining([sold, back, ['saved', statementOf(addDays(lapse, 10)), 48150]]));
   await fix(addDays(today, 2));
   expect(await lines()).toEqual([sold]);
 
-  // The back payment and the draft after it are checked separately.
-  const board = async () => get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
-  const { drafts } = await board();
-  expect(drafts).toMatchObject([{ phone, nextDraft: addDays(today, 30), savedCents: 48150, takenBackOn: lapse }]);
-  await send('PATCH', `/api/payments/${drafts[0]!.id}`, { draft: true, paid: true });
-  const after = await board();
-  expect(after.drafts).toEqual([]);
-  expect(after.payments.filter((p) => p.phone === phone)).toHaveLength(1);
+  const { rows } = await get<Tracker>(`/api/tracker?since=${encodeURIComponent(new Date(Date.now() - 3_600_000).toISOString())}`);
+  expect(rows.filter((r) => r.phone === phone)).toMatchObject([{ nextDraft: addDays(today, 30), savedCents: 48150, takenBackOn: lapse }]);
 });
