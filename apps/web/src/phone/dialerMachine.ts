@@ -51,7 +51,7 @@ export type DialerEvent =
   | { type: 'REDIAL' }
   | { type: 'MARK_ANSWERED' }
   /** The first words of the call, and who they show has picked up. */
-  | { type: 'HEARD'; said: string; who: Heard }
+  | { type: 'HEARD'; said: string; who: Heard; /** The agent never leaves voicemails, not even on the last try. */ never?: boolean }
   | { type: 'CALL_ENDED'; talkSeconds: number }
   | { type: 'INBOUND' }
   | { type: 'SAVE'; outcome: SavedOutcome }
@@ -89,6 +89,7 @@ export const dialerMachine = setup({
     // A callback is called out of turn, so the list continues from where it was.
     toNext: assign(({ context }) => ({ running: true, pending: null, pick: { afterEntryId: context.after ?? context.target?.entryId } })),
     toPrevious: assign(({ context }) => ({ running: true, pending: null, pick: { beforeEntryId: context.target?.entryId ?? context.after ?? undefined } })),
+    stayPaused: assign({ running: false, interrupted: false }),
     /** Dialing again, so an earlier incoming call no longer matters. */
     carryOn: assign({ interrupted: ({ context }) => context.interrupted && !context.running }),
   },
@@ -154,7 +155,7 @@ export const dialerMachine = setup({
     picked: {
       always: [
         { guard: 'running', target: 'placing' },
-        { target: 'releasing', actions: assign({ pending: 'redial', message: 'Paused. Press Resume to continue.' }) },
+        { target: 'releasing', actions: assign({ pending: 'redial', message: ({ context }) => `Paused. Next up: ${context.target!.name}. Press Resume to call.` }) },
       ],
     },
     placing: {
@@ -200,7 +201,7 @@ export const dialerMachine = setup({
         HEARD: [
           // On the last try the agent can leave a message.
           {
-            guard: ({ context, event }) => listens(context) && event.who === 'nobody' && context.target!.tryNo < context.maxTries,
+            guard: ({ context, event }) => listens(context) && event.who === 'nobody' && (!!event.never || context.target!.tryNo < context.maxTries),
             actions: [assign({ voicemail: true }), 'hangup'],
           },
           {
@@ -330,14 +331,15 @@ export const dialerMachine = setup({
           actions: assign({ pending: 'next', pick: ({ event }) => ({ afterEntryId: event.entryId }), message: 'Saved. Press Resume to continue.' }),
         },
         REDIAL: { guard: ({ context }) => !!context.target, target: 'placing', actions: assign({ running: true, pending: null }) },
-        NEXT: { target: 'picking', actions: 'toNext' },
-        BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: 'toPrevious' },
+        // Paused, Next and Back only move: Resume calls whoever they land on.
+        NEXT: { target: 'picking', actions: ['toNext', 'stayPaused'] },
+        BACK: { guard: ({ context }) => !!(context.target ?? context.after), target: 'picking', actions: ['toPrevious', 'stayPaused'] },
       },
     },
     finished: {
       entry: assign({
         running: false, interrupted: false, target: null,
-        message: ({ context: { resting: n } }) => n ? `Done for now: ${n} client${n > 1 ? 's are' : ' is'} outside calling hours. Try again later.` : 'You reached the end of this list.',
+        message: ({ context: { resting: n } }) => n ? `Done for now: ${n} client${n > 1 ? 's' : ''} outside calling hours or called lately. Try again later.` : 'You reached the end of this list.',
       }),
       on: { START: { target: 'picking', actions: assign({ running: true, pick: ({ event }) => (event.entryId ? { startEntryId: event.entryId } : {}) }) } },
     },

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "voicemail" text DEFAULT 'last' NOT NULL;

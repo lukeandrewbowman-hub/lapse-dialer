@@ -3,8 +3,25 @@ import { describe, expect, it } from 'vitest';
 import { calls } from '../src/db/schema';
 import { startJobs } from '../src/jobs';
 import { loadEnv } from '../src/env';
-import { createCtm, matchCall, toDirectory } from '../src/services/ctm';
+import { createCtm, liveOf, matchCall, toDirectory } from '../src/services/ctm';
 import { testServer } from './helpers';
+
+describe('calls going on in CTM', () => {
+  it('lists the numbers on calls still in progress, not finished or old ones', () => {
+    const now = Date.parse('2026-12-05T18:00:00Z');
+    const at = (minutesAgo: number) => (now - minutesAgo * 60_000) / 1000;
+    const calls = [
+      { id: 1, status: 'in progress', unix_time: at(2), caller_number: '+15552010001', tracking_number: '+18885550100' },
+      { id: 2, status: 'completed', unix_time: at(3), caller_number: '+15552010002' },
+      { id: 3, call_status: 'ringing', unix_time: at(1), receiving_number: '(555) 201-0003' },
+      { id: 4, status: 'in progress', unix_time: at(600), caller_number: '+15552010004' },
+    ];
+    expect(liveOf(calls, now)).toEqual([
+      { ctmCallId: '1', numbers: ['5552010001', '8885550100'] },
+      { ctmCallId: '3', numbers: ['5552010003'] },
+    ]);
+  });
+});
 
 describe('finding a call in CTM', () => {
   const since = new Date('2026-12-02T18:00:00Z');
@@ -22,7 +39,7 @@ describe('finding a call in CTM', () => {
 describe('phone sign-in', () => {
   const sent: unknown[] = [];
   let annCookie = '';
-  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, recording: async () => null, directory: async () => toDirectory(
+  const fake = { phoneAccess: async (u: unknown) => (sent.push(u), { status: 'success', token: 't' }), findTalkTime: async () => null, recording: async () => null, liveCalls: async () => [], directory: async () => toDirectory(
     [{ id: 7, number: '+18885550100', name: 'Main' }, { id: 8, number: '+18885550101', active: false }],
     [{ id: 1, email: 'Ann@example.com', first_name: 'Ann' }, { id: 2, email: 'bob@example.com', first_name: 'Bob', last_name: 'Agent' }],
   ) };

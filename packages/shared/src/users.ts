@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { ROLES } from './roles';
 
 export const MIN_PASSWORD = 10;
+/** When the dialer hears a voicemail greeting: stay on the last try to leave a message, or always hang up. */
+export const VOICEMAIL = ['last', 'never'] as const;
 
 export const createUserSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
@@ -24,6 +26,7 @@ export const updateUserSchema = z
 export const mySettingsSchema = z.object({
   maxTries: z.number().int().min(1).max(5).nullable(),
   outcomeAutoSaveSeconds: z.number().int().min(10).max(300).nullable(),
+  voicemail: z.enum(VOICEMAIL),
 }).partial().refine((s) => Object.keys(s).length > 0);
 
 export const userSchema = z.object({
@@ -35,6 +38,7 @@ export const userSchema = z.object({
   ctmUserId: z.string().nullable(),
   maxTries: z.number().nullable(),
   outcomeAutoSaveSeconds: z.number().nullable(),
+  voicemail: z.enum(VOICEMAIL),
   hasPassword: z.boolean().optional(),
 });
 

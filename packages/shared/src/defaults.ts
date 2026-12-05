@@ -63,6 +63,7 @@ export const DEFAULT_SETTINGS = {
   answeredTalkSeconds: 20,
   streakMinutes: 15,
   claimMinutes: 20,
+  redialMinutes: 60,
   maxTries: 3,
   graceDays: 31,
   outcomeAutoSaveSeconds: 30,
@@ -73,6 +74,7 @@ export interface Settings {
   answeredTalkSeconds: number;
   streakMinutes: number;
   claimMinutes: number;
+  redialMinutes: number;
   maxTries: number;
   graceDays: number;
   outcomeAutoSaveSeconds: number;

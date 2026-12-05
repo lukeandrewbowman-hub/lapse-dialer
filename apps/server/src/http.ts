@@ -26,5 +26,5 @@ export function createGuard(db: Db, { auth }: AuthKit) {
 export type Guard = ReturnType<typeof createGuard>;
 
 export const toUser = (u: typeof users.$inferSelect): User => ({
-  id: u.id, email: u.email, name: u.name, role: u.role, active: u.active, ctmUserId: u.ctmUserId, maxTries: u.maxTries, outcomeAutoSaveSeconds: u.outcomeAutoSaveSeconds,
+  id: u.id, email: u.email, name: u.name, role: u.role, active: u.active, ctmUserId: u.ctmUserId, maxTries: u.maxTries, outcomeAutoSaveSeconds: u.outcomeAutoSaveSeconds, voicemail: u.voicemail,
 });

@@ -105,6 +105,7 @@ const NUMBERS: [Exclude<keyof Settings, 'callingHours'>, string, string, number,
   ['outcomeAutoSaveSeconds', 'Seconds before an outcome saves itself', 'Only when nobody answered.', 10, 300],
   ['streakMinutes', 'Minutes before tries start over', 'After a longer gap, the next call is try 1 again.', 1, 240],
   ['claimMinutes', 'Minutes an agent holds a client', 'Nobody else can call them during this time.', 5, 120],
+  ['redialMinutes', 'Minutes before calling someone again', 'After anyone dials a client, the dialer waits this long. Callbacks and Start skip the wait.', 0, 1440],
   ['graceDays', 'Grace days in carrier files', 'Added to the paid-to date when a file has no lapse date.', 0, 90],
 ];
 

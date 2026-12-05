@@ -1,6 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { formatCents, type Dashboard } from '@npd/shared';
+import { formatCents, hasRole, type Dashboard } from '@npd/shared';
+import { usePhone } from '../layout/PhoneProvider';
+import { useToast } from '../layout/toast';
+import { meQuery } from '../lib/session';
 import { Title } from '../components/Title';
 import { pluralOf } from '../components/Wins';
 import { useTitle } from '../layout/AppLayout';
@@ -47,6 +50,21 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
   );
 }
 
+/** A manager joins an agent's call through CTM, as a listener. */
+function Listen({ phone, name }: { phone: string; name: string }) {
+  const { ctm } = usePhone();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!phone) return null;
+  async function listen() {
+    if (!ctm) return toast('The phone is not ready yet.');
+    setBusy(true);
+    toast((await ctm.listenIn(phone)) ? `Listening to the call with ${name}` : ctm.problem);
+    setBusy(false);
+  }
+  return <button className="shrink-0 cursor-pointer font-medium text-accent hover:underline disabled:opacity-50" disabled={busy} title="Listen in through CTM" onClick={listen}>Listen</button>;
+}
+
 type Win = Dashboard['wins'][number];
 /** Only deals earn commission. Saves keep what the carrier had already paid. */
 const isDeal = (w: Win) => w.kind === 'deal';
@@ -82,6 +100,7 @@ export function TeamPage() {
   const query = useQuery(dashboardQuery);
   const data = query.data;
   const [picked, setPicked] = useState<string | null>(null);
+  const manager = hasRole(useSuspenseQuery(meQuery).data?.role ?? 'agent', 'manager');
   if (!data) return <p className={query.error ? 'text-bad' : 'text-ink-3'}>{query.error?.message ?? 'Loading…'}</p>;
   const day = picked ?? data.today;
   const isToday = day === data.today;
@@ -108,7 +127,7 @@ export function TeamPage() {
             <div key={a.id} data-testid="agent-row" className={`${look} h-14 border-b border-line`} style={columns}>
               <span className="min-w-0"><b className="block truncate font-semibold">{a.name}</b>
               {isToday && <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-2">
-                {a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span></>}
+                {a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span>{manager && <Listen phone={a.onCall.phone} name={a.onCall.name} />}</>}
                 {!a.onCall && <span className="truncate text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
               </span>}</span>
               {numbers(a.t, a.wins, a.callbacks)}

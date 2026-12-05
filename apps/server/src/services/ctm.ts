@@ -19,6 +19,30 @@ export interface Ctm {
   recording(ctmCallId: string): Promise<Blob | null>;
   /** The numbers agents can call from, and the people they can transfer to. */
   directory(): Promise<Directory>;
+  /** Calls going on right now anywhere in CTM (old dialer, CTM website, desk phones), with every number on them. */
+  liveCalls(): Promise<LiveCall[]>;
+}
+
+export interface LiveCall {
+  ctmCallId: string;
+  numbers: string[];
+}
+
+const ENDED = /complete|ended|no.?answer|busy|fail|cancel|missed|voicemail/i;
+const ONGOING = /progress|ringing|active|live|hold|talking/i;
+
+/** CTM keeps a call in its log while it is going on; its status says so. Older entries are never live. */
+export function liveOf(calls: CtmCall[], now = Date.now()): LiveCall[] {
+  return calls.flatMap((call) => {
+    const status = String(call.status ?? call.call_status ?? '');
+    const at = call.unix_time ? Number(call.unix_time) * 1000 : Date.parse(String(call.called_at ?? ''));
+    if (call.id == null || !ONGOING.test(status) || ENDED.test(status) || (at && now - at > 3 * 3600_000)) return [];
+    const numbers = Object.entries(call)
+      .filter(([key, value]) => /number|phone/i.test(key) && (typeof value === 'string' || typeof value === 'number'))
+      .map(([, value]) => normalizePhone(value as string))
+      .filter((n): n is string => !!n);
+    return [{ ctmCallId: String(call.id), numbers: [...new Set(numbers)] }];
+  });
 }
 
 type CtmCall = Record<string, unknown>;
@@ -73,12 +97,24 @@ export function createCtm(env: Env): Ctm | null {
     return all;
   }
   let directory: { at: number; value: Directory } | null = null;
+  let live: { at: number; value: Promise<LiveCall[]> } | null = null;
   return {
     async directory() {
       if (directory && Date.now() - directory.at < 10 * 60_000) return directory.value;
       const [numbers, people] = await Promise.all([pages('numbers'), pages('users')]);
       directory = { at: Date.now(), value: toDirectory(numbers, people) };
       return directory.value;
+    },
+    liveCalls() {
+      // Every agent's dialer asks; CTM is asked at most every 10 seconds.
+      if (live && Date.now() - live.at < 10_000) return live.value;
+      const value = request(`${API}/accounts/${encodeURIComponent(account)}/calls.json?per_page=50`).then(async (response) => {
+        if (!response.ok) throw new Error(`CTM call log answered ${response.status}`);
+        return liveOf(((await response.json()) as { calls?: CtmCall[] }).calls ?? []);
+      });
+      live = { at: Date.now(), value };
+      value.catch(() => { live = null; });
+      return value;
     },
     async phoneAccess(user) {
       const me = { email: user.email, first_name: user.firstName, last_name: user.lastName, session_id: user.sessionId };

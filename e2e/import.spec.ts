@@ -47,6 +47,7 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await page.getByLabel('Name for AOBGFSL1').fill('Final expense');
   await page.getByLabel('Name for AOBGFSL1').press('Enter');
   await expect(page.getByTestId('queue-row').first()).toContainText('Final expense');
+  await page.getByRole('button', { name: /Activity & call history/ }).click();
   await page.getByLabel('Add a note').fill('Prefers mornings');
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByText('Prefers mornings')).toBeVisible();

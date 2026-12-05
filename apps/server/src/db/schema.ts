@@ -29,6 +29,8 @@ export const users = pgTable('users', {
   maxTries: integer(),
   /** Seconds before an unanswered call's outcome saves itself. Empty means the team's. */
   outcomeAutoSaveSeconds: integer(),
+  /** On voicemail: leave a message on the last try, or never. */
+  voicemail: text().$type<'last' | 'never'>().notNull().default('last'),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

@@ -143,6 +143,7 @@ export const settingsSchema = z.object({
   answeredTalkSeconds: whole(5, 300),
   streakMinutes: whole(1, 240),
   claimMinutes: whole(5, 120),
+  redialMinutes: whole(0, 1440),
   maxTries: whole(1, 5),
   graceDays: whole(0, 90),
   outcomeAutoSaveSeconds: whole(10, 300),
@@ -204,7 +205,7 @@ export interface Dashboard {
     id: string;
     name: string;
     lastCallAt: string | null;
-    onCall: { name: string; since: string; direction: 'out' | 'in' } | null;
+    onCall: { name: string; phone: string; since: string; direction: 'out' | 'in' } | null;
     callbacks: number;
   }[];
   results: { userId: string; day: string; dials: number; answered: number; talkSeconds: number; saved: number }[];

@@ -54,6 +54,7 @@ export class Ear {
     let firstWords = 0;
     let on = true;
     let busy = false;
+    let doubted = false;
     let recorder: MediaRecorder;
     let current: Blob[];
     const stop = () => {
@@ -73,11 +74,15 @@ export class Ear {
         busy = false;
         if (!on) return;
         const now = Date.now();
+        // Hanging up on a call screener loses the client, so "nobody" has to be heard twice, on more words.
+        let who = heard?.who ?? '';
+        if (who === 'nobody' && !doubted) [doubted, who] = [true, ''];
+        else if (who !== 'nobody') doubted = false;
         if (heard?.said) {
           firstWords ||= now;
-          report(heard.said, heard.who);
+          report(heard.said, who);
         }
-        if (heard?.who || now - began > LONGEST_MS || (firstWords && now - firstWords > TALK_MS)) stop();
+        if (who || now - began > LONGEST_MS || (firstWords && now - firstWords > TALK_MS)) stop();
         else if (!firstWords && parts.length >= 4) {
           // Only ringing so far.
           recorder.stop();

@@ -58,13 +58,15 @@ export interface QueueItem extends Pick<DialState, 'status' | 'tries' | 'callbac
   claimedBy: string | null;
   /** It is too early or too late to call where this client lives. */
   resting?: boolean;
+  /** Dialed by anyone lately, or on a call in CTM right now: the dialer comes back later. Start and due callbacks don't wait. */
+  waiting?: boolean;
 }
 
 export type QueuePick =
   | { kind: 'client'; item: QueueItem; callback: boolean }
   | { kind: 'busy'; item: QueueItem; by: string }
   | { kind: 'blocked'; item: QueueItem }
-  /** `resting`: clients left for later because of calling hours. */
+  /** `resting`: clients left for later because of calling hours, or because they were called lately. */
   | { kind: 'end'; resting: number };
 
 export interface PickOptions {
@@ -78,7 +80,8 @@ export interface PickOptions {
 
 /** `items` are in queue order. Due callbacks come first, except right after pressing Start. */
 export function pickNext(items: QueueItem[], o: PickOptions): QueuePick {
-  const free = (x: QueueItem) => !x.dnc && !x.claimedBy && !x.resting;
+  const open = (x: QueueItem) => !x.dnc && !x.claimedBy && !x.resting;
+  const free = (x: QueueItem) => open(x) && !x.waiting;
   if (o.startId) {
     const item = items.find((x) => x.id === o.startId);
     if (item) {
@@ -88,14 +91,14 @@ export function pickNext(items: QueueItem[], o: PickOptions): QueuePick {
     }
   } else {
     const due = items
-      .filter((x) => callbackDue(x, o.now) && free(x))
+      .filter((x) => callbackDue(x, o.now) && open(x))
       .sort((a, b) => a.callbackAt!.getTime() - b.callbackAt!.getTime())[0];
     if (due) return { kind: 'client', item: due, callback: true };
   }
   const from = o.afterId ? items.findIndex((x) => x.id === o.afterId) + 1 : 0;
   const item = items.slice(from).find((x) => free(x) && isDialable(x, o.maxTries, o.now));
   if (item) return { kind: 'client', item, callback: callbackDue(item, o.now) };
-  return { kind: 'end', resting: items.filter((x) => x.resting && !x.dnc && !x.claimedBy && isDialable(x, o.maxTries, o.now)).length };
+  return { kind: 'end', resting: items.filter((x) => (x.resting || x.waiting) && !x.dnc && !x.claimedBy && isDialable(x, o.maxTries, o.now)).length };
 }
 
 /** The Back button: the nearest client above that can be called again. */

@@ -220,6 +220,18 @@ describe('dialer machine', () => {
     await waitFor(actor, (s) => s.matches('wrapUp'));
   });
 
+  it('hangs up on voicemail on the last try too, for agents who never leave one', async () => {
+    const { actor, dialed, hangups } = dialer([client(1)]);
+    actor.send({ type: 'START' });
+    for (const dials of [1, 2, 3]) {
+      await waitFor(actor, (s) => s.matches('calling') && dialed.length === dials);
+      actor.send({ type: 'HEARD', said: 'leave a message', who: 'nobody', never: true });
+      expect(hangups()).toBe(dials);
+      actor.send({ type: 'CALL_ENDED', talkSeconds: 22 });
+    }
+    await waitFor(actor, (s) => s.matches('wrapUp'));
+  });
+
   it('stays on the line with a call screener', async () => {
     const { actor, hangups } = dialer([client(1)]);
     actor.send({ type: 'START' });
@@ -238,6 +250,24 @@ describe('dialer machine', () => {
     actor.send({ type: 'MARK_ANSWERED' });
     expect(actor.getSnapshot().value).toBe('wrapUp');
     expect(dialed).toHaveLength(1);
+  });
+
+  it('skips while paused without dialing, and Resume calls the one it landed on', async () => {
+    const { actor, dialed, picks } = dialer([client(1), client(2)]);
+    actor.send({ type: 'START' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    actor.send({ type: 'CALL_ENDED', talkSeconds: 0 });
+    await waitFor(actor, (s) => s.matches('redialing'));
+    actor.send({ type: 'PAUSE' });
+    await waitFor(actor, (s) => s.matches('paused'));
+    actor.send({ type: 'NEXT' });
+    await waitFor(actor, (s) => s.matches('paused') && s.context.target?.entryId === 'e2');
+    expect(dialed).toEqual(['5552010001']);
+    expect(picks.at(-1)).toEqual({ afterEntryId: 'e1' });
+    expect(actor.getSnapshot().context.message).toContain('Next up: Client 2');
+    actor.send({ type: 'RESUME' });
+    await waitFor(actor, (s) => s.matches('calling'));
+    expect(dialed).toEqual(['5552010001', '5552010002']);
   });
 
   it('never dials after Pause, however late it is pressed', async () => {

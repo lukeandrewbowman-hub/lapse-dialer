@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { Activity, Callback, Campaign, ClientFile, Dashboard, Directory, Folder, Outcome, Product, QueueEntry, Settings, Sort, Stats, TldFile } from '@npd/shared';
+import type { Callback, Campaign, ClientFile, Dashboard, Directory, Folder, Outcome, Product, QueueEntry, Settings, Sort, Stats, TldFile } from '@npd/shared';
 import { api } from './api';
 import { myTimeZone, startOfToday } from './format';
 
@@ -23,7 +23,6 @@ export const dashboardQuery = queryOptions({
   refetchInterval: 15_000,
 });
 export const callbacksQuery = queryOptions({ queryKey: ['callbacks'], queryFn: () => api<Callback[]>('/callbacks'), refetchInterval: 30_000 });
-export const activityQuery = queryOptions({ queryKey: ['activity'], queryFn: () => api<Activity[]>('/activity'), refetchInterval: 60_000 });
 export const entriesQuery = (campaignId: string, sort: Sort) =>
   queryOptions({
     queryKey: ['entries', campaignId, sort],

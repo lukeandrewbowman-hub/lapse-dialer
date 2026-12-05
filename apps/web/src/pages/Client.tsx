@@ -39,7 +39,7 @@ function More({ phone, name }: { phone: string; name: string }) {
   );
 }
 
-/** A client's file, opened from search, Recent activity or an answered call. */
+/** A client's file, opened from search or an answered call. */
 export function ClientPage() {
   const phone = normalizePhone(useParams({ from: '/app/clients/$phone' }).phone) ?? '';
   const file = useQuery(clientQuery(phone)).data;

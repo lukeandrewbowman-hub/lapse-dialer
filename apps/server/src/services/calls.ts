@@ -10,7 +10,7 @@ import { HttpError } from '../http';
 import { callbackFor, keepFree, scheduleCallback } from './callbacks';
 import type { Ctm } from './ctm';
 import type { Listener } from './listener';
-import { claim, heldByOthers, release, triesFor, withClaimLock, type Tx } from './queue';
+import { claim, heldByOthers, release, triesFor, tryWindow, withClaimLock, type Tx } from './queue';
 import { priced } from './savings';
 import { loadSettings } from './settings';
 import { shareOutcome } from './sharing';
@@ -53,7 +53,7 @@ export async function startCall(db: Db, userId: string, input: z.output<typeof s
       const { start, end } = rules.callingHours;
       return { ok: false, reason: 'hours', message: `It's ${timeIn(zone, now)} for this client. Calls are allowed ${hourLabel(start)}–${hourLabel(end)} their time.` } as const;
     }
-    const tryNo = nextTryNumber(entry, rules.streakMinutes, now);
+    const tryNo = nextTryNumber(entry, tryWindow(rules), now);
     await claim(tx, entry.id, userId, rules.claimMinutes, now);
     await tx.update(entries).set({
       status: 'in_progress', tries: tryNo, lastDialedAt: now, callbackAt: null,
