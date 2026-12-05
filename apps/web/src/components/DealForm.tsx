@@ -77,7 +77,7 @@ export function DealForm({ sale, agents, close }: { sale?: Deal[]; agents: { id:
     if (!remove && policies.some((p) => toCents(p.premium) === null)) return toast('Enter the monthly premium');
     const kept = remove ? [] : policies;
     save.mutate({
-      client: text('client'), phone: text('phone') || null, state: state || null, soldOn, underwriting: text('underwriting') === 'yes', notes: text('notes'), userId: text('userId') || undefined,
+      client: text('client'), phone: text('phone') || null, state: state || null, soldOn, underwriting: text('underwriting') === 'yes', notes: text('notes'), userId: text('userId') || undefined, reinstated: deal?.reinstated ?? false,
       removed: (sale ?? []).filter((d) => !kept.some((p) => p.was?.id === d.id)).map((d) => d.id),
       policies: kept.map((p) => ({
         id: p.was?.id, productId: p.productId, premiumCents: toCents(p.premium)!,

@@ -1,8 +1,9 @@
 /** Asks for an outcome after a dialer call, or sets one from the list without a call. With no answer it saves itself after 30 seconds unless touched. */
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { formatPhone, type CallState, type ChosenPolicy, type OutcomeResult } from '@npd/shared';
 import { CallbackTime, useCallbackTime } from '../components/CallbackTime';
+import { DealPolicies, type DealPolicy } from '../components/DealPolicies';
 import { PaidPolicies, usePaidPolicies } from '../components/PaidPolicies';
 import { askForAlerts } from '../lib/alerts';
 import { api } from '../lib/api';
@@ -41,6 +42,8 @@ export function OutcomeSheet() {
   /** Null until someone changes what we assume. */
   const [policies, setPolicies] = useState<ChosenPolicy[] | null>(null);
   const [state, setState] = useState('');
+  const [dealt, setDealt] = useState<DealPolicy[]>([]);
+  const queryClient = useQueryClient();
   const [touched, setTouched] = useState(false);
   const [talk, setTalk] = useState(0);
   const [left, setLeft] = useState(0);
@@ -56,6 +59,7 @@ export function OutcomeSheet() {
     setNextDraft(listed?.edit?.nextDraft ?? '');
     setPolicies(listed?.edit?.payments.length || listed?.edit?.policies.length ? listed.edit.policies : null);
     setState('');
+    setDealt([]);
     setTouched(false);
     setTalk(wrap?.talkSeconds ?? 0);
     time.setAgent('');
@@ -112,9 +116,35 @@ export function OutcomeSheet() {
     }
     setListSaving(false);
   }
-  function save() {
+  /** Logs the policies as a new deal, before the outcome. False when it couldn't. */
+  async function logDeal(): Promise<boolean> {
+    if (!dealt.length) return toast('Pick the policies'), false;
+    if (dealt.some((p) => !p.productId || !p.premiumCents)) return toast('Pick a product and premium for each policy'), false;
+    setListSaving(true);
+    try {
+      await api('/deals', {
+        method: 'POST',
+        body: {
+          client: target!.name || about.name || 'Client', phone: target!.phone, state: state || about.state || null, soldOn: today, underwriting: false,
+          notes, reinstated: /reinstat/i.test(chosen!.name), policies: dealt.map(({ productId, premiumCents }) => ({ productId, premiumCents })), removed: [],
+        },
+      });
+      for (const key of ['deals', 'pay', 'dashboard']) void queryClient.invalidateQueries({ queryKey: [key] });
+      celebrate();
+      toast(`${chosen!.name}: deal logged`);
+      return true;
+    } catch (e) {
+      toast((e as Error).message);
+      return false;
+    } finally {
+      setListSaving(false);
+    }
+  }
+  async function save() {
     if (saving) return;
     if (!chosen) return toast('Pick an outcome first');
+    // Editing an outcome later doesn't log the deal again: that is changed on Deals.
+    if (chosen.logsDeal && !listed?.edit && !(await logDeal())) return;
     let callbackAt: string | undefined;
     if (chosen.needsCallbackTime) {
       if (!time.at || time.at.getTime() < Date.now() - 60_000) return toast('Pick a time in the future');
@@ -183,6 +213,7 @@ export function OutcomeSheet() {
             ))}
           </div>
           {chosen?.needsCallbackTime && <CallbackTime time={time} zone={target.timezone} />}
+          {chosen?.logsDeal && !listed?.edit && <DealPolicies known={about.known} value={dealt} onChange={(list) => { touch(); setDealt(list); }} state={state || about.state} setState={setState} />}
           {saves && <PaidPolicies known={about.known} value={paidFor} onChange={(list) => { touch(); setPolicies(list); }} state={state || about.state} setState={setState} />}
           {chosen?.needsPaymentDate && (
             <div className="grid grid-cols-2 gap-x-3 gap-y-2 font-medium">

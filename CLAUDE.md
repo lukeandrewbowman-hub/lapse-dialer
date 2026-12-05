@@ -129,6 +129,8 @@ and record an outcome.
   Paused, Skip (Next) only moves to the next client; Resume calls them. Activity & call history is a dropdown on the client page; there is no Recent activity panel.
   Managers can Listen to a call from the Team page (CTM phone `barge`, untested). Agents choose in My settings to leave voicemails on the last try or never (`users.voicemail`).
   A "nobody" verdict must be heard twice before hanging up, so call screeners aren't lost.
+- Reinstated (Luke, Dec 5): an outcome of kind `deal` (`outcomes.logs_deal`). The outcome box lists the client's policies to check; saving logs them on Deals
+  as a new deal with new commission, marked `deals.reinstated`. Editing the outcome later doesn't log it again.
 - Only Pause, going Away, an error or the end of the list stops the dialer (Luke, Dec 3). Next, Back, Hang up and Skip (the outcome box) keep it going, and it
   continues by itself 5 seconds after an incoming call ends (`interrupted`).
 - Automatic outcomes (Luke, Dec 3), on once `DEEPGRAM_API_KEY` is set: after calls under 2 minutes the dialer moves on without asking; `hearOutcome` sends CTM's

@@ -241,7 +241,14 @@
                                                                                 "type":  "date",
                                                                                 "primaryKey":  false,
                                                                                 "notNull":  false
-                                                                            }
+                                                                            },
+                                                        "reinstated":  {
+                                                                           "name":  "reinstated",
+                                                                           "type":  "boolean",
+                                                                           "primaryKey":  false,
+                                                                           "notNull":  true,
+                                                                           "default":  "false"
+                                                                       }
                                                     },
                                         "indexes":  {
                                                         "deals_sold_on_index":  {
@@ -2110,7 +2117,14 @@
                                                                           "primaryKey":  false,
                                                                           "notNull":  true,
                                                                           "default":  true
-                                                                      }
+                                                                      },
+                                                           "logs_deal":  {
+                                                                             "name":  "logs_deal",
+                                                                             "type":  "boolean",
+                                                                             "primaryKey":  false,
+                                                                             "notNull":  true,
+                                                                             "default":  "false"
+                                                                         }
                                                        },
                                            "indexes":  {
 

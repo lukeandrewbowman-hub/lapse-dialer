@@ -309,6 +309,7 @@ export interface Outcome {
   movesTo: 'converted' | 'dnc' | null;
   needsCallbackTime: boolean;
   needsPaymentDate: boolean;
+  logsDeal: boolean;
   autoSave: boolean;
   color: OutcomeColor | null;
   active: boolean;

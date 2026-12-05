@@ -80,7 +80,7 @@ function DealList({ admin }: { admin: boolean }) {
               <button key={d.id} data-testid="deal-row" className={`${row} h-14 w-full cursor-pointer border-b border-line text-left hover:bg-pane disabled:cursor-default disabled:hover:bg-card`}
                 disabled={!admin && sale.some((x) => x.status !== 'pending')} onClick={() => setOpen(sale)}>
                 <span className="min-w-0"><b className="block truncate font-semibold">{d.client}</b><span className="block truncate text-[12px] text-ink-2">{monthDay(d.soldOn)}{admin && ` · ${d.agent}`}</span></span>
-                <span className="min-w-0 truncate" title={sale.map(details).join('\n')}>{[...new Set(sale.map(shortName))].join(', ')}</span>
+                <span className="min-w-0 truncate" title={sale.map(details).join('\n')}>{d.reinstated && <span className="mr-1.5 text-[12px] font-semibold text-ink-2">Reinstated</span>}{[...new Set(sale.map(shortName))].join(', ')}</span>
                 <span className={money}>{total(sale, 'premiumCents')}</span>
                 <span className={money}><Earned deals={sale} of="businessCents" /></span>
                 <span className={`font-semibold ${money.includes('line') ? '' : 'text-good'} ${money}`}><Earned deals={sale} of="agentCents" /></span>
