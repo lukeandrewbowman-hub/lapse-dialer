@@ -1,8 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { formatCents, hasRole, type Dashboard } from '@npd/shared';
-import { usePhone } from '../layout/PhoneProvider';
-import { useToast } from '../layout/toast';
 import { meQuery } from '../lib/session';
 import { Title } from '../components/Title';
 import { pluralOf } from '../components/Wins';
@@ -50,20 +48,11 @@ function Days({ data, day, onPick }: { data: Dashboard; day: string; onPick: (da
   );
 }
 
-/** A manager joins an agent's call through CTM, as a listener. */
-function Listen({ phone, name }: { phone: string; name: string }) {
-  const { ctm } = usePhone();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  if (!phone) return null;
-  async function listen() {
-    if (!ctm) return toast('The phone is not ready yet.');
-    setBusy(true);
-    toast((await ctm.listenIn(phone)) ? `Listening to the call with ${name}` : ctm.problem);
-    setBusy(false);
-  }
-  return <button className="shrink-0 cursor-pointer font-medium text-accent hover:underline disabled:opacity-50" disabled={busy} title="Listen in through CTM" onClick={listen}>Listen</button>;
-}
+/** Listening in is only on CTM's website. Its embedded phone can only "barge", which takes the call over and drops the agent (Dec 5). */
+const Listen = () => (
+  <a className="shrink-0 font-medium text-accent hover:underline" href="https://app.calltrackingmetrics.com/" target="_blank" rel="noreferrer"
+    title="Opens CTM. On its real-time dashboard, find this call and press Listen.">Listen</a>
+);
 
 type Win = Dashboard['wins'][number];
 /** Only deals earn commission. Saves keep what the carrier had already paid. */
@@ -127,7 +116,7 @@ export function TeamPage() {
             <div key={a.id} data-testid="agent-row" className={`${look} h-14 border-b border-line`} style={columns}>
               <span className="min-w-0"><b className="block truncate font-semibold">{a.name}</b>
               {isToday && <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-2">
-                {a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span>{manager && <Listen phone={a.onCall.phone} name={a.onCall.name} />}</>}
+                {a.onCall && <><i className="size-2 shrink-0 rounded-full bg-good" /><span className="truncate" title={`On a call: ${a.onCall.name}`}>{a.onCall.name}</span><span className="font-mono">{mmss(Math.max(0, Math.floor((Date.now() - new Date(a.onCall.since).getTime()) / 1000)))}</span>{manager && <Listen />}</>}
                 {!a.onCall && <span className="truncate text-ink-3">{a.lastCallAt ? `Last call ${ago(a.lastCallAt).toLowerCase()}` : 'No calls lately'}</span>}
               </span>}</span>
               {numbers(a.t, a.wins, a.callbacks)}

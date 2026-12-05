@@ -10,6 +10,9 @@ it.each([
   "We're sorry, your call cannot be completed as dialed.",
   'The number you have dialed is not in service',
   'please leave. A message',
+  '(555) 201-0001',
+  '555-201-0001 is not available.',
+  'The number 555 201 0001',
 ])('knows nobody answered: %s', (said) => expect(heardIn(said)).toBe('nobody'));
 
 it.each([
@@ -28,4 +31,5 @@ it.each([
   // Either a greeting or a screener, so not decided by wording alone.
   'Please leave your name and reason for calling',
   'Please state your name and number and a brief message',
+  '555', 'Hi, my number is 555 201 0001',
 ])('leaves the rest open: %s', (said) => expect(heardIn(said)).toBe(''));

@@ -25,8 +25,12 @@ const NOBODY = [
   /\bnumber you (?:have )?(?:dialed|called|are calling|reached|have reached) (?:is|has been) (?:not|no longer|disconnected|changed|temporarily)/,
 ];
 
+/** A carrier's greeting reads out the number first ("555 201 0001 is not available"). A person or a screener never does (Luke, Dec 5). */
+const startsWithNumber = (said: string) => (/^[\s\d().+-]+/.exec(said.replace(/^\W*(?:the )?(?:phone )?number\W*/i, ''))?.[0].replace(/\D/g, '').length ?? 0) >= 7;
+
 /** What the first words of a call say by themselves. */
 export function heardIn(said: string): Heard {
+  if (startsWithNumber(said)) return 'nobody';
   const words = said.toLowerCase().replace(/’/g, "'").replace(/[^a-z']+/g, ' ');
   if (SCREENING.some((s) => s.test(words))) return 'screening';
   if (ASKS.test(words)) return MESSAGE.test(words) ? '' : 'screening';

@@ -127,7 +127,8 @@ and record an outcome.
 - Overlaps (Luke, Dec 5): the dialer never picks a client someone else is on a call with (any call in this app, `heldByOthers`; CTM calls outside it, `liveCalls`, untested),
   nor anyone dialed by anyone within `redialMinutes` (Settings > Rules, default 60). Start and due callbacks skip the wait. Tries still count across it (`tryWindow`).
   Paused, Skip (Next) only moves to the next client; Resume calls them. Activity & call history is a dropdown on the client page; there is no Recent activity panel.
-  Managers can Listen to a call from the Team page (CTM phone `barge`, untested). Agents choose in My settings to leave voicemails on the last try or never (`users.voicemail`).
+  Team page Listen only opens CTM's website: CTM's phone `barge` takes the call over and drops the agent, so never use it. Live listen is on CTM's real-time dashboard.
+  Speech that starts with a phone number is a voicemail greeting (Luke). Agents choose in My settings to leave voicemails on the last try or never (`users.voicemail`).
   A "nobody" verdict must be heard twice before hanging up, so call screeners aren't lost.
 - Reinstated (Luke, Dec 5): an outcome of kind `deal` (`outcomes.logs_deal`). The outcome box lists the client's policies to check; saving logs them on Deals
   as a new deal with new commission, marked `deals.reinstated`. Editing the outcome later doesn't log it again.
