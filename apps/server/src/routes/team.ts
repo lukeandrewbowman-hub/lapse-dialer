@@ -11,14 +11,12 @@ import { auditLog, calls, campaignEntries as entries, campaigns, clients, deals,
 import { HttpError, type Guard } from '../http';
 import { deleteCallback, editCallback, scheduleCallback } from '../services/callbacks';
 import { deleteOutcome, editOutcome } from '../services/calls';
-import { fullName } from '../services/queue';
+import { fullName, LONGEST_CALL } from '../services/queue';
 import { paymentsOf, savingsOf } from '../services/savings';
 import { loadSettings } from '../services/settings';
 
 const params = z.object({ id: z.uuid() });
 const DAYS = 14;
-/** A page closed mid-call never reports the end, so older calls don't count as live. */
-const LONGEST_CALL = 60 * 60_000;
 
 export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
   /** Everyone's results for the last two weeks, and who is on a call right now. Days are the viewer's. */
@@ -73,7 +71,7 @@ export function teamRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
         return {
           ...p,
           lastCallAt: r?.call.startedAt.toISOString() ?? null,
-          onCall: live ? { name: fullName(r), since: r.call.startedAt.toISOString(), direction: r.call.direction } : null,
+          onCall: live ? { name: fullName(r), phone: (r.call.direction === 'in' ? r.call.fromNumber : r.call.toNumber) ?? '', since: r.call.startedAt.toISOString(), direction: r.call.direction } : null,
           callbacks: due.filter((c) => c.userId === p.id).length,
         };
       }),

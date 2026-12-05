@@ -29,6 +29,8 @@ export const users = pgTable('users', {
   maxTries: integer(),
   /** Seconds before an unanswered call's outcome saves itself. Empty means the team's. */
   outcomeAutoSaveSeconds: integer(),
+  /** On voicemail: leave a message on the last try, or never. */
+  voicemail: text().$type<'last' | 'never'>().notNull().default('last'),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -127,6 +129,7 @@ export const outcomes = pgTable('outcomes', {
   color: text().$type<OutcomeColor>(),
   tracked: boolean().notNull().default(false),
   needsPaymentDate: boolean().notNull().default(false),
+  logsDeal: boolean().notNull().default(false),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
 });
@@ -250,6 +253,8 @@ export const deals = pgTable('deals', {
   startsOn: date(),
   paidTo: date(),
   chargedBackOn: date(),
+  /** A lapsed policy put back in force: a new deal, with new commission. */
+  reinstated: boolean().notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [index().on(t.soldOn), index().on(t.payWeek)]);
 

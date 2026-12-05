@@ -15,8 +15,8 @@ const params = z.object({ id: z.uuid() });
 const PAGE = 100;
 
 const rulesOf = (kind: OutcomeKind) => {
-  const { isFinal, countsAsAnswered, movesTo, needsCallbackTime, needsPaymentDate } = OUTCOME_KINDS[kind];
-  return { isFinal, countsAsAnswered, movesTo, needsCallbackTime, needsPaymentDate };
+  const { isFinal, countsAsAnswered, movesTo, needsCallbackTime, needsPaymentDate, logsDeal } = OUTCOME_KINDS[kind];
+  return { isFinal, countsAsAnswered, movesTo, needsCallbackTime, needsPaymentDate, logsDeal };
 };
 
 export function settingsRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {

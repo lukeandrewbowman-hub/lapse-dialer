@@ -196,7 +196,7 @@ describe('talk time from CTM', () => {
     await end(ann, c.callId, 2); // the page thought it barely connected
     const [row] = await t.database.db.select().from(calls).where(eq(calls.id, c.callId));
     const fake: Ctm = {
-      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }), liveCalls: async () => [],
       findTalkTime: async () => ({ ctmCallId: 'ctm-1', talkSeconds: 95 }), recording: async () => null,
     };
     expect(await syncTalkTime(t.database.db, fake, row!.id)).toBe(true);
@@ -223,7 +223,7 @@ describe('voicemail', () => {
     const ended = await call('PATCH', `/api/calls/${callId}`, { cookie: ann.cookie, body: { talkSeconds: 24, voicemail: true } });
     expect(ended.json()).toMatchObject({ answered: false, lastTry: false });
     const fake: Ctm = {
-      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+      phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }), liveCalls: async () => [],
       findTalkTime: async () => ({ ctmCallId: 'ctm-vm', talkSeconds: 24 }), recording: async () => null,
     };
     await syncTalkTime(t.database.db, fake, callId);
@@ -234,7 +234,7 @@ describe('voicemail', () => {
 
 describe('outcomes from recordings', () => {
   const ctm = (id: string, recording: Blob | null = new Blob(['x'])): Ctm => ({
-    phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }),
+    phoneAccess: async () => ({}), directory: async () => ({ numbers: [], agents: [] }), liveCalls: async () => [],
     findTalkTime: async () => ({ ctmCallId: id, talkSeconds: 40 }), recording: async () => recording,
   });
   const hears = (name: string) => ({ outcome: async (_: Blob, choices: string[]) => choices.indexOf(name) + 1 });
@@ -361,5 +361,24 @@ describe('CTM phone sign-in', () => {
     expect((await call('POST', '/api/ctm/phone-access', { body: {} })).statusCode).toBe(401);
     const res = await call('POST', '/api/ctm/phone-access', { cookie: ann.cookie, body: { email: 'boss@example.com' } });
     expect(res.json()).toMatchObject({ status: 'error' });
+  });
+});
+
+describe('who the dialer leaves alone', () => {
+  it('skips someone a teammate is on the phone with, and anyone dialed in the last hour', async () => {
+    campaignId = (await call('POST', '/api/campaigns', { cookie: manager.cookie, body: { name: 'Overlap' } })).json().id;
+    const tina = await addClient('Talking Tina', '5552019901');
+    const rick = await addClient('Recent Rick', '5552019902');
+    await addClient('Zed Zero', '5552019903');
+    // Bob is talking to Tina from the dial pad, and has just tried Rick once.
+    expect((await call('POST', '/api/calls', { cookie: bob.cookie, body: { source: 'softphone', phone: '5552019901' } })).json()).toMatchObject({ ok: true });
+    const r = await dial(bob, rick);
+    await call('PATCH', `/api/calls/${r.callId}`, { cookie: bob.cookie, body: { talkSeconds: 0, movedOn: true } });
+    expect(await next(ann)).toMatchObject({ kind: 'client', target: { name: 'Zed Zero' } });
+    expect(await next(ann, { afterEntryId: (await queue()).at(-1)!.id })).toEqual({ kind: 'end', resting: 1 });
+    // Start on someone being talked to is refused; Start on someone called lately is the agent's choice.
+    expect(await next(ann, { startEntryId: tina })).toMatchObject({ kind: 'busy', by: 'Bob Agent' });
+    expect(await dial(ann, tina)).toMatchObject({ ok: false, reason: 'busy' });
+    expect(await next(ann, { startEntryId: rick })).toMatchObject({ kind: 'client', target: { name: 'Recent Rick', tryNo: 2 } });
   });
 });

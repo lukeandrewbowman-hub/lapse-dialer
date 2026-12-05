@@ -6,13 +6,14 @@ import type { Db } from '../db';
 import { campaignEntries as entries } from '../db/schema';
 import type { Guard } from '../http';
 import type { Jobs } from '../jobs';
+import type { Ctm } from '../services/ctm';
 import { callState, endCall, saveOutcome, setOutcome, startCall } from '../services/calls';
 import { queueEntries, release, takeFromQueue } from '../services/queue';
 
 const params = z.object({ id: z.uuid() });
 const listQuery = z.object({ sort: z.enum(SORTS).default('urgent'), since: z.iso.datetime({ offset: true }).optional() });
 
-export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, jobs: Jobs) {
+export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, jobs: Jobs, ctm: Ctm | null) {
   app.get('/api/campaigns/:id/entries', async (req) => {
     const user = await requireUser(req);
     const { sort, since } = listQuery.parse(req.query);
@@ -22,7 +23,9 @@ export function dialingRoutes(app: FastifyInstance, db: Db, requireUser: Guard, 
   app.post('/api/campaigns/:id/next', async (req) => {
     const user = await requireUser(req);
     const { sort, timeZone, ...how } = nextSchema.parse(req.body);
-    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, timeZone, how);
+    // Calls placed outside this app (old dialer, CTM website) only show in CTM. Without an answer from CTM, dialing goes on.
+    const live = ctm ? await ctm.liveCalls().catch((error) => (req.log.warn(error), [])) : [];
+    return takeFromQueue(db, params.parse(req.params).id, user.id, sort, timeZone, how, new Set(live.flatMap((c) => c.numbers)));
   });
 
   app.post('/api/campaigns/:id/prev', async (req) => {

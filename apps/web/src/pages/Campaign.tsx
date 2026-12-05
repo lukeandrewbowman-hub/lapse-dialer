@@ -190,6 +190,7 @@ export function CampaignPage() {
   const calling = mine && (state.matches('calling') || state.matches('movingOn'));
   const current = mine && calling ? ctx.target?.entryId ?? null : null;
   const started = mine && !state.matches('idle');
+  const paused = mine && state.matches('paused');
   const elapsed = useTimer(calling && phoneLive);
 
   useEffect(() => {
@@ -198,8 +199,8 @@ export function CampaignPage() {
     else setSelected((entries.find((e) => e.id === lastOpen.get(id)) ?? entries[0]!).id);
   }, [entries, selected, id]);
   useEffect(() => {
-    if (busy && ctx.target) setSelected(ctx.target.entryId);
-  }, [busy, ctx.target]);
+    if ((busy || paused) && ctx.target) setSelected(ctx.target.entryId);
+  }, [busy, paused, ctx.target]);
   useEffect(() => {
     if (mine && ctx.notice) toast(ctx.notice);
   }, [mine, ctx.notice, toast]);
@@ -297,6 +298,7 @@ export function CampaignPage() {
               {!busy && chosen && !chosen.dnc && <button className="btn" title="Without calling" onClick={() => setOutcome(chosen)}>Set outcome</button>}
               {can.answered && <button className="btn" title="Mark answered (A)" onClick={() => send({ type: 'MARK_ANSWERED' })}>Answered</button>}
               {busy && can.move && <button className="btn" title="Hang up and call the next client (→)" onClick={() => send({ type: 'NEXT' })}>Next</button>}
+              {!busy && can.move && <button className="btn" title="Skip to the next client without calling (→)" onClick={() => send({ type: 'NEXT' })}>Skip</button>}
               {picked ? <button className="btn" onClick={startHere}>Call selected</button>
                 : can.redial && <button className="btn" title="Redial (R)" onClick={() => send({ type: 'REDIAL' })}>Redial</button>}
               {can.pause ? (

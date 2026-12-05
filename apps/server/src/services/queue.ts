@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { nextTryNumber, pickNext, pickPrevious, withinCallingHours, type NextResult, type QueueItem, type QueuePick, type Sort } from '@npd/shared';
 import type { Db } from '../db';
 import { calls, campaignEntries as entries, campaigns, clients, doNotCall, entryPolicies, outcomes, users } from '../db/schema';
@@ -21,14 +21,27 @@ export function withClaimLock<T>(db: Db, work: (tx: Tx) => Promise<T>) {
   });
 }
 
-/** Clients (not just entries) that some other agent holds right now, with that agent's name. */
+/** A page closed mid-call never reports the end, so older calls don't count as live. */
+export const LONGEST_CALL = 60 * 60_000;
+
+/**
+ * Clients (not just entries) that some other agent holds right now, with that agent's name:
+ * claimed by their dialer, or on a call with them from anywhere in this app (softphone, incoming).
+ */
 export async function heldByOthers(db: Db | Tx, userId: string, now: Date) {
-  const rows = await db
-    .select({ clientId: entries.clientId, by: users.name })
-    .from(entries)
-    .innerJoin(users, eq(users.id, entries.claimedBy))
-    .where(and(isNotNull(entries.claimedBy), ne(entries.claimedBy, userId), gt(entries.claimedUntil, now)));
-  return new Map(rows.map((r) => [r.clientId, r.by]));
+  const number = sql`case when ${calls.direction} = 'in' then ${calls.fromNumber} else ${calls.toNumber} end`;
+  const [claimed, talking] = await Promise.all([
+    db.select({ clientId: entries.clientId, by: users.name })
+      .from(entries)
+      .innerJoin(users, eq(users.id, entries.claimedBy))
+      .where(and(isNotNull(entries.claimedBy), ne(entries.claimedBy, userId), gt(entries.claimedUntil, now))),
+    db.select({ clientId: clients.id, by: users.name })
+      .from(calls)
+      .innerJoin(users, eq(users.id, calls.userId))
+      .innerJoin(clients, or(eq(clients.id, calls.clientId), eq(clients.phone, number)))
+      .where(and(isNull(calls.endedAt), ne(calls.userId, userId), gt(calls.startedAt, new Date(now.getTime() - LONGEST_CALL)))),
+  ]);
+  return new Map([...claimed, ...talking].map((r) => [r.clientId, r.by]));
 }
 
 export async function listQueue(db: Db | Tx, campaignId: string, sort: Sort, userId: string, now = new Date()) {
@@ -108,6 +121,8 @@ export async function takeFromQueue(
   sort: Sort,
   timeZone: string | undefined,
   how: { startEntryId?: string; afterEntryId?: string } | { beforeEntryId: string },
+  /** Numbers on a call in CTM right now, outside this app. */
+  inCtm: Set<string> = new Set(),
 ): Promise<NextResult> {
   const rules = await loadSettings(db);
   return withClaimLock(db, async (tx) => {
@@ -118,10 +133,15 @@ export async function takeFromQueue(
     const rows = await listQueue(tx, campaignId, sort, userId, now);
     // A callback waits for the agent it is for, as long as they work here.
     const team = new Set((await tx.select({ id: users.id }).from(users).where(and(eq(users.active, true), ne(users.id, userId)))).map((u) => u.id));
+    const lately = await calledSince(tx, new Date(now.getTime() - rules.redialMinutes * 60_000));
     const items = rows.map((r) => {
       const zone = r.client.timezone ?? timeZone;
       const theirs = r.entry.status === 'callback' && !!r.entry.callbackBy && team.has(r.entry.callbackBy);
-      return { ...toItem(r), ...(theirs && { callbackAt: NEVER }), resting: !!zone && !withinCallingHours(zone, now, rules.callingHours) };
+      return {
+        ...toItem(r), ...(theirs && { callbackAt: NEVER }),
+        resting: !!zone && !withinCallingHours(zone, now, rules.callingHours),
+        waiting: lately.has(r.client.phone) || inCtm.has(r.client.phone),
+      };
     });
     const picked: QueuePick = 'beforeEntryId' in how
       ? pickPrevious(items, how.beforeEntryId)
@@ -132,7 +152,17 @@ export async function takeFromQueue(
     if (picked.kind === 'busy') return { kind: 'busy', ...who, by: picked.by };
     if (picked.kind === 'blocked') return { kind: 'blocked', ...who };
     await claim(tx, row.entry.id, userId, rules.claimMinutes, now);
-    const tryNo = picked.callback || 'beforeEntryId' in how ? 1 : nextTryNumber(row.entry, rules.streakMinutes, now);
+    const tryNo = picked.callback || 'beforeEntryId' in how ? 1 : nextTryNumber(row.entry, tryWindow(rules), now);
     return { kind: 'client', target: { ...who, phone: row.client.phone, tryNo, callback: picked.callback, timezone: row.client.timezone } };
   });
+}
+
+/** Tries left over by one agent are made later by another, so they still count after the wait between dials. */
+export const tryWindow = (rules: { streakMinutes: number; redialMinutes: number }) => rules.streakMinutes + rules.redialMinutes;
+
+/** Numbers anyone has dialed since then, from any list or the softphone. */
+async function calledSince(db: Db | Tx, since: Date) {
+  const rows = await db.select({ phone: calls.toNumber, at: max(calls.startedAt) }).from(calls)
+    .where(and(eq(calls.direction, 'out'), gt(calls.startedAt, since), isNotNull(calls.toNumber))).groupBy(calls.toNumber);
+  return new Set(rows.map((r) => r.phone!));
 }

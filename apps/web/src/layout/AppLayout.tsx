@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { Link, Outlet, useParams } from '@tanstack/react-router';
+import { Link, Outlet, useParams, useRouterState } from '@tanstack/react-router';
+import { formatPhone } from '@npd/shared';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Icon, Mark, type IconName } from '../components/Icon';
 import { iconOf, pluralOf } from '../components/Wins';
@@ -9,7 +10,6 @@ import { useNow } from '../lib/now';
 import { callbacksQuery, campaignsQuery, outcomesQuery, statsQuery } from '../lib/queries';
 import { meQuery } from '../lib/session';
 import { isDark, setDark } from '../lib/theme';
-import { Activity } from './Activity';
 import { OutcomeSheet } from './OutcomeSheet';
 import { PhoneProvider, useDialerState, usePhone, usePhoneState } from './PhoneProvider';
 import { Reminders } from './Reminders';
@@ -57,21 +57,43 @@ function PhoneProblem() {
   );
 }
 
-/** On any other page while dialing or talking: back to the campaign, or to the client on the phone. */
+/** Where the agent was last working: a campaign they opened, or someone they called. Kept for this tab. */
+type Work = { campaignId: string } | { phone: string; name: string };
+const WORK = 'npd.lastWork';
+const savedWork = (): Work | null => { try { return JSON.parse(sessionStorage.getItem(WORK) ?? 'null') as Work | null; } catch { return null; } };
+
+/** On any other page: back to the call, the campaign being dialed, or wherever the agent was last working. */
 function BackToWork() {
   const { dialerCampaign, onScreen } = usePhone();
-  const { id, phone } = useParams({ strict: false });
-  const campaign = useQuery(campaignsQuery).data?.find((c) => c.id === dialerCampaign);
+  const { phone } = useParams({ strict: false });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const onCampaign = /^\/campaigns\/([^/]+)$/.exec(path)?.[1];
+  const campaigns = useQuery(campaignsQuery).data;
   const started = useDialerState((s) => !s.matches('idle') && !s.matches('finished'));
   const dialerCall = useDialerState((s) => s.matches('calling') || s.matches('movingOn'));
   const talkingTo = usePhoneState((s) => (s.matches('dialing') || s.matches('answering') || s.matches('live') ? s.context.number : ''));
+  const [work, setWork] = useState(savedWork);
+  const remember = (w: Work) => { sessionStorage.setItem(WORK, JSON.stringify(w)); setWork(w); };
+  useEffect(() => { if (onCampaign) remember({ campaignId: onCampaign }); }, [onCampaign]);
+  useEffect(() => {
+    if (talkingTo) remember({ phone: talkingTo, name: onScreen?.phone === talkingTo ? onScreen.name : '' });
+  }, [talkingTo, onScreen]);
   const look = 'btn max-w-[260px] min-w-0 shrink-0';
+  const back = (text: string) => <><Icon name="back" className="size-4" /><span className="truncate">{text}</span></>;
+  const toCampaign = (id: string) => {
+    const campaign = campaigns?.find((c) => c.id === id);
+    // A client's page already has this link as its title.
+    if (!campaign || onCampaign === id || phone) return null;
+    return <Link to="/campaigns/$id" params={{ id }} className={look}>{back(`Back to ${campaign.name}`)}</Link>;
+  };
   if (talkingTo && !dialerCall) {
-    return onScreen?.phone === talkingTo ? null : <Link to="/clients/$phone" params={{ phone: talkingTo }} className={look}><Icon name="back" className="size-4" />Back to your call</Link>;
+    return onScreen?.phone === talkingTo ? null : <Link to="/clients/$phone" params={{ phone: talkingTo }} className={look}>{back('Back to your call')}</Link>;
   }
-  // A client's page already has this link as its title.
-  if (!started || !campaign || id === campaign.id || phone) return null;
-  return <Link to="/campaigns/$id" params={{ id: campaign.id }} className={look}><Icon name="back" className="size-4" /><span className="truncate">Back to {campaign.name}</span></Link>;
+  if (started && dialerCampaign) return toCampaign(dialerCampaign);
+  if (!work) return null;
+  if ('campaignId' in work) return toCampaign(work.campaignId);
+  if (phone === work.phone) return null;
+  return <Link to="/clients/$phone" params={{ phone: work.phone }} className={look}>{back(`Back to ${work.name || formatPhone(work.phone)}`)}</Link>;
 }
 
 function Kpis() {
@@ -148,7 +170,7 @@ export function AppLayout() {
               </header>
               <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_330px] gap-4 pr-[18px] pb-[18px] pl-[22px] max-[1400px]:grid-cols-[minmax(0,1fr)_300px] max-[1400px]:gap-3">
                 <div className="min-h-0 min-w-0"><Outlet /></div>
-                <div className="flex min-h-0 flex-col gap-4"><Softphone /><Activity /></div>
+                <div className="flex min-h-0 flex-col gap-4"><Softphone /></div>
               </div>
             </main>
           </div>

@@ -46,6 +46,7 @@ export interface Deal {
   startsOn: string | null;
   paidTo: string | null;
   notes: string | null;
+  reinstated: boolean;
   status: DealStatus;
   /** The Monday of the week it counts in, once someone has said. */
   payWeek: string | null;
@@ -163,6 +164,8 @@ const deal = z.object({
   notes: z.string().trim().max(2000),
   /** Only admins can log a deal for someone else. */
   userId: z.uuid().optional(),
+  /** Lapsed policies put back in force. */
+  reinstated: z.boolean().default(false),
 });
 /** A client's policies, new ones and ones already logged (with an id). */
 export const saleSchema = deal.extend({

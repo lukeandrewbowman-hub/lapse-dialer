@@ -16,10 +16,16 @@ it.each([
   "Hi, if you record your name and reason for calling, I'll see if this person is available.",
   "The person you're calling is using a screening service from Google. Go ahead and say your name and why you're calling.",
   "I'll see if they're available. You can also leave a message.",
+  'Please say your name after the tone.',
+  'Hi, this is a call assistant. Who is calling?',
+  'Hello, may I ask why you are calling?',
+  'Please stay on the line while I see who this is.',
+  'Hi, if you record your name',
 ])('knows call screening: %s', (said) => expect(heardIn(said)).toBe('screening'));
 
 it.each([
   '', 'Hello?', "She's not available right now, do you want to leave a message?", 'Can I take a message?', 'I got your voicemail yesterday',
   // Either a greeting or a screener, so not decided by wording alone.
   'Please leave your name and reason for calling',
+  'Please state your name and number and a brief message',
 ])('leaves the rest open: %s', (said) => expect(heardIn(said)).toBe(''));

@@ -29,7 +29,7 @@ export function dealRoutes(app: FastifyInstance, db: Db, requireUser: Guard) {
       const since = r && r.log.at.toISOString().slice(0, 10) > d.soldOn ? (r.log.paid === null ? r.name : `${r.name}, ${r.log.paid ? 'went through' : "didn't go through"}`) : null;
       return {
         id: d.id, userId: d.userId, agent, client: d.client, phone: d.phone, state: d.state, productId: d.productId, product: p.name, carrier: p.carrier, monthly: p.monthly, endedOn: d.endedOn, premiumCents: d.premiumCents,
-        soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, startsOn: d.startsOn, paidTo: d.paidTo, notes: d.notes, status: d.status, payWeek: d.payWeek,
+        soldOn: d.soldOn, underwriting: d.underwriting, postdate: d.postdate, startsOn: d.startsOn, paidTo: d.paidTo, notes: d.notes, reinstated: d.reinstated, status: d.status, payWeek: d.payWeek,
         businessCents: d.businessCents ?? estimate.businessCents, agentCents: d.agentCents ?? estimate.agentCents,
         receivedCents: d.receivedCents, chargebackCents: d.chargebackCents, chargedBackOn: d.chargedBackOn, since,
       };

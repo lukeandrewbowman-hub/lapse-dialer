@@ -82,6 +82,18 @@ it('keeps a postdated deal for the week its payment is in, and unanswered ones u
   expect(await inWeek('2026-12-21')).toContain('Pat Postdated');
 });
 
+it('logs reinstated policies as a new deal with its own commission, and keeps them marked when edited', async () => {
+  const policies = [{ productId: product('Cancer'), premiumCents: 3000 }];
+  await send('POST', '/api/deals', { ...deal, client: 'Rita Reinstated', reinstated: true, policies }, ann);
+  const [d] = (await deals(ann)).filter((x) => x.client === 'Rita Reinstated');
+  expect(d).toMatchObject({ reinstated: true, status: 'pending' });
+  expect(d!.agentCents).toBeGreaterThan(0);
+  await send('POST', '/api/deals', { ...deal, client: 'Rita Reinstated', reinstated: d!.reinstated, policies: [{ id: d!.id, ...policies[0]!, premiumCents: 3500 }] }, ann);
+  expect((await deals(ann)).find((x) => x.id === d!.id)).toMatchObject({ reinstated: true, premiumCents: 3500 });
+  const outcomes = await get<{ name: string; logsDeal: boolean; movesTo: string | null }[]>('/api/outcomes', ann);
+  expect(outcomes.find((o) => o.name === 'Reinstated')).toMatchObject({ logsDeal: true, movesTo: 'converted' });
+});
+
 it('shows what has happened to the client since', async () => {
   const outcomes = await get<{ id: string; name: string }[]>('/api/outcomes');
   const soldOn = addDays(new Date().toISOString().slice(0, 10), -10);

@@ -23,7 +23,7 @@ export function MySettings() {
   const client = useQueryClient();
   const toast = useToast();
   const save = useMutation({
-    mutationFn: (body: Partial<Pick<User, 'maxTries' | 'outcomeAutoSaveSeconds'>>) => api<User>('/me', { method: 'PATCH', body }),
+    mutationFn: (body: Partial<Pick<User, 'maxTries' | 'outcomeAutoSaveSeconds' | 'voicemail'>>) => api<User>('/me', { method: 'PATCH', body }),
     onSuccess: (user) => {
       client.setQueryData(meQuery.queryKey, user);
       void client.invalidateQueries({ queryKey: ['campaigns'] });
@@ -58,6 +58,12 @@ export function MySettings() {
           <select className="field" aria-label="My outcome timer" value={me.outcomeAutoSaveSeconds ?? ''} onChange={(e) => save.mutate({ outcomeAutoSaveSeconds: own(e.target.value) })}>
             <option value="">Same as the team{rules ? ` (${rules.outcomeAutoSaveSeconds} seconds)` : ''}</option>
             {[10, 15, 20, 30, 45, 60, 120].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+          </select>
+        </Row>
+        <Row label="Voicemail" hint="When the dialer hears a voicemail greeting. Call screeners are never hung up on.">
+          <select className="field" aria-label="My voicemail choice" value={me.voicemail} onChange={(e) => save.mutate({ voicemail: e.target.value as User['voicemail'] })}>
+            <option value="last">Leave one on the last try</option>
+            <option value="never">Never leave voicemails</option>
           </select>
         </Row>
         {numbers.length > 0 && (

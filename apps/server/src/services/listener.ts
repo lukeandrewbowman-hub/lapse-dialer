@@ -49,10 +49,13 @@ export function createJudge({ ANTHROPIC_API_KEY: apiKey }: Env): Judge {
           'The transcript is automatic, may contain mistakes, and may stop mid-sentence because the call is still going on.\n\n' +
           `${JSON.stringify(said)}\n\nWho picked up?\n` +
           '- nobody: a voicemail greeting (a personal one too), a full mailbox, or a phone company recording, such as a number not in service or a customer who is unavailable.\n' +
-          '- screening: an assistant or service that asks who is calling or why, or to press a key, before it connects the call. The client may be listening.\n' +
+          '- screening: an assistant or service (Google Call Screen, Apple, Samsung Bixby, a carrier\'s call filter, an AI receptionist) that asks who is calling or why, ' +
+          'to say or record a name, to stay on the line, or to press a key, before it connects the call. The client may be listening. ' +
+          'It is screening even when it mentions a tone, a recording or a message.\n' +
           '- person: someone talking live.\n' +
-          '- unclear: it could still be more than one of these. A bare "Hello?" or a name is unclear, because greetings start like that too. ' +
-          'So is being asked for a name and reason, until it is clear whether that is for a message or for screening.',
+          '- unclear: anything else, including words cut off before it is certain. A bare "Hello?" or a name is unclear, because greetings start like that too. ' +
+          'So is being asked for a name and reason, until it is clear whether that is for a message or for screening.\n\n' +
+          'Hanging up on a screener loses the client, so answer nobody only when you are certain no screener could say this.',
       }],
     });
     const who = parsed_output?.who ?? 'unclear';

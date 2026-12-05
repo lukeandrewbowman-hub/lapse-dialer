@@ -93,20 +93,30 @@ function AddNote({ phone }: { phone: string }) {
 
 const FEW = 4;
 const TABS = ['Notes', 'Calls', 'Callbacks'] as const;
+const HISTORY_OPEN = 'npd.historyOpen';
 
 function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; loading: boolean }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Notes');
   const [all, setAll] = useState(false);
+  // Closed unless the agent opened it last time.
+  const [open, setOpen] = useState(() => localStorage.getItem(HISTORY_OPEN) === '1');
+  const toggle = () => { localStorage.setItem(HISTORY_OPEN, open ? '0' : '1'); setOpen(!open); };
   const me = useSuspenseQuery(meQuery).data!;
   const { setOutcomeFor } = usePhone();
   const callbacks = (useQuery(callbacksQuery).data ?? []).filter((c) => c.phone === file.phone);
   const rows = { Notes: notes, Calls: file.calls, Callbacks: callbacks }[tab];
   const some = <T,>(list: T[]) => (all ? list : list.slice(0, FEW));
   return (
-    <section className="card shrink-0 px-5 py-4">
-      <Title icon="history" text="Activity & call history">
-        {rows.length > FEW && <button className={more} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `View all ${rows.length}`}</button>}
-      </Title>
+    <section className="card shrink-0 px-5 py-3">
+      <div className="flex items-center gap-3">
+        <button className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left text-[15px] font-semibold" aria-expanded={open} onClick={toggle}>
+          <Icon name="history" className="size-[18px]" />Activity & call history
+          <span className="text-[13px] font-normal text-ink-3">{notes.length} notes · {file.calls.length} calls{callbacks.length ? ` · ${callbacks.length} callback${callbacks.length > 1 ? 's' : ''}` : ''}</span>
+          <Icon name="down" className={`ml-auto size-4 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && rows.length > FEW && <button className={more} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `View all ${rows.length}`}</button>}
+      </div>
+      {open && <>
       <div role="tablist" className="mt-1.5 flex border-b border-line">
         {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className="tab" onClick={() => { setTab(t); setAll(false); }}>{t}</button>)}
       </div>
@@ -125,6 +135,7 @@ function History({ file, notes, loading }: { file: ClientFile; notes: Note[]; lo
       {tab === 'Callbacks' && some(callbacks).map((c) => (
         <Event key={c.entryId} icon="calendar" under={[c.campaign, c.by].filter(Boolean).join(' · ')} side={<span className="flex items-center gap-3"><EditCallback callback={c} className={more} /><DeleteCallback callback={c} /></span>}>{dateTime(c.at)}{c.notes && <p className="text-ink-2">{c.notes}</p>}</Event>
       ))}
+      </>}
     </section>
   );
 }
