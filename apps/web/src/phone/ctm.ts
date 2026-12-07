@@ -187,26 +187,6 @@ export class CtmPhone {
     const { calls = [] } = await this.request<{ calls?: { id: number; name?: string; caller_number?: string }[] }>('?call_status=hold&per_page=50&exclude_facets=1');
     return calls.map((c) => ({ id: String(c.id), name: c.name ?? '', number: normalizePhone(c.caller_number ?? '') ?? '' }));
   }
-  /**
-   * Listens in on a teammate's call with this number, through CTM's phone (its "barge", which joins as a listener first).
-   * Untested on a real call. False, with `problem` set, when CTM has no such call or no way to join it.
-   */
-  async listenIn(number: string): Promise<boolean> {
-    this.problem = '';
-    try {
-      if (!this.has('barge')) throw new Error("CTM's phone can't listen in here. Use Live calls on CTM's website.");
-      const { calls = [] } = await this.request<{ calls?: Record<string, unknown>[] }>('?per_page=25&exclude_facets=1');
-      const ended = /complete|ended|no.?answer|busy|fail|cancel|missed|voicemail/i;
-      const live = calls.find((c) => !ended.test(String(c.status ?? c.call_status ?? ''))
-        && Object.entries(c).some(([key, value]) => /number|phone/i.test(key) && (typeof value === 'string' || typeof value === 'number') && normalizePhone(value) === number));
-      if (!live?.id) throw new Error('CTM does not show this call yet. Try again in a few seconds.');
-      this.run('barge', Number(live.id));
-    } catch (error) {
-      console.error('[ctm] listen', error);
-      this.problem = (error as Error).message;
-    }
-    return !this.problem;
-  }
   /** Which of our numbers the caller dialed. */
   async dialedNumber(callId: string): Promise<string> {
     return normalizePhone((await this.request<{ tracking_number?: string }>(`/${callId}.json`)).tracking_number) ?? '';

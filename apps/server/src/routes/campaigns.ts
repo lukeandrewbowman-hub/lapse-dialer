@@ -105,4 +105,29 @@ export function campaignRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
     reply.status(201);
     return { id: entryId };
   });
+
+  /** Take one client out of a campaign. Their calls and results are kept. */
+  app.delete('/api/entries/:id', async (req) => {
+    const user = await requireUser(req);
+    const { id } = params.parse(req.params);
+    const [row] = await db
+      .select({ entry: entries, campaign: campaigns.name, phone: clients.phone, first: clients.firstName, last: clients.lastName })
+      .from(entries)
+      .innerJoin(campaigns, eq(campaigns.id, entries.campaignId))
+      .innerJoin(clients, eq(clients.id, entries.clientId))
+      .where(eq(entries.id, id));
+    if (!row) throw new HttpError(404, 'That client is no longer in this campaign.');
+    const { claimedBy, claimedUntil } = row.entry;
+    if (claimedBy && claimedBy !== user.id && claimedUntil && claimedUntil > new Date()) {
+      throw new HttpError(409, 'A teammate is calling this client. Try again when they are done.');
+    }
+    await db.transaction(async (tx) => {
+      await tx.delete(entries).where(eq(entries.id, id));
+      await tx.insert(auditLog).values({
+        userId: user.id, action: 'entry.remove', targetType: 'phone', targetId: row.phone,
+        detail: { campaign: row.campaign, client: [row.first, row.last].filter(Boolean).join(' ') },
+      });
+    });
+    return { ok: true };
+  });
 }
