@@ -237,6 +237,17 @@ export function CampaignPage() {
     send({ type: 'OUTCOME_SET', entryId, action: 'next' });
     selectNext(entryId);
   }
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: (entryId: string) => api(`/entries/${entryId}`, { method: 'DELETE' }),
+    onSuccess: (_, entryId) => {
+      selectNext(entryId);
+      void queryClient.invalidateQueries({ queryKey: ['entries', id] });
+      void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
+      toast('Removed from this campaign');
+    },
+    onError: (e) => toast(e.message),
+  });
   async function startHere() {
     await hearCalls();
     send({ type: 'START', entryId: selected ?? undefined });
@@ -296,6 +307,11 @@ export function CampaignPage() {
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {!busy && chosen && !chosen.dnc && <ScheduleCallback client={{ ...chosen, entryId: chosen.id }} onSaved={() => calledBack(chosen.id)} />}
               {!busy && chosen && !chosen.dnc && <button className="btn" title="Without calling" onClick={() => setOutcome(chosen)}>Set outcome</button>}
+              {!busy && chosen && chosen.id !== ctx.target?.entryId && (
+                <button className="btn" title="Remove from this campaign" aria-label="Remove from this campaign" disabled={remove.isPending}
+                  onClick={() => confirm(`Take ${chosen.name} out of ${campaign?.name ?? 'this campaign'}? Their calls and results are kept.`) && remove.mutate(chosen.id)}>
+                  <Icon name="trash" className="size-4" /></button>
+              )}
               {can.answered && <button className="btn" title="Mark answered (A)" onClick={() => send({ type: 'MARK_ANSWERED' })}>Answered</button>}
               {busy && can.move && <button className="btn" title="Hang up and call the next client (→)" onClick={() => send({ type: 'NEXT' })}>Next</button>}
               {!busy && can.move && <button className="btn" title="Skip to the next client without calling (→)" onClick={() => send({ type: 'NEXT' })}>Skip</button>}

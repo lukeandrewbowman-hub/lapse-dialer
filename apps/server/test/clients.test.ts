@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ClientFile, ImportBody, QueueEntry, TldFile } from '@npd/shared';
-import { auditLog, clients } from '../src/db/schema';
+import { auditLog, campaignEntries, clients } from '../src/db/schema';
 import { peopleIn, rowsOf, toFile } from '../src/services/tld';
 import { testServer } from './helpers';
 
@@ -79,6 +79,21 @@ describe('carrier file import', () => {
     const before = (await call('GET', '/api/campaigns', { cookie: agent.cookie })).json().length;
     expect((await call('POST', '/api/import', { cookie: manager.cookie, body: body({ rows: [row('5552010009'), row('12')] }) })).statusCode).toBe(400);
     expect((await call('GET', '/api/campaigns', { cookie: agent.cookie })).json()).toHaveLength(before);
+  });
+
+  it('takes one client out of a campaign, unless a teammate is calling them', async () => {
+    const res = await call('POST', '/api/import', { cookie: manager.cookie, body: body({ name: 'Remove test', rows: [row('5552010007', { firstName: 'Lu', lastName: 'Park' }), row('5552010008', { lastName: 'Park' })] }) });
+    const id = res.json().campaignId;
+    const queue = async () => (await call('GET', `/api/campaigns/${id}/entries?sort=list`, { cookie: agent.cookie })).json() as QueueEntry[];
+    const [lu, other] = await queue();
+    await t.database.db.update(campaignEntries).set({ claimedBy: manager.id, claimedUntil: new Date(Date.now() + 600_000) }).where(eq(campaignEntries.id, other!.id));
+    expect((await call('DELETE', `/api/entries/${other!.id}`, { cookie: agent.cookie })).statusCode).toBe(409);
+    expect((await call('DELETE', `/api/entries/${lu!.id}`, { cookie: agent.cookie })).statusCode).toBe(200);
+    expect((await call('DELETE', `/api/entries/${lu!.id}`, { cookie: agent.cookie })).statusCode).toBe(404);
+    expect((await queue()).map((e) => e.id)).toEqual([other!.id]);
+    expect(await t.database.db.select().from(clients).where(eq(clients.phone, '5552010007'))).toHaveLength(1);
+    const logged = await t.database.db.select().from(auditLog).where(eq(auditLog.action, 'entry.remove'));
+    expect(logged).toMatchObject([{ userId: agent.id, targetId: '5552010007', detail: { campaign: 'Remove test', client: 'Lu Park' } }]);
   });
 
   it("only accepts Claude's matches for columns and fields that were asked about", async () => {

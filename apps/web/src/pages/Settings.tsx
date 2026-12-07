@@ -175,6 +175,7 @@ function describe({ action, target, detail }: AuditRow): string {
     case 'campaign.import': return `Imported a file into ${who}`;
     case 'campaign.delete': return `Deleted campaign ${d.name ?? ''}`;
     case 'campaign.update': return d.archived === undefined ? `Changed campaign ${who}` : `${d.archived ? 'Archived' : 'Restored'} campaign ${who}`;
+    case 'entry.remove': return `Took ${d.client || phone(target)} out of campaign ${d.campaign}`;
     case 'folder.create': return `Created folder ${d.name}`;
     case 'folder.delete': return 'Deleted a folder';
     case 'note.reveal': return `Showed hidden numbers in a note on ${phone(d.phone)}`;
