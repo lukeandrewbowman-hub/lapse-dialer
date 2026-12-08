@@ -350,6 +350,8 @@ export interface QueueEntry {
   paidTo: string | null;
   dials: number;
   today: number;
+  /** Out of tries with no final outcome: back in the queue at this time, with fresh tries. */
+  backAt?: string | null;
 }
 
 export interface Target {

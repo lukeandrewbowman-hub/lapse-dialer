@@ -381,4 +381,22 @@ describe('who the dialer leaves alone', () => {
     expect(await dial(ann, tina)).toMatchObject({ ok: false, reason: 'busy' });
     expect(await next(ann, { startEntryId: rick })).toMatchObject({ kind: 'client', target: { name: 'Recent Rick', tryNo: 2 } });
   });
+
+  it('brings back clients who ran out of tries after the wait, but never a final outcome', async () => {
+    campaignId = (await call('POST', '/api/campaigns', { cookie: manager.cookie, body: { name: 'Come back' } })).json().id;
+    const nora = await addClient('No-answer Nora', '5552019911');
+    const nick = await addClient('Not-interested Nick', '5552019912');
+    const ago = (m: number) => new Date(Date.now() - m * 60_000);
+    const set = (id: string, name: string, m: number) => t.database.db.update(campaignEntries)
+      .set({ status: 'done', tries: 3, outcomeId: outcome(name), lastDialedAt: ago(m) }).where(eq(campaignEntries.id, id));
+    await set(nora, 'No answer', 30);
+    await set(nick, 'Not interested', 120);
+    const [n1] = await queue();
+    expect(n1).toMatchObject({ status: 'done', tries: 3 });
+    expect(new Date(n1!.backAt!).getTime()).toBeCloseTo(ago(-30).getTime(), -4);
+    expect(await next(ann)).toEqual({ kind: 'end', resting: 1 });
+    await set(nora, 'No answer', 90);
+    expect((await queue()).map((e) => [e.name, e.status, e.tries, e.backAt])).toEqual([['No-answer Nora', 'new', 0, null], ['Not-interested Nick', 'done', 3, null]]);
+    expect(await next(ann)).toMatchObject({ kind: 'client', target: { name: 'No-answer Nora', tryNo: 1 } });
+  });
 });

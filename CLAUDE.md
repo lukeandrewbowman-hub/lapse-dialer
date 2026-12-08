@@ -126,6 +126,7 @@ and record an outcome.
   Pause hangs up a call nobody has answered and never lets another dial through. Auto-save the outcome after 30 seconds. Final outcomes never redial.
 - Overlaps (Luke, Dec 5): the dialer never picks a client someone else is on a call with (any call in this app, `heldByOthers`; CTM calls outside it, `liveCalls`, untested),
   nor anyone dialed by anyone within `redialMinutes` (Settings > Rules, default 60). Start and due callbacks skip the wait. Tries still count across it (`tryWindow`).
+  Out of tries with no final outcome (no answer, voicemail): greyed out with "Back 2:15 PM" until `redialMinutes` after the last dial, then back with fresh tries (`backAt` in `queue.ts`, Luke, Dec 8).
   Paused, Skip (Next) only moves to the next client; Resume calls them. Activity & call history is a dropdown on the client page; there is no Recent activity panel.
   Team page Listen only opens CTM's website: CTM's phone `barge` takes the call over and drops the agent, so never use it. Live listen is on CTM's real-time dashboard.
   Speech that starts with a phone number is a voicemail greeting (Luke). Agents choose in My settings to leave voicemails on the last try or never (`users.voicemail`).
