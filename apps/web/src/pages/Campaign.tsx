@@ -39,6 +39,7 @@ function label(e: QueueEntry, maxTries: number, onCall: boolean, outcomes: Outco
   if (e.status === 'answered' && (!e.outcome || (outcome && (!outcome.isFinal || outcome.needsCallbackTime)))) return toned('Needs outcome', 'yellow');
   if (e.status === 'converted' || e.status === 'answered') return toned(e.outcome ?? 'Answered', outcome?.color);
   if (e.status === 'skipped') return toned('Skipped');
+  if (e.backAt) return toned(`Back ${timeOrDate(e.backAt)}`);
   if (e.status === 'done' || (e.status === 'in_progress' && e.tries >= maxTries)) return toned(e.outcome ?? 'No answer', outcome?.color);
   if (e.status === 'in_progress') return toned(`Try ${e.tries}/${maxTries}`);
   return toned('New');

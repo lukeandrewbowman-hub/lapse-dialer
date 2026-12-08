@@ -51,6 +51,7 @@ export async function listQueue(db: Db | Tx, campaignId: string, sort: Sort, use
       entry: entries,
       client: clients,
       outcome: outcomes.name,
+      final: outcomes.isFinal,
       dnc: sql<boolean>`${doNotCall.phone} is not null`,
       lapseDate: lapse,
       paidTo: sql<string | null>`(select min(${entryPolicies.paidTo}) from ${entryPolicies} where ${entryPolicies.entryId} = ${entries.id})`,
@@ -62,17 +63,28 @@ export async function listQueue(db: Db | Tx, campaignId: string, sort: Sort, use
     .where(eq(entries.campaignId, campaignId))
     .orderBy(...(sort === 'urgent' ? [sql`${lapse} asc nulls last`, asc(entries.position)] : [asc(entries.position)]));
   const held = await heldByOthers(db, userId, now);
-  return rows.map((r) => ({ ...r, claimedBy: held.get(r.client.id) ?? null }));
+  return rows.map((r) => ({ ...r, claimedBy: held.get(r.client.id) ?? null, again: comesBack(r.entry, r.final) }));
+}
+
+/** Out of tries with nobody answering: they come back after the wait between dials (Luke, Dec 8). Final outcomes never do. */
+const comesBack = (e: { status: string; lastDialedAt: Date | null }, final: boolean | null) => e.status === 'done' && final !== true && !!e.lastDialedAt;
+
+/** When a client who ran out of tries is called again; null when they never are, or already can be. */
+export function backAt(e: { status: string; lastDialedAt: Date | null }, final: boolean | null, redialMinutes: number, now: Date) {
+  if (!comesBack(e, final)) return null;
+  const at = new Date(e.lastDialedAt!.getTime() + redialMinutes * 60_000);
+  return at > now ? at : null;
 }
 
 /** The last moment a date can hold. */
 const NEVER = new Date(8.64e15);
 const toItem = (r: Awaited<ReturnType<typeof listQueue>>[number]): QueueItem => ({
-  id: r.entry.id, status: r.entry.status, tries: r.entry.tries, callbackAt: r.entry.callbackAt, dnc: r.dnc, claimedBy: r.claimedBy,
+  id: r.entry.id, ...(r.again ? { status: 'new', tries: 0 } : { status: r.entry.status, tries: r.entry.tries }), callbackAt: r.entry.callbackAt, dnc: r.dnc, claimedBy: r.claimedBy,
 });
 
 export async function queueEntries(db: Db, campaignId: string, sort: Sort, userId: string, since: Date) {
-  const rows = await listQueue(db, campaignId, sort, userId);
+  const now = new Date();
+  const [rows, { redialMinutes }] = await Promise.all([listQueue(db, campaignId, sort, userId, now), loadSettings(db)]);
   const ids = rows.map((r) => r.entry.id);
   if (!ids.length) return [];
   const [policies, dials] = await Promise.all([
@@ -90,13 +102,17 @@ export async function queueEntries(db: Db, campaignId: string, sort: Sort, userI
     if (label) kinds.set(p.entryId, (kinds.get(p.entryId) ?? new Set()).add(label));
   }
   const byClient = new Map(dials.map((d) => [d.clientId, d]));
-  return rows.map((r) => ({
+  return rows.map((r) => {
+    const back = backAt(r.entry, r.final, redialMinutes, now);
+    const fresh = r.again && !back;
+    return {
     id: r.entry.id, clientId: r.client.id, name: fullName(r.client), phone: r.client.phone, timezone: r.client.timezone,
-    status: r.entry.status, tries: r.entry.tries, outcome: r.outcome,
+    status: fresh ? 'new' as const : r.entry.status, tries: fresh ? 0 : r.entry.tries, outcome: r.outcome, backAt: back?.toISOString() ?? null,
     callbackAt: r.entry.callbackAt?.toISOString() ?? null, dnc: r.dnc, claimedBy: r.claimedBy,
     kinds: [...(kinds.get(r.entry.id) ?? [])], lapseDate: r.lapseDate, paidTo: r.paidTo,
     dials: byClient.get(r.client.id)?.all ?? 0, today: byClient.get(r.client.id)?.today ?? 0,
-  }));
+    };
+  });
 }
 
 /** How many times this agent calls each client: their own choice, or else the campaign's. */
@@ -140,7 +156,7 @@ export async function takeFromQueue(
       return {
         ...toItem(r), ...(theirs && { callbackAt: NEVER }),
         resting: !!zone && !withinCallingHours(zone, now, rules.callingHours),
-        waiting: lately.has(r.client.phone) || inCtm.has(r.client.phone),
+        waiting: lately.has(r.client.phone) || inCtm.has(r.client.phone) || !!backAt(r.entry, r.final, rules.redialMinutes, now),
       };
     });
     const picked: QueuePick = 'beforeEntryId' in how
