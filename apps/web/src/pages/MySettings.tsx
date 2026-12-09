@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { dialVolume, Hum, setDialVolume } from '../phone/hum';
+import { dialSoundFor, dialVolume, Hum, setDialSoundFor, setDialVolume, type DialSoundFor } from '../phone/hum';
 import { formatPhone, MIN_PASSWORD, type User } from '@npd/shared';
 import { Title } from '../components/Title';
 import { usePhone } from '../layout/PhoneProvider';
@@ -15,7 +15,7 @@ const Row = ({ label, hint, children }: { label: string; hint: string; children:
   </label>
 );
 
-/** The volume of the sound while a call rings, with a few seconds of it to hear. 0 turns it off. */
+/** The volume of the sound while a call rings, with a few seconds of it to hear. */
 function DialSound() {
   const [volume, setVolume] = useState(dialVolume);
   const hum = useMemo(() => new Hum(), []);
@@ -35,9 +35,9 @@ function DialSound() {
   }
   return (
     <span className="flex items-center gap-3">
-      <input type="range" min={0} max={100} step={5} className="flex-1 cursor-pointer accent-[var(--color-accent)]" aria-label="Dialing sound volume"
+      <input type="range" min={5} max={100} step={5} className="flex-1 cursor-pointer accent-[var(--color-accent)]" aria-label="Dialing sound volume"
         value={volume} onChange={(e) => hear(Number(e.target.value))} />
-      <span className="w-9 text-right font-mono text-[12.5px] text-ink-2">{volume ? `${volume}%` : 'Off'}</span>
+      <span className="w-9 text-right font-mono text-[12.5px] text-ink-2">{volume}%</span>
     </span>
   );
 }
@@ -72,6 +72,7 @@ export function MySettings() {
     password.mutate({ currentPassword: f.get('current'), newPassword: f.get('next'), revokeOtherSessions: true }, { onSuccess: () => form.reset() });
   }
   const own = (value: string) => (value ? Number(value) : null);
+  const [soundFor, setSoundFor] = useState(dialSoundFor);
   return (
     <div className="grid grid-cols-[3fr_2fr] items-start gap-4">
       <section className="card px-5 pt-4 pb-1">
@@ -94,9 +95,23 @@ export function MySettings() {
             <option value="never">Never leave voicemails</option>
           </select>
         </Row>
-        <Row label="Dialing sound" hint="A soft sound while a call rings. It stops the moment someone or a voicemail picks up. Remembered on this computer.">
-          <DialSound />
+        <Row label="Dialing sound" hint="A soft sound while your call rings. It stops the moment someone or a voicemail picks up. Remembered on this computer.">
+          <select className="field" aria-label="When to play the dialing sound" value={soundFor} onChange={(e) => {
+            const v = e.target.value as DialSoundFor;
+            setSoundFor(v);
+            setDialSoundFor(v);
+          }}>
+            <option value="both">Dialer and single calls</option>
+            <option value="dialer">Dialer only</option>
+            <option value="single">Single calls only</option>
+            <option value="off">Off</option>
+          </select>
         </Row>
+        {soundFor !== 'off' && (
+          <Row label="Dialing sound volume" hint="Move it to hear a few seconds.">
+            <DialSound />
+          </Row>
+        )}
         {numbers.length > 0 && (
           <Row label="Call from" hint="The number clients see. Remembered on this computer.">
             <select className="field" aria-label="My caller ID" value={numbers.some((n) => n.id === callerId) ? callerId : ''} onChange={(e) => setCallerId(e.target.value)}>
