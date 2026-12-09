@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import type { FormEvent, ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { dialVolume, Hum, setDialVolume } from '../phone/hum';
 import { formatPhone, MIN_PASSWORD, type User } from '@npd/shared';
 import { Title } from '../components/Title';
 import { usePhone } from '../layout/PhoneProvider';
@@ -13,6 +14,33 @@ const Row = ({ label, hint, children }: { label: string; hint: string; children:
     <span><b className="font-semibold">{label}</b><br /><span className="text-[12.5px] text-ink-2">{hint}</span></span>{children}
   </label>
 );
+
+/** The volume of the sound while a call rings, with a few seconds of it to hear. 0 turns it off. */
+function DialSound() {
+  const [volume, setVolume] = useState(dialVolume);
+  const hum = useMemo(() => new Hum(), []);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    hum.close();
+  }, [hum]);
+  function hear(v: number) {
+    setVolume(v);
+    setDialVolume(v);
+    hum.stop();
+    clearTimeout(timer.current);
+    if (!v) return;
+    hum.start(v, 0.3);
+    timer.current = setTimeout(() => hum.stop(), 3000);
+  }
+  return (
+    <span className="flex items-center gap-3">
+      <input type="range" min={0} max={100} step={5} className="flex-1 cursor-pointer accent-[var(--color-accent)]" aria-label="Dialing sound volume"
+        value={volume} onChange={(e) => hear(Number(e.target.value))} />
+      <span className="w-9 text-right font-mono text-[12.5px] text-ink-2">{volume ? `${volume}%` : 'Off'}</span>
+    </span>
+  );
+}
 
 /** What each person chooses for themselves. Nobody else is affected. */
 export function MySettings() {
@@ -65,6 +93,9 @@ export function MySettings() {
             <option value="last">Leave one on the last try</option>
             <option value="never">Never leave voicemails</option>
           </select>
+        </Row>
+        <Row label="Dialing sound" hint="A soft sound while a call rings. It stops the moment someone or a voicemail picks up. Remembered on this computer.">
+          <DialSound />
         </Row>
         {numbers.length > 0 && (
           <Row label="Call from" hint="The number clients see. Remembered on this computer.">

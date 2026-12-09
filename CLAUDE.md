@@ -130,7 +130,11 @@ and record an outcome.
   Paused, Skip (Next) only moves to the next client; Resume calls them. Activity & call history is a dropdown on the client page; there is no Recent activity panel.
   Team page Listen only opens CTM's website: CTM's phone `barge` takes the call over and drops the agent, so never use it. Live listen is on CTM's real-time dashboard.
   Speech that starts with a phone number is a voicemail greeting (Luke). Agents choose in My settings to leave voicemails on the last try or never (`users.voicemail`).
-  A "nobody" verdict must be heard twice before hanging up, so call screeners aren't lost.
+  A "nobody" verdict from Haiku must be heard twice before hanging up, so call screeners aren't lost; sure wording (`heardIn`, the route's `sure`) counts at once.
+  Faster detection (Dec 9, untested on a real call): `Meter` in `ear.ts` measures the tab's sound every 40 ms. Nothing is sent until a voice is heard (energy above 1,000 Hz),
+  then every 0.75 s, two answers at a time. A steady pure tone after 1.5 s of voice is the beep: nobody at once.
+  Dialing sound (`phone/hum.ts`): a soft low chord (all under 300 Hz, so the meter ignores it) while CTM's phone is dialing; stops at connect or at the first voice.
+  Volume 0–100 in My settings, kept in localStorage `npd.dialSound`.
 - Reinstated (Luke, Dec 5): an outcome of kind `deal` (`outcomes.logs_deal`). The outcome box lists the client's policies to check; saving logs them on Deals
   as a new deal with new commission, marked `deals.reinstated`. Editing the outcome later doesn't log it again.
 - Only Pause, going Away, an error or the end of the list stops the dialer (Luke, Dec 3). Next, Back, Hang up and Skip (the outcome box) keep it going, and it
