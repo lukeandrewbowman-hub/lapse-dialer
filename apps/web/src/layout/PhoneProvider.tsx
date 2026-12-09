@@ -15,7 +15,7 @@ import { meQuery } from '../lib/session';
 import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
 import { dialerMachine, listens } from '../phone/dialerMachine';
 import { Ear } from '../phone/ear';
-import { dialVolume, Hum } from '../phone/hum';
+import { dialSoundFor, dialVolume, Hum } from '../phone/hum';
 import { phoneMachine } from '../phone/phoneMachine';
 import { useToast } from './toast';
 
@@ -239,24 +239,29 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     if (onLine && listening) return ear.listen((said, who) => dialer.send({ type: 'HEARD', said, who, never: neverVoicemail }));
   }, [onLine, listening, ear, dialer, neverVoicemail]);
 
-  // A soft sound while the dialer's call rings. It stops the moment the call connects, or a voice or recording is heard.
+  // A soft sound while an outgoing call rings, for the calls the agent chose in My settings. CTM reports a call started
+  // while it still rings, so with the tab shared the sound lasts until a voice or recording is heard; without it, until CTM says the call started.
   const hum = useMemo(() => new Hum(), []);
   useEffect(() => () => hum.close(), [hum]);
-  const ringing = useSelector(dialer, (s) => (s.matches('calling') && !s.context.markedAnswered ? (s.context.target ? `${s.context.target.entryId}:${s.context.target.tryNo}` : null) : null));
-  const dialing = useSelector(phone, (s) => s.matches('dialing'));
-  const [voiceOn, setVoiceOn] = useState<string | null>(null);
+  const stage = useSelector(phone, (s) => (s.matches('dialing') ? 'dialing' : s.matches('live') && s.context.direction === 'out' ? 'live' : ''));
+  const kind = useSelector(dialer, (s) => (!s.matches('calling') ? 'single' : s.context.markedAnswered ? 'answered' : 'dialer'));
+  const [voiceHeard, setVoiceHeard] = useState(false);
   useEffect(() => {
-    if (ringing && dialing) return ear.onVoice(() => setVoiceOn(ringing));
-  }, [ringing, dialing, ear]);
-  const humming = !!ringing && dialing && voiceOn !== ringing;
+    if (!stage) return setVoiceHeard(false);
+    return ear.onVoice(() => setVoiceHeard(true));
+  }, [stage, ear]);
+  const wanted = dialSoundFor();
+  const humming = !!stage && !voiceHeard && (stage === 'dialing' || ear.hears) && kind !== 'answered' && (wanted === 'both' || wanted === kind);
   useEffect(() => {
     if (!humming) return;
     hum.start(dialVolume());
-    return () => hum.stop();
+    // Nobody rings for long: a silent pickup still ends it.
+    const quiet = setTimeout(() => hum.stop(), 45_000);
+    return () => {
+      clearTimeout(quiet);
+      hum.stop();
+    };
   }, [humming, hum]);
-  useEffect(() => {
-    if (!ringing) setVoiceOn(null);
-  }, [ringing]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {
