@@ -15,6 +15,7 @@ import { meQuery } from '../lib/session';
 import { CtmPhone, isAway, isOnline, loadCtmScript } from '../phone/ctm';
 import { dialerMachine, listens } from '../phone/dialerMachine';
 import { Ear } from '../phone/ear';
+import { dialVolume, Hum } from '../phone/hum';
 import { phoneMachine } from '../phone/phoneMachine';
 import { useToast } from './toast';
 
@@ -237,6 +238,25 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (onLine && listening) return ear.listen((said, who) => dialer.send({ type: 'HEARD', said, who, never: neverVoicemail }));
   }, [onLine, listening, ear, dialer, neverVoicemail]);
+
+  // A soft sound while the dialer's call rings. It stops the moment the call connects, or a voice or recording is heard.
+  const hum = useMemo(() => new Hum(), []);
+  useEffect(() => () => hum.close(), [hum]);
+  const ringing = useSelector(dialer, (s) => (s.matches('calling') && !s.context.markedAnswered ? (s.context.target ? `${s.context.target.entryId}:${s.context.target.tryNo}` : null) : null));
+  const dialing = useSelector(phone, (s) => s.matches('dialing'));
+  const [voiceOn, setVoiceOn] = useState<string | null>(null);
+  useEffect(() => {
+    if (ringing && dialing) return ear.onVoice(() => setVoiceOn(ringing));
+  }, [ringing, dialing, ear]);
+  const humming = !!ringing && dialing && voiceOn !== ringing;
+  useEffect(() => {
+    if (!humming) return;
+    hum.start(dialVolume());
+    return () => hum.stop();
+  }, [humming, hum]);
+  useEffect(() => {
+    if (!ringing) setVoiceOn(null);
+  }, [ringing]);
 
   // Keep the queue and stats current as the dialer moves.
   useEffect(() => {

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { heardIn } from '@npd/shared';
 import { HttpError, type Guard } from '../http';
 import type { Judge, Transcribe } from '../services/listener';
 
@@ -19,6 +20,7 @@ export function voicemailRoutes(app: FastifyInstance, requireUser: Guard, transc
       req.log.warn(error);
       return '' as const;
     });
-    return { said, who };
+    // Wording that leaves no doubt needn't be heard twice; Claude's judgment of the rest does.
+    return { said, who, sure: !!who && heardIn(said) === who };
   });
 }
