@@ -253,6 +253,9 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   const wanted = dialSoundFor();
   const humming = !!stage && !voiceHeard && (stage === 'dialing' || ear.hears) && kind !== 'answered' && (wanted === 'both' || wanted === kind);
   useEffect(() => {
+    if (stage) console.info('[dial sound]', humming ? 'on' : 'off', { stage, kind, voiceHeard, tabShared: ear.hears, wanted });
+  }, [stage, kind, voiceHeard, humming, ear, wanted]);
+  useEffect(() => {
     if (!humming) return;
     hum.start(dialVolume());
     // Nobody rings for long: a silent pickup still ends it.
@@ -367,6 +370,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     async (number: string) => {
       if (!phone.getSnapshot().matches('ready')) return toast("The phone isn't ready yet");
       if (dialerBusy(dialer.getSnapshot())) return toast('Pause dialing first');
+      // The dialing sound needs to hear the tab to know when someone picks up. Asked once, while the click still counts.
+      if (dialSoundFor() === 'both' || dialSoundFor() === 'single') void ear.open();
       if (onScreenRef.current?.phone !== number) void navigate({ to: '/clients/$phone', params: { phone: number } });
       const started = await api<StartCallResult>('/calls', { method: 'POST', body: { source: 'softphone', phone: number } }).catch((e: Error) => {
         toast(e.message);
@@ -378,7 +383,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
       phone.send({ type: 'DIAL', number });
       if (!ctm?.call(number, callerIdRef.current)) openDrawer('Dial here: the phone did not accept the number');
     },
-    [phone, dialer, ctm, toast, openDrawer, navigate],
+    [phone, dialer, ctm, toast, openDrawer, navigate, ear],
   );
 
   const kit: PhoneKit = { phone, ctm, dialer, dialerCampaign: campaignId, useCampaign, hearCalls, callNumber, hangUp, openDrawer, onScreen, setOnScreen, callerId, setCallerId, setStatus, outcomeFor, setOutcomeFor, refresh };

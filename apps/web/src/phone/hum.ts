@@ -27,8 +27,8 @@ export class Hum {
   private out: GainNode | null = null;
   private notes: OscillatorNode[] = [];
 
-  /** Starts the sound at the given volume (0–100). Fades in, over two seconds unless told otherwise. */
-  start(volume: number, fade = 2) {
+  /** Starts the sound at the given volume (0–100), fading in. */
+  start(volume: number, fade = 0.6) {
     if (this.out || volume <= 0) return;
     const audio = (this.audio ??= new AudioContext());
     void audio.resume();

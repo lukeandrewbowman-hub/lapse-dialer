@@ -14,6 +14,8 @@ const LONGEST_MS = 60_000;
 const TALK_MS = 25_000;
 /** How often the sound is measured. */
 const TICK_MS = 40;
+/** Quieter than this (per frequency, in dB) is silence. A voice on the line is far louder. */
+const QUIET_DB = -95;
 
 async function hear(sound: Blob): Promise<{ said: string; who: Heard; sure?: boolean } | null> {
   const response = await fetch('/api/voicemail', { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: sound });
@@ -40,8 +42,8 @@ export class Meter {
   /** Reads one moment of sound. */
   tick(data = new Float32Array(this.analyser.frequencyBinCount)): { voice: boolean; beep: boolean } {
     this.analyser.getFloatFrequencyData(data);
-    // Silence reads as minus infinity.
-    for (let i = 0; i < data.length; i++) data[i] = Math.max(data[i]!, -140);
+    // Silence reads as minus infinity; anything this quiet is silence too, whatever leaks from the dialing sound or the ringing.
+    for (let i = 0; i < data.length; i++) data[i] = Math.max(data[i]!, QUIET_DB);
     const [lo, hi] = this.bins(1000, 3400);
     let sum = 0;
     for (let i = lo; i < hi; i++) sum += data[i]!;
