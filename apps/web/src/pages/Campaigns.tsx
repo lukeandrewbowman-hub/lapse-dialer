@@ -51,7 +51,7 @@ export function CampaignsPage() {
   const groups = [...folders, { id: null, name: 'No folder' }].map((f) => ({ ...f, list: shown.filter((c) => c.folderId === f.id) })).filter((g) => g.list.length);
   return (
     <div className="flex h-full flex-col gap-3.5 overflow-auto pb-2">
-      {manager && <ImportFile />}
+      {manager && <ImportFile campaigns={campaigns ?? []} folders={folders} />}
       <div className="card flex flex-wrap items-center gap-3 p-3.5">
         <input className="field max-w-64" placeholder="Search campaigns" aria-label="Search campaigns" value={search} onChange={(e) => setSearch(e.target.value)} />
         <label className="flex cursor-pointer items-center gap-1.5 text-ink-2"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />Show archived</label>

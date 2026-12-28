@@ -80,3 +80,29 @@ test('import a carrier file, see the TLD file, choose a caller ID and transfer t
   await expect(page.getByTestId('client-name')).toHaveText('Rosa Diaz');
   await page.screenshot({ path: 'test-results/client-page.png' });
 });
+
+test('append skips existing phones and importing the same file twice is safe', async ({ page, baseURL }) => {
+  await newAdmin(page, baseURL!, 'append@example.com', 'Alex Append');
+  const campaigns = page.getByRole('link', { name: 'Campaigns', exact: true });
+  const upload = (csv: string) => page.getByLabel('Carrier file').setInputFiles({
+    name: 'weekly.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Phone\n' + csv),
+  });
+  await campaigns.click();
+  await upload('Kim Lee,5553010111\n');
+  await expect(page.getByTestId('queue-row')).toHaveCount(1);
+  const url = page.url();
+  const id = new URL(url).pathname.split('/').pop()!;
+  await campaigns.click();
+  await page.getByLabel('Import destination').selectOption('append');
+  for (const summary of ['1 added, 1 already in campaign', '0 added, 2 already in campaign']) {
+    await expect(page.getByLabel('Carrier file')).toBeDisabled();
+    await page.getByLabel('Existing campaign', { exact: true }).selectOption(id);
+    await upload('Other Name,(555) 301-0111\nAli Tran,5553010112\nAli Tran,5553010112\n');
+    await expect(page.getByTestId('import-summary')).toHaveText(summary);
+    if (summary.startsWith('1')) await page.getByRole('button', { name: 'Import another' }).click();
+  }
+  await page.getByRole('link', { name: 'Open campaign' }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByTestId('queue-row')).toHaveCount(2);
+  await expect(page.getByTestId('queue-row').filter({ hasText: 'Kim Lee' })).toHaveCount(1);
+});

@@ -89,10 +89,10 @@ export function campaignRoutes(app: FastifyInstance, db: Db, requireUser: Guard)
   app.post('/api/entries', async (req, reply) => {
     await requireUser(req);
     const body = addEntrySchema.parse(req.body);
-    const [campaign] = await db.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, body.campaignId));
-    if (!campaign) throw new HttpError(404, 'No such campaign.');
     const [firstName, ...rest] = body.name.split(/\s+/);
     const entryId = await db.transaction(async (tx) => {
+      const [campaign] = await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, body.campaignId)).for('update');
+      if (!campaign) throw new HttpError(404, 'No such campaign.');
       await tx.insert(clients).values({ phone: body.phone, firstName, lastName: rest.join(' ') || null }).onConflictDoNothing();
       const [client] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.phone, body.phone));
       const [{ last }] = (await tx.select({ last: sql<number>`coalesce(max(${entries.position}), 0)::int` }).from(entries)
