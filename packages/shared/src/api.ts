@@ -115,6 +115,7 @@ const importRow = z.object({
   raw: z.record(z.string().max(300), z.string().max(2000)),
 });
 export const importSchema = z.object({
+  campaignId: z.uuid().optional(),
   name,
   carrier: z.string().trim().max(100).nullable(),
   /** Created if it doesn't exist yet. */
@@ -247,6 +248,7 @@ export interface AuditRow {
 export type ImportBody = z.input<typeof importSchema>;
 export type MatchBody = z.input<typeof matchSchema>;
 export interface ImportResult {
+  alreadyInCampaign?: number;
   campaignId: string;
   clients: number;
   policies: number;

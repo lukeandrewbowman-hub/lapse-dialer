@@ -42,24 +42,46 @@ export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, m
     return { off: false, phones };
   });
 
-  /** Creates a campaign from a carrier file's clean rows. All of it is saved, or none of it. */
+  /** Creates or extends a campaign from a carrier file's clean rows. All of it is saved, or none of it. */
   app.post('/api/import', { bodyLimit: 40 * 1024 * 1024 }, async (req, reply): Promise<ImportResult> => {
     const user = await requireUser(req, 'manager');
     const body = importSchema.parse(req.body);
     const rules = await loadSettings(db);
     const result = await db.transaction(async (tx) => {
-      let folderId: string | null = null;
-      if (body.folder) {
-        await tx.insert(folders).values({ name: body.folder }).onConflictDoNothing();
-        folderId = (await tx.select().from(folders).where(eq(folders.name, body.folder)))[0]!.id;
+      const existing = new Set<string>();
+      let last = 0;
+      let campaign: typeof campaigns.$inferSelect;
+      if (body.campaignId) {
+        // Serialize additions so two imports cannot reserve the same queue positions.
+        const [target] = await tx.select().from(campaigns).where(eq(campaigns.id, body.campaignId)).for('update');
+        if (!target) throw new HttpError(404, 'Campaign no longer exists.');
+        if (target.archivedAt) throw new HttpError(409, 'Choose an active campaign.');
+        campaign = target;
+        const current = await tx.select({ phone: clients.phone, position: entries.position })
+          .from(entries).innerJoin(clients, eq(entries.clientId, clients.id))
+          .where(eq(entries.campaignId, target.id));
+        for (const row of current) {
+          existing.add(row.phone);
+          last = Math.max(last, row.position);
+        }
+      } else {
+        let folderId: string | null = null;
+        if (body.folder) {
+          await tx.insert(folders).values({ name: body.folder }).onConflictDoNothing();
+          folderId = (await tx.select().from(folders).where(eq(folders.name, body.folder)))[0]!.id;
+        }
+        const [created] = await tx.insert(campaigns).values({
+          name: body.name, carrier: body.carrier, folderId, sourceFile: body.fileName, maxTries: rules.maxTries, createdBy: user.id,
+        }).returning();
+        campaign = created!;
       }
-      const [campaign] = await tx.insert(campaigns).values({
-        name: body.name, carrier: body.carrier, folderId, sourceFile: body.fileName, maxTries: rules.maxTries, createdBy: user.id,
-      }).returning();
+      // Skip the entire existing entry, including its policies, regardless of call status.
+      const rows = body.rows.filter((r) => !existing.has(r.phone));
+      const skipped = new Set(body.rows.filter((r) => existing.has(r.phone)).map((r) => r.phone)).size;
 
       // One client per phone number; their first (most urgent) row sets their place in the queue.
       const seen = new Set<string>();
-      const people = body.rows.filter((r) => !seen.has(r.phone) && seen.add(r.phone));
+      const people = rows.filter((r) => !seen.has(r.phone) && seen.add(r.phone));
       const clientIds = new Map<string, string>();
       for (const part of chunks(people)) {
         const keep = (column: string) => sql.raw(`coalesce(clients.${column}, excluded.${column})`);
@@ -79,11 +101,11 @@ export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, m
       const entryIds = new Map<string, string>();
       for (const [n, part] of chunks(people).entries()) {
         const saved = await tx.insert(entries)
-          .values(part.map((r, i) => ({ campaignId: campaign!.id, clientId: clientIds.get(r.phone)!, position: n * 500 + i + 1 })))
+          .values(part.map((r, i) => ({ campaignId: campaign.id, clientId: clientIds.get(r.phone)!, position: last + n * 500 + i + 1 })))
           .returning({ id: entries.id, clientId: entries.clientId });
         for (const e of saved) entryIds.set(e.clientId, e.id);
       }
-      for (const part of chunks(body.rows)) {
+      for (const part of chunks(rows)) {
         await tx.insert(entryPolicies).values(part.map((r) => ({
           entryId: entryIds.get(clientIds.get(r.phone)!)!,
           productCode: r.product, productKind: kindOf(r.product), premiumCents: toCents(r.premium),
@@ -94,13 +116,13 @@ export function importRoutes(app: FastifyInstance, db: Db, requireUser: Guard, m
         })));
       }
       await tx.insert(importJobs).values({
-        campaignId: campaign!.id, userId: user.id, fileName: body.fileName, mapping: body.mapping,
-        rowsIn: body.rowsIn, rowsKept: body.rows.length, rowsSkipped: Math.max(0, body.rowsIn - body.rows.length),
+        campaignId: campaign.id, userId: user.id, fileName: body.fileName, mapping: body.mapping,
+        rowsIn: body.rowsIn, rowsKept: rows.length, rowsSkipped: Math.max(0, body.rowsIn - rows.length),
       });
-      await tx.insert(auditLog).values({ userId: user.id, action: 'campaign.import', targetType: 'campaign', targetId: campaign!.id, detail: { name: body.name, file: body.fileName, policies: body.rows.length } });
-      return { campaignId: campaign!.id, clients: people.length, policies: body.rows.length };
+      await tx.insert(auditLog).values({ userId: user.id, action: body.campaignId ? 'campaign.append' : 'campaign.import', targetType: 'campaign', targetId: campaign.id, detail: { name: campaign.name, skipped, file: body.fileName, policies: rows.length } });
+      return { campaignId: campaign.id, clients: people.length, ...(body.campaignId ? { alreadyInCampaign: skipped } : {}), policies: rows.length };
     });
-    reply.status(201);
+    reply.status(body.campaignId ? 200 : 201);
     return result;
   });
 }
